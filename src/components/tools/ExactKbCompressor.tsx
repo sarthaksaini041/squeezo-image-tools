@@ -18,6 +18,10 @@ import { CompareSlider } from './shared/CompareSlider';
 
 const KB_PRESETS = [20, 30, 50, 100, 200, 500];
 
+function compressionSettingsKey(kb: number, format: 'auto' | OutputFormat, resize: boolean, background: string) {
+  return JSON.stringify([Math.round(kb * 1024), format, resize, format === 'jpeg' ? background : null]);
+}
+
 export function ExactKbCompressor() {
   const [targetKb, setTargetKb] = useState<number>(50);
   const [outputFormat, setOutputFormat] = useState<'auto' | OutputFormat>('auto');
@@ -44,6 +48,7 @@ export function ExactKbCompressor() {
       setIsProcessing(true);
 
       const targetMaxBytes = Math.round(kb * 1024);
+      const settingsKey = compressionSettingsKey(kb, fmt, resize, bg);
 
       await runBatchWithConcurrency(
         newItems,
@@ -101,6 +106,7 @@ export function ExactKbCompressor() {
                       outputHeight: res.outputHeight,
                       meta: {
                         targetKb: kb,
+                        settingsKey,
                         qualityUsed: Math.round(res.qualityUsed * 100),
                         compressionKind: res.compressionKind,
                         encoder: res.encoderUsed,
@@ -116,6 +122,7 @@ export function ExactKbCompressor() {
             setSelectedId((cur) => cur || targetId);
           },
           onItemError: (idx, err) => {
+            if (ctrl.signal.aborted) return;
             const targetId = newItems[idx].id;
             trackEvent({
               name: 'process_error',
@@ -129,7 +136,7 @@ export function ExactKbCompressor() {
         }
       );
 
-      setIsProcessing(false);
+      if (abortRef.current === ctrl) setIsProcessing(false);
     },
     []
   );
@@ -150,7 +157,12 @@ export function ExactKbCompressor() {
 
   const reprocessAll = () => {
     if (items.length === 0) return;
-    const reset = items.map((i) => ({ ...i, status: 'queued' as const, error: undefined }));
+    const reset = items.map(({ id, originalFile, originalBytes }) => ({
+      id,
+      originalFile,
+      originalBytes,
+      status: 'queued' as const,
+    }));
     setItems(reset);
     void processBatch(reset, targetKb, outputFormat, allowResize, flattenBg);
   };
@@ -163,8 +175,18 @@ export function ExactKbCompressor() {
     );
   };
 
-  const activeItem = items.find((i) => i.id === selectedId) || items.find((i) => i.status === 'done');
   const invalidTarget = !Number.isFinite(targetKb) || targetKb < 1 || targetKb > 10240;
+  const settingsKey = compressionSettingsKey(targetKb, outputFormat, allowResize, flattenBg);
+  const currentItems: BatchItemResult[] = items.map((item) => {
+    if (item.status === 'done' && (invalidTarget || item.meta?.settingsKey !== settingsKey)) {
+      const { id, originalFile, originalBytes } = item;
+      return { id, originalFile, originalBytes, status: 'stale' };
+    }
+    return item;
+  });
+  const activeItem =
+    currentItems.find((item) => item.status === 'done' && item.id === selectedId) ??
+    currentItems.find((item) => item.status === 'done');
 
   return (
     <div className="space-y-6">
@@ -291,10 +313,10 @@ export function ExactKbCompressor() {
 
       <BatchQueue
         toolSlug="compress-image-to-kb"
-        items={items}
+        items={currentItems}
         isProcessing={isProcessing}
         zipFilename={`squeezo-${targetKb}kb-images.zip`}
-        selectedCompareId={selectedId}
+        selectedCompareId={activeItem?.id}
         onSelectCompare={setSelectedId}
         onCancel={handleCancel}
         onRemoveItem={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
@@ -312,7 +334,7 @@ export function ExactKbCompressor() {
                 Target ceiling
               </span>
               <strong className="font-mono" style={{ color: 'var(--ink)' }}>
-                {targetKb} KB
+                {String(activeItem.meta?.targetKb)} KB
               </strong>
             </div>
             <div>

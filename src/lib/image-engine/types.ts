@@ -104,6 +104,6 @@ export interface BatchItemResult {
   outputWidth?: number;
   outputHeight?: number;
   meta?: Record<string, string | number | boolean | undefined>;
-  status: 'queued' | 'processing' | 'done' | 'error' | 'cancelled';
+  status: 'queued' | 'processing' | 'done' | 'error' | 'cancelled' | 'stale';
   error?: string;
 }

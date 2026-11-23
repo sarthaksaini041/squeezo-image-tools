@@ -31,11 +31,14 @@ export default function HomePage() {
           <div className="wrap home-hero__inner">
             <div className="home-hero__copy">
               <h1 id="hero-h">Free online image tools</h1>
-              <p className="hero__lead">Compress, resize, and convert images in your browser. Your files stay on your device.</p>
+              <p className="hero__lead">Compress, resize, and convert photos with 12 browser-based tools.</p>
               <div className="home-hero__actions">
                 <Button href={compressorPath}>Compress an image <ArrowRight size={18} aria-hidden="true" /></Button>
                 <Link className="site-text-action" href="#tools">Browse all tools <ArrowDown size={17} aria-hidden="true" /></Link>
               </div>
+              <p className="home-hero__privacy">
+                <LockKeyhole size={16} aria-hidden="true" /> Your files stay on your device.
+              </p>
             </div>
 
             <div className="home-preset-stage">
@@ -43,14 +46,15 @@ export default function HomePage() {
                 <div className="home-preset-panel__file">
                   <span className="home-preset-panel__icon"><FileImage size={24} aria-hidden="true" /></span>
                   <div>
-                    <p className="home-preset-panel__title">Compress to a file size</p>
-                    <p>JPG, PNG, or WebP</p>
+                    <p className="home-preset-panel__title">Image compressor</p>
+                    <p>JPG, PNG, and WebP</p>
                   </div>
                 </div>
-                <div className="home-preset-panel__options" aria-label="Maximum file size">
+                <p className="home-preset-panel__label" id="hero-file-size">Maximum file size</p>
+                <div className="home-preset-panel__options" role="group" aria-labelledby="hero-file-size">
                   {[20, 50, 100].map((kb) => (
                     <Link href={`${compressorPath}?kb=${kb}`} key={kb} aria-label={`Compress to ${kb} KB`}>
-                      {kb} KB <ArrowRight size={14} aria-hidden="true" />
+                      {kb} KB
                     </Link>
                   ))}
                 </div>

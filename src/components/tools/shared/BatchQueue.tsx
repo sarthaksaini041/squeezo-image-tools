@@ -185,6 +185,7 @@ export function BatchQueue({
                     </>
                   )}
                   {item.status === 'queued' && <span>Queued</span>}
+                  {item.status === 'stale' && <span>Re-compress to download</span>}
                   {item.status === 'processing' && <span>Processing...</span>}
                   {item.status === 'cancelled' && <span>Cancelled</span>}
                   {item.status === 'error' && <span className="text-red-700 font-medium">{item.error}</span>}

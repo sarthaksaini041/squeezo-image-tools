@@ -613,7 +613,7 @@ export async function decodeHeicSmart(
     }
   }
 
-  const { heicTo } = await import('heic-to/next');
+  const { heicTo } = await import('heic-to/csp');
   const bitmap = await heicTo({ blob, type: 'bitmap' });
   return { bitmap, decoder: 'heic-to-wasm' };
 }

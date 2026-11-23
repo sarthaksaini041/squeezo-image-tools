@@ -746,9 +746,10 @@ main.home-main > .home-section {
 }
 
 main.home-main > .home-hero {
-  min-height: max(520px, calc(100svh - var(--nav)));
+  min-height: clamp(450px, 63svh, 650px);
   display: grid;
   align-items: center;
+  padding-block: clamp(48px, 7vw, 100px);
 }
 
 main.home-main > section > .wrap.home-hero__inner,
@@ -759,12 +760,17 @@ main.home-main > section > .wrap.home-help__inner {
   align-items: center;
 }
 
+main.home-main > section > .wrap.home-hero__inner {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(26px, 5vw, 80px);
+}
+
 .home-hero__copy h1 {
   max-width: 11ch;
   color: var(--ink);
   margin: 0 0 22px;
-  font: 650 clamp(48px, 6.35vw, 100px)/.98 var(--font-display);
-  letter-spacing: -.072em;
+  font: 650 clamp(2.75rem, 1rem + 5.1vw, 5.75rem)/1.02 var(--font-display);
+  letter-spacing: -.065em;
   text-wrap: balance;
 }
 
@@ -788,6 +794,15 @@ main.home-main > section > .wrap.home-help__inner {
   min-height: 50px;
 }
 
+.home-hero__privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .site-text-action {
   display: inline-flex;
   align-items: center;
@@ -802,10 +817,11 @@ main.home-main > section > .wrap.home-help__inner {
 .home-preset-stage {
   display: grid;
   place-items: center;
-  min-height: clamp(230px, 30vw, 440px);
-  padding: clamp(20px, 5vw, 68px);
+  min-height: clamp(272px, 29vw, 400px);
+  padding: clamp(16px, 3vw, 42px);
+  border: 1px solid #edca59;
   border-radius: 24px;
-  background: var(--squeezo-yellow);
+  background: linear-gradient(145deg, #fff4bd, var(--squeezo-yellow));
 }
 
 .home-preset-panel {
@@ -813,10 +829,10 @@ main.home-main > section > .wrap.home-help__inner {
   max-width: 430px;
   min-width: 0;
   padding: clamp(17px, 2.5vw, 28px);
-  border: 1px solid #ded7bd;
-  border-radius: 16px;
-  background: #fffdf7;
-  box-shadow: 0 5px 0 #b08c13;
+  border: 1px solid #e5dbc1;
+  border-radius: 17px;
+  background: #fffef9;
+  box-shadow: 0 14px 32px #6a501522;
 }
 
 .home-preset-panel__file {
@@ -850,6 +866,13 @@ main.home-main > section > .wrap.home-help__inner {
   font-size: 14px;
 }
 
+.home-preset-panel__label {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .home-preset-panel__options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -861,8 +884,9 @@ main.home-main > section > .wrap.home-help__inner {
   min-height: 48px;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding-inline: 6px;
+  padding-inline: 3px;
+  white-space: nowrap;
+  background: #f8f5eb;
   border: 1px solid var(--squeezo-line);
   border-radius: 9px;
   color: var(--ink);
@@ -1151,9 +1175,9 @@ main.home-main > section > .wrap.home-help__inner {
 
 @media (max-width: 720px) {
   main.home-main > .home-hero {
-    min-height: calc(100svh - var(--nav));
+    min-height: 0;
     align-items: start;
-    padding-block: 42px;
+    padding-block: 40px 46px;
   }
 
   main.home-main > section > .wrap.home-hero__inner,
@@ -1192,10 +1216,6 @@ main.home-main > section > .wrap.home-help__inner {
 
   .home-hero__actions > .btn {
     width: 100%;
-  }
-
-  .home-preset-panel__options svg {
-    display: none;
   }
 
   .home-directory .brim-tabs {

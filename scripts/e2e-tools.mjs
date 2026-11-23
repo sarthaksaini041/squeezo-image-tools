@@ -10,6 +10,10 @@ import { PDFDocument } from 'pdf-lib';
 
 const OUT_DIR = path.resolve(process.cwd(), 'out');
 const FIXTURE_DIR = path.resolve(process.cwd(), '.tmp-e2e');
+const vercelConfig = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+const siteHeaders = Object.fromEntries(
+  vercelConfig.headers.find(({ source }) => source === '/(.*)').headers.map(({ key, value }) => [key, value])
+);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -43,7 +47,7 @@ function startStaticServer(rootDir) {
         }
         const data = await fs.readFile(filePath);
         const ext = path.extname(filePath).toLowerCase();
-        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+        res.writeHead(200, { ...siteHeaders, 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
         res.end(data);
       } catch {
         res.writeHead(404);
@@ -276,6 +280,18 @@ async function run() {
     await page.getByTestId('file-input').setInputFiles(fixtures.corruptJpg);
     await page.locator('[role="alert"]:not(#__next-route-announcer__)').waitFor({ state: 'visible', timeout: 5000 });
     console.log('Tool 1 (PNG transparency + corrupt file rejection): OK');
+
+    await page.getByTestId('preset-kb-20').click();
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0, 'Stale individual downloads must be hidden');
+    assert.equal(await page.getByTestId('download-zip-btn').count(), 0, 'Stale ZIP download must be hidden');
+    assert.equal(await page.getByText('Re-compress to download', { exact: true }).count(), 2);
+    await page.getByTestId('recompress-btn').click();
+    const refreshedJpg = page.getByTestId('batch-item').filter({ hasText: 'large-photo.jpg' }).getByTestId('download-single-btn');
+    const [refreshedDownload] = await Promise.all([page.waitForEvent('download'), refreshedJpg.click()]);
+    const refreshedFile = await readDownloadBuffer(refreshedDownload);
+    assert.ok(refreshedFile.buffer.length <= 20 * 1024, 'Re-compressed output must meet the new target');
+    assert.ok(refreshedFile.filename.endsWith('-20kb.jpg'));
+    console.log('Tool 1 (old outputs hidden, new target downloaded): OK');
 
     // TOOL 2: JPG Compressor (batch + ZIP)
     await page.goto(`${baseUrl}/tools/jpg-compressor/`, { waitUntil: 'networkidle' });

@@ -36,7 +36,7 @@ export default function ContactPage() {
             <div className="tool-workspace">
               {contactEmail ? (
                 <a className="btn btn--primary" href={`mailto:${contactEmail}`}>
-                  Email Squeezo
+                  {contactEmail}
                 </a>
               ) : (
                 <p>Squeezo’s support email will be published here when it is available.</p>
