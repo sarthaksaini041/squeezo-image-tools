@@ -179,13 +179,14 @@ async function run() {
       if (msg.type() === 'error') consoleErrors.push(`console.error: ${msg.text()}`);
     });
 
-    console.log('=== A. ROUTE, SEO & RESPONSIVE SMOKE TESTS (17 ROUTES) ===');
+    console.log('=== A. ROUTE, SEO & RESPONSIVE SMOKE TESTS ===');
     const routes = [
       '/',
       '/about/',
       '/contact/',
       '/privacy/',
       '/terms/',
+      '/guides/compress-images-for-online-forms/',
       '/tools/compress-image-to-kb/',
       '/tools/jpg-compressor/',
       '/tools/png-compressor/',
@@ -228,6 +229,12 @@ async function run() {
     console.log(`Checked all ${routes.length} routes at 1440x900 and 390x844: 0 errors, 0 overflow.`);
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.getByRole('searchbox', { name: 'Search tools' }).fill('compress image to 50 kb');
+    await page.getByRole('link', { name: /Compress to KB Hit/ }).click();
+    await page.getByRole('link', { name: 'How to prepare photos for online forms' }).click();
+    await page.getByRole('heading', { name: 'How to compress a photo for an online form' }).waitFor();
+    console.log('Natural-language tool search and the form-image guide path: OK');
 
     console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
 
@@ -470,7 +477,7 @@ async function run() {
     console.log('Tool 12 (Favicon Generator 9-file ZIP + binary ICO + manifest): OK');
 
     assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);
-    console.log('\nALL 17 ROUTES AND 12 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.');
+    console.log(`\nALL ${routes.length} ROUTES AND 12 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.`);
   } finally {
     await browser.close();
     server.close();

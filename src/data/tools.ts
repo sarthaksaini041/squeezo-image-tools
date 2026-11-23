@@ -1,3 +1,5 @@
+import { FORM_IMAGE_GUIDE_PATH } from '@/data/site';
+
 export type ToolCategory = 'compress' | 'convert' | 'documents' | 'privacy';
 
 export interface ToolFaq {
@@ -25,6 +27,7 @@ export interface ToolDefinition {
   technicalNotes: string[];
   faqs: ToolFaq[];
   relatedSlugs: string[];
+  guide?: { href: string; label: string };
 }
 
 export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; description: string }> = [
@@ -46,9 +49,9 @@ export const TOOLS: ToolDefinition[] = [
     seoTitle: 'Compress Image to 20 KB, 50 KB or 100 KB | Squeezo',
     seoDescription:
       'Reduce JPG, PNG, and WebP images under an exact KB target in your browser. Uses quality binary search, optional resizing, and transparent PNG preservation with zero uploads.',
-    h1: 'Compress image to an exact KB limit',
+    h1: 'Compress an image to a KB limit',
     intro:
-      'Pick a target such as 20 KB, 50 KB, 100 KB, or 200 KB and let binary search find the highest quality that fits under your ceiling locally.',
+      'Choose a maximum size such as 20 KB, 50 KB, 100 KB, or 200 KB. Add a JPG, PNG, or WebP to compress it on your device, then check the final size before downloading.',
     keywords: [
       'compress image to 20KB',
       'compress image to 50KB',
@@ -57,6 +60,8 @@ export const TOOLS: ToolDefinition[] = [
       'compress image to a specific KB size',
       'reduce image file size online',
       'compress image without losing quality',
+      'make photo smaller for an online form',
+      'resize photo to 50 kb',
     ],
     supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP'],
     outputFormats: ['Auto (keeps alpha transparency)', 'JPG', 'WebP', 'PNG'],
@@ -95,6 +100,7 @@ export const TOOLS: ToolDefinition[] = [
       },
     ],
     relatedSlugs: ['jpg-compressor', 'png-compressor', 'signature-resizer', 'image-resizer'],
+    guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
   },
   {
     slug: 'jpg-compressor',
@@ -117,6 +123,7 @@ export const TOOLS: ToolDefinition[] = [
       'compress JPG without losing quality',
       'compress multiple JPG images',
       'make JPEG smaller for email',
+      'make JPG smaller',
     ],
     supportedInputs: ['JPG', 'JPEG'],
     outputFormats: ['JPG'],

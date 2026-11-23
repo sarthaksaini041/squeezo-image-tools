@@ -382,11 +382,11 @@ main > section.hero.hero--brimset {
   color: var(--ink);
 }
 
-.brim-tab[aria-selected="true"] {
+.brim-tab[aria-pressed="true"] {
   color: var(--ink);
 }
 
-.brim-tab[aria-selected="true"]::after {
+.brim-tab[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -520,7 +520,7 @@ main > section.hero.hero--brimset {
     padding: 4px 1px;
     font-size: 13px;
   }
-  .brim-tab[aria-selected="true"]::after {
+  .brim-tab[aria-pressed="true"]::after {
     bottom: -3px;
   }
   .brim-search-wrap {

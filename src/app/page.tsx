@@ -12,7 +12,7 @@ import {
 } from '@/components/home/WorkflowVisuals';
 import { Button } from '@/components/ui';
 
-import { SITE_NAME } from '@/data/site';
+import { FORM_IMAGE_GUIDE_PATH, SITE_NAME } from '@/data/site';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 
 const title = 'Free Online Image Tools – Compress, Resize & Convert | Squeezo';
@@ -50,7 +50,7 @@ export default function HomePage() {
             <div className="hero-text brim-hero-stack">
               <div className="brim-hero-head">
                 <div className="brim-hero-copy">
-                  <h1 id="hero-h">Image tools for exact file sizes</h1>
+                  <h1 id="hero-h">Free online image tools</h1>
                   <p className="hero__lead">
                     Compress, resize, and convert images in your browser. No uploads or account required.
                   </p>
@@ -78,13 +78,16 @@ export default function HomePage() {
             <div className="group">
               <div className="section-head">
                 <h2 id="workflows-h">
-                  Image tools built for upload limits. <span className="muted">MozJPEG encoding, PNG alpha, exam presets, and EXIF checks.</span>
+                  Find the right tool for your image
                 </h2>
               </div>
               <div className="grid">
                 <article className="card card--row card--open span-6">
                   <h3>Compress image files to exact KB</h3>
-                  <p>Binary search tunes MozJPEG and libwebp quality plus Lanczos-3 dimensions until output bytes satisfy your KB cap.</p>
+                  <p>
+                    <Link className="link" href="/tools/compress-image-to-kb/">Compress an image to a KB limit</Link>
+                    {' '}when an application form asks for a file under 20 KB, 50 KB, or 100 KB.
+                  </p>
                   <div className="panel brim-wf-panel">
                     <ExactKbVisual />
                   </div>
@@ -92,7 +95,10 @@ export default function HomePage() {
 
                 <article className="card card--row card--open span-6">
                   <h3>Preserve transparency on PNG images</h3>
-                  <p>Lossless UPNG packing and 256-color palette quantization keep soft alpha borders clean without converting to JPEG.</p>
+                  <p>
+                    Use the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> to
+                    shrink a logo or screenshot while keeping the background transparent.
+                  </p>
                   <div className="panel brim-wf-panel">
                     <PngAlphaVisual />
                   </div>
@@ -103,7 +109,11 @@ export default function HomePage() {
             <div className="grid">
               <article className="card card--row card--open span-6">
                 <h3>Size images for official portal forms</h3>
-                <p>Export 300 DPI Passport Seva 630×810 photos or clean shadowed IBPS, SSC, RRB, and UPSC signatures to exact KB rules.</p>
+                <p>
+                  Check the file size, dimensions, and format your portal requires. Our{' '}
+                  <Link className="link" href={FORM_IMAGE_GUIDE_PATH}>guide to images for online forms</Link>
+                  {' '}walks through all three.
+                </p>
                 <div className="panel brim-wf-panel">
                   <PortalPresetVisual />
                 </div>
@@ -111,7 +121,10 @@ export default function HomePage() {
 
               <article className="card card--row card--open span-6">
                 <h3>Remove EXIF metadata from images</h3>
-                <p>Inspect hidden GPS coordinates, MPF previews, XMP history, and trailing bytes, strip segments cleanly, and verify zero tags.</p>
+                <p>
+                  <Link className="link" href="/tools/remove-image-metadata/">Remove GPS and EXIF data</Link>
+                  {' '}before posting or sharing a photo.
+                </p>
                 <div className="panel brim-wf-panel">
                   <ExifAuditVisual />
                 </div>

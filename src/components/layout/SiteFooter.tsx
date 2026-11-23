@@ -18,7 +18,7 @@ export function SiteFooter() {
         <div className="closing__cta close--type">
           <div className="section-head">
             <h2 id="close-h">Compress an image in seconds</h2>
-            <p>Local Web Worker processing with zero accounts, server queues, or file limits.</p>
+            <p>Process your files in your browser without an account or a server upload.</p>
           </div>
           <Button variant="primary" size="xl" href="/tools/compress-image-to-kb/">
             Compress an image

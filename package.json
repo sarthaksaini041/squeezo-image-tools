@@ -14,6 +14,8 @@
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",
     "@jsquash/webp": "^1.5.0",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.0",
     "exifr": "^7.1.3",
     "heic-to": "^1.1.11",
     "jszip": "^3.10.1",

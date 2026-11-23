@@ -50,12 +50,12 @@ export default function PrivacyPage() {
               </section>
 
               <section className="tool-seo-section">
-                <h2>3. Operational telemetry and advertising</h2>
+                <h2>3. Site analytics and performance</h2>
                 <p>
-                  We may measure aggregated page performance metrics (such as Core Web Vitals) and non-identifying tool interaction counts (such as tool selected or completion duration) without collecting filenames, image pixels, GPS tags, or personal data.
+                  Squeezo uses Vercel Web Analytics and Speed Insights to measure page visits and performance. These tools collect information such as the page path, referrer, browser, device type, and loading timings. We remove URL query parameters and fragments from the page URLs sent with these events.
                 </p>
                 <p className="mt-3">
-                  Dedicated advertising containers are clearly separated from upload and download buttons to prevent accidental clicks. If third-party ad partners such as Google AdSense are enabled in production, their cookies and consent preferences are governed by standard regional consent controls.
+                  Site analytics do not include the files you select, their filenames, image pixels, or embedded metadata.
                 </p>
               </section>
             </div>

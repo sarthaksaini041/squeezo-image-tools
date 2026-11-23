@@ -99,6 +99,11 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
                     <li key={i}>{step}</li>
                   ))}
                 </ol>
+                {tool.guide && (
+                  <p>
+                    <Link className="link" href={tool.guide.href}>{tool.guide.label}</Link>
+                  </p>
+                )}
               </section>
 
               <section className="tool-seo-section">

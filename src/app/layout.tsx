@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
+import { SiteMetrics } from '@/components/layout/SiteMetrics';
 import { SITE_NAME } from '@/data/site';
 import { indexable } from '@/lib/seo';
 import './globals.css';
@@ -69,6 +70,7 @@ export default function RootLayout({
             deal: hero centred, nav nav-centre, close close-type, footer footer-columns (light theme), rhythm space, buttons solid, mark initial, palette cool-grey-cobalt, ground sky
             moments: pinned-chapters (#moment) */}
         {children}
+        {process.env.VERCEL_ENV === 'production' && <SiteMetrics />}
         <Script src="/assets/system.js" type="module" strategy="afterInteractive" />
         <Script src="/assets/motion/motion.js" type="module" strategy="afterInteractive" />
         <Script src="/assets/layout/layout.js" type="module" strategy="afterInteractive" />

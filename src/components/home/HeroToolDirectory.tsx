@@ -11,21 +11,34 @@ const SHORT_TAB_LABELS: Record<ToolCategory, string> = {
   privacy: 'Privacy',
 };
 
+const SEARCH_FILLER = new Set(['a', 'an', 'for', 'in', 'my', 'online', 'please', 'the', 'to']);
+
+function searchWords(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/(\d)\s*kb\b/g, '$1kb')
+    .match(/[a-z0-9]+/g) ?? [];
+}
+
+const TOOL_SEARCH_WORDS = new Map(
+  TOOLS.map((tool) => [
+    tool.slug,
+    searchWords([tool.name, tool.shortName, tool.cardSummary, ...tool.supportedInputs, ...tool.keywords].join(' ')),
+  ]),
+);
+
 export function HeroToolDirectory() {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<'all' | ToolCategory>('all');
 
   const filteredTools = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const queryWords = searchWords(query).filter((word) => !SEARCH_FILLER.has(word));
+
     return TOOLS.filter((tool) => {
       if (activeCategory !== 'all' && tool.category !== activeCategory) return false;
-      if (!q) return true;
-      return (
-        tool.name.toLowerCase().includes(q) ||
-        tool.shortName.toLowerCase().includes(q) ||
-        tool.cardSummary.toLowerCase().includes(q) ||
-        tool.supportedInputs.some((f) => f.toLowerCase().includes(q)) ||
-        tool.keywords.some((k) => k.toLowerCase().includes(q))
+      const words = TOOL_SEARCH_WORDS.get(tool.slug) ?? [];
+      return queryWords.every((queryWord) =>
+        words.some((word) => /^\d/.test(queryWord) ? word === queryWord : word.startsWith(queryWord)),
       );
     });
   }, [activeCategory, query]);
@@ -33,11 +46,10 @@ export function HeroToolDirectory() {
   return (
     <div className="brim-hero-dir ui ui-brim-dir" aria-label="All 12 image utilities">
       <div className="brim-hero-bar">
-        <div className="brim-tabs" role="tablist" aria-label="Filter tools by category">
+        <div className="brim-tabs" role="group" aria-label="Filter tools by category">
           <button
             type="button"
-            role="tab"
-            aria-selected={activeCategory === 'all'}
+            aria-pressed={activeCategory === 'all'}
             onClick={() => setActiveCategory('all')}
             className="brim-tab"
           >
@@ -47,8 +59,7 @@ export function HeroToolDirectory() {
             <button
               key={cat.id}
               type="button"
-              role="tab"
-              aria-selected={activeCategory === cat.id}
+                aria-pressed={activeCategory === cat.id}
               onClick={() => setActiveCategory(cat.id)}
               className="brim-tab"
             >
@@ -59,7 +70,7 @@ export function HeroToolDirectory() {
 
         <div className="brim-search-wrap">
           <label htmlFor="hero-tool-search" className="brim-search-label">
-            Filter
+            Search tools
           </label>
           <div className="brim-search-box">
             <svg className="brim-search-ico" viewBox="0 0 16 16" aria-hidden="true">
@@ -71,13 +82,17 @@ export function HeroToolDirectory() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="KB, HEIC, EXIF..."
+              placeholder="50 KB, HEIC to JPG…"
               className="brim-search-input"
               data-testid="home-tool-search"
             />
           </div>
         </div>
       </div>
+
+      <span className="sr-only" role="status">
+        {filteredTools.length} {filteredTools.length === 1 ? 'tool' : 'tools'} found
+      </span>
 
       {filteredTools.length === 0 ? (
         <div className="brim-hero-empty">
