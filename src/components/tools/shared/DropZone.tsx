@@ -84,20 +84,9 @@ export function DropZone({
   return (
     <div className="space-y-3" onPaste={onPaste}>
       <div
-        role="button"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={`Upload images (${formatHint})`}
-        aria-disabled={disabled}
-        className={`tool-dropzone ${isDragging ? 'is-drag' : ''} ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
-        onClick={() => !disabled && inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
+        className={`tool-dropzone ${isDragging ? 'is-drag' : ''}`}
+        onDragOver={(event) => {
+          event.preventDefault();
           if (!disabled) setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
@@ -109,22 +98,25 @@ export function DropZone({
           accept={accept}
           multiple={multiple}
           disabled={disabled}
-          className="sr-only"
+          hidden
           data-testid="file-input"
-          onChange={(e) => void handleFileList(e.target.files)}
+          onChange={(event) => void handleFileList(event.target.files)}
         />
-        <div className="flex flex-col items-center gap-3">
-          <div className="tool-dropzone__icon">
-            <Upload size={19} aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-base font-medium m-0" style={{ color: 'var(--ink)' }}>
-              {multiple ? 'Drop images here or click to browse' : 'Drop an image here or click to browse'}
-            </p>
-            <p className="text-sm m-0" style={{ color: 'var(--muted)' }}>
-              {formatHint} · Up to 100 MB per file · Processed locally
-            </p>
-          </div>
+        <div className="tool-dropzone__content">
+          <span className="tool-dropzone__icon"><Upload size={20} aria-hidden="true" /></span>
+          <button
+            type="button"
+            className="tool-btn tool-btn--primary tool-dropzone__button"
+            disabled={disabled}
+            aria-label={`Upload images (${formatHint})`}
+            onClick={() => inputRef.current?.click()}
+          >
+            {multiple ? 'Choose images' : 'Choose an image'}
+          </button>
+          <p className="tool-dropzone__hint">
+            <span className="tool-dropzone__drag-hint">or drop here · </span>
+            {formatHint} · Up to 100 MB per file
+          </p>
         </div>
       </div>
 
@@ -145,7 +137,7 @@ export function DropZone({
             type="button"
             onClick={() => setErrors([])}
             aria-label="Dismiss error message"
-            className="p-1 rounded hover:bg-black/5"
+            className="tool-icon-button rounded hover:bg-black/5"
           >
             <X size={15} />
           </button>

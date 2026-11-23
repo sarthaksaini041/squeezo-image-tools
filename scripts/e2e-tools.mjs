@@ -222,11 +222,13 @@ async function run() {
       assert.equal(seo.h1Count, 1, `${r} must have exactly 1 H1`);
       assert.equal(seo.overflowDesktop, false, `${r} horizontal overflow at 1440px`);
 
-      await page.setViewportSize({ width: 390, height: 844 });
-      const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-      assert.equal(overflowMobile, false, `${r} horizontal overflow at 390px`);
+      for (const width of [320, 390, 768, 1024]) {
+        await page.setViewportSize({ width, height: 844 });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        assert.equal(overflow, false, `${r} horizontal overflow at ${width}px`);
+      }
     }
-    console.log(`Checked all ${routes.length} routes at 1440x900 and 390x844: 0 errors, 0 overflow.`);
+    console.log(`Checked all ${routes.length} routes at 320, 390, 768, 1024, and 1440px.`);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -235,6 +237,11 @@ async function run() {
     await page.getByRole('link', { name: 'How to prepare photos for online forms' }).click();
     await page.getByRole('heading', { name: 'How to compress a photo for an online form' }).waitFor();
     console.log('Natural-language tool search and the form-image guide path: OK');
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: 'Compress to 20 KB', exact: true }).click();
+    await page.getByRole('button', { name: '20 KB', pressed: true }).waitFor();
+    await page.getByRole('button', { name: 'Upload images (JPG, JPEG, PNG, WebP)' }).waitFor();
+    console.log('Homepage preset and the file picker: OK');
 
     console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
 

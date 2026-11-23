@@ -38,7 +38,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
         '@type': 'BreadcrumbList',
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl('/') },
-          { '@type': 'ListItem', position: 2, name: 'Tools', item: siteUrl('/#hero') },
+          { '@type': 'ListItem', position: 2, name: 'Tools', item: siteUrl('/#tools') },
           { '@type': 'ListItem', position: 3, name: tool.name, item: siteUrl(tool.route) },
         ],
       },
@@ -56,18 +56,14 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">/</span>
-              <Link href="/#hero">Tools</Link>
+              <Link href="/#tools">Tools</Link>
               <span aria-hidden="true">/</span>
               <span aria-current="page" style={{ color: 'var(--ink)' }}>
                 {tool.shortName}
               </span>
             </nav>
 
-            <header className="tool-header">
-              <p className="tool-header__submeta font-mono">
-                Runs locally in browser memory · {tool.supportedInputs.join(', ')} → {tool.outputFormats.join(', ')}
-              </p>
-
+            <header className="tool-header" data-enter>
               <div className="flex items-start sm:items-center gap-4">
                 <div className="brim-icon-well brim-icon-well--lg">
                   <ToolIcon slug={tool.slug} size={26} />
@@ -82,7 +78,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
               {children}
             </div>
 
-            <article className="space-y-2">
+            <article className="tool-article">
               <section className="tool-seo-section">
                 <h2>How {tool.shortName} works</h2>
                 <div className="space-y-3 max-w-3xl">
@@ -149,12 +145,12 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
 
               <section className="tool-seo-section">
                 <h2>Questions about {tool.shortName}</h2>
-                <div className="faq mt-4">
-                  {tool.faqs.map((faq, i) => (
-                    <div key={i} className="faq__item">
-                      <h3>{faq.question}</h3>
+                <div className="tool-questions">
+                  {tool.faqs.map((faq) => (
+                    <details key={faq.question} className="site-disclosure">
+                      <summary>{faq.question}</summary>
                       <p>{faq.answer}</p>
-                    </div>
+                    </details>
                   ))}
                 </div>
               </section>

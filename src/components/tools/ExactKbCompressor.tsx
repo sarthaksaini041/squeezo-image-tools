@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   formatBytes,
   replaceFileExtension,
@@ -27,6 +27,11 @@ export function ExactKbCompressor() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const requestedSize = Number(new URLSearchParams(window.location.search).get('kb'));
+    if (KB_PRESETS.includes(requestedSize)) setTargetKb(requestedSize);
+  }, []);
 
   const processBatch = useCallback(
     async (newItems: BatchItemResult[], kb: number, fmt: 'auto' | OutputFormat, resize: boolean, bg: string) => {
@@ -175,6 +180,7 @@ export function ExactKbCompressor() {
                   key={kb}
                   type="button"
                   onClick={() => setTargetKb(kb)}
+                  aria-pressed={targetKb === kb}
                   className={`tool-chip ${targetKb === kb ? 'is-active' : ''}`}
                   data-testid={`preset-kb-${kb}`}
                 >
@@ -236,10 +242,10 @@ export function ExactKbCompressor() {
               />
               <span>
                 <strong className="block font-medium" style={{ color: 'var(--ink)' }}>
-                  Allow dimension reduction if quality alone cannot reach target
+                  Resize large images when needed
                 </strong>
                 <span className="text-xs" style={{ color: 'var(--muted)' }}>
-                  Preserves aspect ratio when scaling down large camera images.
+                  Keeps the same proportions when reducing dimensions to meet the size limit.
                 </span>
               </span>
             </label>

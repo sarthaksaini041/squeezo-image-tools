@@ -13,7 +13,7 @@ export const metadata = pageMetadata(
 export default function FormImageGuide() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader currentPath={FORM_IMAGE_GUIDE_PATH} />
       <main id="top" className="subpage-main">
         <div className="tool-shell">
           <article className="wrap max-w-3xl">
