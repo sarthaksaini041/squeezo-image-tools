@@ -1,0 +1,466 @@
+'use client';
+
+import React, { useCallback, useRef, useState } from 'react';
+import {
+  decodeImageBlob,
+  replaceFileExtension,
+  runBatchWithConcurrency,
+  runImageTask,
+  validateImageFile,
+  type BatchItemResult,
+  type OutputFormat,
+  type ResizeFitMode,
+} from '@/lib/image-engine';
+import { trackEvent } from '@/lib/analytics';
+import { DropZone } from './shared/DropZone';
+import { BatchQueue } from './shared/BatchQueue';
+import { CompareSlider } from './shared/CompareSlider';
+
+const DIMENSION_PRESETS = [
+  { label: '200×200', width: 200, height: 200 },
+  { label: '512×512', width: 512, height: 512 },
+  { label: '1080×1080 (IG Square)', width: 1080, height: 1080 },
+  { label: '1080×1350 (IG Portrait)', width: 1080, height: 1350 },
+  { label: '1200×630 (Open Graph)', width: 1200, height: 630 },
+  { label: '1280×720 (720p HD)', width: 1280, height: 720 },
+  { label: '1920×1080 (Full HD)', width: 1920, height: 1080 },
+];
+
+export function ImageResizer() {
+  const [resizeMode, setResizeMode] = useState<'pixels' | 'percent'>('pixels');
+  const [fitMode, setFitMode] = useState<ResizeFitMode>('contain');
+  const [width, setWidth] = useState<number>(512);
+  const [height, setHeight] = useState<number>(512);
+  const [percent, setPercent] = useState<number>(50);
+  const [lockAspect, setLockAspect] = useState<boolean>(true);
+  const [preventUpscale, setPreventUpscale] = useState<boolean>(true);
+  const [outputFormat, setOutputFormat] = useState<'original' | OutputFormat>('original');
+  const [quality, setQuality] = useState<number>(90);
+  const [baseAspect, setBaseAspect] = useState<number>(1);
+  const [items, setItems] = useState<BatchItemResult[]>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleWidthChange = (val: number) => {
+    setWidth(val);
+    if (lockAspect && fitMode === 'contain' && baseAspect > 0 && val > 0) {
+      setHeight(Math.max(1, Math.round(val / baseAspect)));
+    }
+  };
+
+  const handleHeightChange = (val: number) => {
+    setHeight(val);
+    if (lockAspect && fitMode === 'contain' && baseAspect > 0 && val > 0) {
+      setWidth(Math.max(1, Math.round(val * baseAspect)));
+    }
+  };
+
+  const applyPreset = (pw: number, ph: number) => {
+    setResizeMode('pixels');
+    setFitMode('cover');
+    setLockAspect(false);
+    setWidth(pw);
+    setHeight(ph);
+  };
+
+  const handleLockAspectToggle = (checked: boolean) => {
+    setLockAspect(checked);
+    setFitMode(checked ? 'contain' : 'stretch');
+  };
+
+  const processBatch = useCallback(
+    async (
+      batch: BatchItemResult[],
+      cfg: {
+        mode: 'pixels' | 'percent';
+        fit: ResizeFitMode;
+        w: number;
+        h: number;
+        pct: number;
+        noUpscale: boolean;
+        fmt: 'original' | OutputFormat;
+        q: number;
+      }
+    ) => {
+      if (batch.length === 0) return;
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setIsProcessing(true);
+
+      await runBatchWithConcurrency(
+        batch,
+        async (item) => {
+          setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 'processing', error: undefined } : x)));
+          const val = await validateImageFile(item.originalFile, ['jpeg', 'png', 'webp', 'gif', 'bmp']);
+          if (!val.valid) throw new Error(val.error || 'Unsupported file.');
+
+          const outFmt: OutputFormat =
+            cfg.fmt === 'original'
+              ? val.format === 'png' || val.format === 'gif'
+                ? 'png'
+                : val.format === 'webp'
+                  ? 'webp'
+                  : 'jpeg'
+              : cfg.fmt;
+
+          const start = performance.now();
+          const res = await runImageTask<{
+            blob: Blob;
+            width: number;
+            height: number;
+            originalWidth: number;
+            originalHeight: number;
+            encoder?: string;
+          }>(
+            {
+              type: 'resize',
+              blob: item.originalFile,
+              targetWidth: cfg.mode === 'pixels' ? cfg.w : undefined,
+              targetHeight: cfg.mode === 'pixels' ? cfg.h : undefined,
+              scalePercent: cfg.mode === 'percent' ? Math.max(5, Math.min(400, cfg.pct)) : undefined,
+              fitMode: cfg.mode === 'percent' ? 'stretch' : cfg.fit,
+              preventUpscale: cfg.noUpscale,
+              format: outFmt,
+              quality: cfg.q / 100,
+              backgroundColor: '#ffffff',
+            },
+            ctrl.signal
+          );
+          trackEvent({ name: 'process_success', tool: 'image-resizer', format: outFmt, durationMs: Math.round(performance.now() - start) });
+          const upscaledBlocked =
+            cfg.noUpscale &&
+            cfg.mode === 'pixels' &&
+            (cfg.w > res.originalWidth || cfg.h > res.originalHeight) &&
+            (res.width < cfg.w || res.height < cfg.h);
+          return { ...res, outFmt, upscaledBlocked };
+        },
+        {
+          signal: ctrl.signal,
+          onItemComplete: (idx, res) => {
+            const item = batch[idx];
+            const ext = res.outFmt === 'jpeg' ? 'jpg' : res.outFmt;
+            setItems((prev) =>
+              prev.map((x) =>
+                x.id === item.id
+                  ? {
+                      ...x,
+                      status: 'done',
+                      outputBlob: res.blob,
+                      outputFilename: replaceFileExtension(item.originalFile.name, ext, `-${res.width}x${res.height}`),
+                      outputBytes: res.blob.size,
+                      originalWidth: res.originalWidth,
+                      originalHeight: res.originalHeight,
+                      outputWidth: res.width,
+                      outputHeight: res.height,
+                      meta: {
+                        encoder: 'Lanczos-3 linear-light',
+                        ...(res.upscaledBlocked
+                          ? { warning: 'Prevented enlargement above original source dimensions.' }
+                          : {}),
+                      },
+                    }
+                  : x
+              )
+            );
+            setSelectedId((cur) => cur || item.id);
+          },
+          onItemError: (idx, err) => {
+            const id = batch[idx].id;
+            setItems((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'error', error: err.message } : x)));
+          },
+        }
+      );
+
+      setIsProcessing(false);
+    },
+    []
+  );
+
+  const handleFilesAccepted = async (files: File[]) => {
+    trackEvent({ name: 'files_added', tool: 'image-resizer', count: files.length });
+    if (files[0] && items.length === 0) {
+      try {
+        const d = await decodeImageBlob(files[0]);
+        setBaseAspect(d.width / d.height);
+        d.bitmap.close();
+      } catch {
+        // Ignore preview aspect detection errors
+      }
+    }
+    const created: BatchItemResult[] = files.map((file, i) => ({
+      id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
+      originalFile: file,
+      originalBytes: file.size,
+      status: 'queued',
+    }));
+    setItems((prev) => [...prev, ...created]);
+    if (!selectedId && created[0]) setSelectedId(created[0].id);
+    void processBatch(created, {
+      mode: resizeMode,
+      fit: fitMode,
+      w: width,
+      h: height,
+      pct: percent,
+      noUpscale: preventUpscale,
+      fmt: outputFormat,
+      q: quality,
+    });
+  };
+
+  const reprocessAll = () => {
+    const reset = items.map((i) => ({ ...i, status: 'queued' as const, error: undefined }));
+    setItems(reset);
+    void processBatch(reset, {
+      mode: resizeMode,
+      fit: fitMode,
+      w: width,
+      h: height,
+      pct: percent,
+      noUpscale: preventUpscale,
+      fmt: outputFormat,
+      q: quality,
+    });
+  };
+
+  const activeItem = items.find((i) => i.id === selectedId) || items.find((i) => i.status === 'done');
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setResizeMode('pixels')}
+              className={`tool-chip ${resizeMode === 'pixels' ? 'is-active' : ''}`}
+            >
+              Exact pixels
+            </button>
+            <button
+              type="button"
+              onClick={() => setResizeMode('percent')}
+              className={`tool-chip ${resizeMode === 'percent' ? 'is-active' : ''}`}
+            >
+              By percentage
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {DIMENSION_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => applyPreset(p.width, p.height)}
+                className={`tool-chip text-xs ${resizeMode === 'pixels' && width === p.width && height === p.height ? 'is-active' : ''}`}
+                data-testid={`preset-dim-${p.width}x${p.height}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="tool-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          {resizeMode === 'pixels' ? (
+            <>
+              <div>
+                <label htmlFor="resize-w" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
+                  Width (px)
+                </label>
+                <input
+                  id="resize-w"
+                  type="number"
+                  min={1}
+                  max={16384}
+                  value={width}
+                  onChange={(e) => handleWidthChange(Number(e.target.value))}
+                  className="tool-input font-mono"
+                  data-testid="resize-width-input"
+                />
+              </div>
+              <div>
+                <label htmlFor="resize-h" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
+                  Height (px)
+                </label>
+                <input
+                  id="resize-h"
+                  type="number"
+                  min={1}
+                  max={16384}
+                  value={height}
+                  onChange={(e) => handleHeightChange(Number(e.target.value))}
+                  className="tool-input font-mono"
+                  data-testid="resize-height-input"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-2">
+              <div className="flex justify-between text-sm mb-1.5">
+                <label htmlFor="resize-pct" style={{ color: 'var(--ink)' }}>
+                  Scale percentage
+                </label>
+                <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                  {percent}%
+                </span>
+              </div>
+              <input
+                id="resize-pct"
+                type="range"
+                min={10}
+                max={200}
+                step={5}
+                value={percent}
+                onChange={(e) => setPercent(Number(e.target.value))}
+                className="w-full"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="resize-fmt" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
+              Format
+            </label>
+            <select
+              id="resize-fmt"
+              value={outputFormat}
+              onChange={(e) => setOutputFormat(e.target.value as 'original' | OutputFormat)}
+              className="tool-select"
+            >
+              <option value="original">Keep original</option>
+              <option value="jpeg">JPG</option>
+              <option value="png">PNG</option>
+              <option value="webp">WebP</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex justify-between text-sm mb-1.5">
+              <label htmlFor="resize-q" style={{ color: 'var(--ink)' }}>
+                Quality
+              </label>
+              <span className="font-mono">{quality}%</span>
+            </div>
+            <input
+              id="resize-q"
+              type="range"
+              min={10}
+              max={100}
+              value={quality}
+              onChange={(e) => setQuality(Number(e.target.value))}
+              className="w-full"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-5 text-sm">
+            {resizeMode === 'pixels' && (
+              <>
+                <div className="flex items-center gap-1.5" role="group" aria-label="Fit mode">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFitMode('contain');
+                      setLockAspect(true);
+                    }}
+                    className={`tool-chip text-xs ${fitMode === 'contain' ? 'is-active' : ''}`}
+                    data-testid="fit-mode-contain"
+                  >
+                    Contain
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFitMode('cover');
+                      setLockAspect(false);
+                    }}
+                    className={`tool-chip text-xs ${fitMode === 'cover' ? 'is-active' : ''}`}
+                    data-testid="fit-mode-cover"
+                  >
+                    Cover (crop)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFitMode('stretch');
+                      setLockAspect(false);
+                    }}
+                    className={`tool-chip text-xs ${fitMode === 'stretch' ? 'is-active' : ''}`}
+                    data-testid="fit-mode-stretch"
+                  >
+                    Stretch
+                  </button>
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lockAspect}
+                    onChange={(e) => handleLockAspectToggle(e.target.checked)}
+                    data-testid="lock-aspect-toggle"
+                  />
+                  <span>Lock aspect</span>
+                </label>
+              </>
+            )}
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={preventUpscale}
+                onChange={(e) => setPreventUpscale(e.target.checked)}
+                data-testid="prevent-upscale-toggle"
+              />
+              <span>Prevent accidental enlargement</span>
+            </label>
+          </div>
+
+          {items.length > 0 && (
+            <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary">
+              {isProcessing ? 'Resizing...' : 'Resize all images'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <DropZone
+        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
+        multiple
+        allowedFormats={['jpeg', 'png', 'webp', 'gif', 'bmp']}
+        formatHint="JPG, PNG, WebP, GIF, BMP"
+        disabled={isProcessing}
+        onFilesAccepted={(files) => void handleFilesAccepted(files)}
+      />
+
+      <BatchQueue
+        toolSlug="image-resizer"
+        items={items}
+        isProcessing={isProcessing}
+        zipFilename="squeezo-resized-images.zip"
+        selectedCompareId={selectedId}
+        onSelectCompare={setSelectedId}
+        onCancel={() => {
+          abortRef.current?.abort();
+          setIsProcessing(false);
+        }}
+        onRemoveItem={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
+        onClearAll={() => {
+          setItems([]);
+          setSelectedId(null);
+        }}
+      />
+
+      {activeItem && activeItem.status === 'done' && activeItem.outputBlob && (
+        <div className="tool-panel">
+          <CompareSlider
+            beforeBlob={activeItem.originalFile}
+            afterBlob={activeItem.outputBlob}
+            beforeLabel="Original"
+            afterLabel={`Resized (${activeItem.outputWidth}×${activeItem.outputHeight})`}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

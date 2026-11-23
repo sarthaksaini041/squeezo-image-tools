@@ -1,0 +1,198 @@
+'use client';
+
+import React, { useCallback, useRef, useState } from 'react';
+import {
+  replaceFileExtension,
+  runBatchWithConcurrency,
+  runImageTask,
+  validateImageFile,
+  type BatchItemResult,
+} from '@/lib/image-engine';
+import { trackEvent } from '@/lib/analytics';
+import { DropZone } from './shared/DropZone';
+import { BatchQueue } from './shared/BatchQueue';
+import { CompareSlider } from './shared/CompareSlider';
+
+export function PngCompressor() {
+  const [mode, setMode] = useState<'lossless' | 'lossy'>('lossy');
+  const [colors, setColors] = useState(128);
+  const [items, setItems] = useState<BatchItemResult[]>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const processBatch = useCallback(async (batch: BatchItemResult[], optMode: 'lossless' | 'lossy', colorCount: number) => {
+    if (batch.length === 0) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setIsProcessing(true);
+
+    await runBatchWithConcurrency(
+      batch,
+      async (item) => {
+        setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 'processing', error: undefined } : x)));
+        const val = await validateImageFile(item.originalFile, ['png']);
+        if (!val.valid) throw new Error(val.error || 'Invalid PNG file.');
+
+        const start = performance.now();
+        const res = await runImageTask<{ blob: Blob; width: number; height: number; hasAlpha: boolean; modeUsed?: 'lossless' | 'lossy'; usedOriginalFallback: boolean }>(
+          { type: 'compress-png', blob: item.originalFile, mode: optMode, colors: colorCount },
+          ctrl.signal
+        );
+        trackEvent({ name: 'process_success', tool: 'png-compressor', format: 'png', durationMs: Math.round(performance.now() - start) });
+        return res;
+      },
+      {
+        signal: ctrl.signal,
+        onItemComplete: (idx, res) => {
+          const item = batch[idx];
+          const warn = res.usedOriginalFallback
+            ? 'Input PNG is already smaller than lossless recompression; kept clean original PNG.'
+            : optMode === 'lossy' && res.modeUsed === 'lossless'
+              ? 'Lossless PNG produced an even smaller file than palette quantization; kept bit-exact lossless PNG.'
+              : undefined;
+          setItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id
+                ? {
+                    ...x,
+                    status: 'done',
+                    outputBlob: res.blob,
+                    outputFilename: replaceFileExtension(item.originalFile.name, 'png', '-min'),
+                    outputBytes: res.blob.size,
+                    originalWidth: res.width,
+                    originalHeight: res.height,
+                    outputWidth: res.width,
+                    outputHeight: res.height,
+                    meta: { hasAlpha: res.hasAlpha, modeUsed: res.modeUsed || optMode, warning: warn },
+                  }
+                : x
+            )
+          );
+          setSelectedId((cur) => cur || item.id);
+        },
+        onItemError: (idx, err) => {
+          const targetId = batch[idx].id;
+          setItems((prev) => prev.map((x) => (x.id === targetId ? { ...x, status: 'error', error: err.message } : x)));
+        },
+      }
+    );
+
+    setIsProcessing(false);
+  }, []);
+
+  const handleFilesAccepted = (files: File[]) => {
+    trackEvent({ name: 'files_added', tool: 'png-compressor', count: files.length });
+    const created: BatchItemResult[] = files.map((file, i) => ({
+      id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
+      originalFile: file,
+      originalBytes: file.size,
+      status: 'queued',
+    }));
+    setItems((prev) => [...prev, ...created]);
+    if (!selectedId && created[0]) setSelectedId(created[0].id);
+    void processBatch(created, mode, colors);
+  };
+
+  const reprocessAll = () => {
+    const reset = items.map((i) => ({ ...i, status: 'queued' as const, error: undefined }));
+    setItems(reset);
+    void processBatch(reset, mode, colors);
+  };
+
+  const activeItem = items.find((i) => i.id === selectedId) || items.find((i) => i.status === 'done');
+
+  return (
+    <div className="space-y-6">
+      <div className="tool-panel grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <div className="md:col-span-5 space-y-2">
+          <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
+            PNG optimization mode (RGBA alpha preserved)
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setMode('lossy')}
+              className={`tool-chip ${mode === 'lossy' ? 'is-active' : ''}`}
+              data-testid="png-mode-lossy"
+            >
+              Palette Quantized (60–75% smaller)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('lossless')}
+              className={`tool-chip ${mode === 'lossless' ? 'is-active' : ''}`}
+              data-testid="png-mode-lossless"
+            >
+              Strict Lossless
+            </button>
+          </div>
+        </div>
+
+        <div className="md:col-span-4 space-y-2">
+          <div className="flex justify-between text-sm">
+            <label htmlFor="png-colors-slider" style={{ color: 'var(--ink)' }}>
+              {mode === 'lossy' ? 'Palette colors (with alpha)' : 'Bit-exact RGBA'}
+            </label>
+            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+              {mode === 'lossy' ? `${colors} colors` : 'Lossless'}
+            </span>
+          </div>
+          <input
+            id="png-colors-slider"
+            type="range"
+            min={16}
+            max={256}
+            step={16}
+            disabled={mode === 'lossless'}
+            value={colors}
+            onChange={(e) => setColors(Number(e.target.value))}
+            className="w-full"
+          />
+        </div>
+
+        <div className="md:col-span-3">
+          {items.length > 0 && (
+            <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary w-full">
+              {isProcessing ? 'Compressing...' : 'Re-run PNG batch'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <DropZone
+        accept="image/png,.png"
+        multiple
+        allowedFormats={['png']}
+        formatHint="PNG files (transparent or opaque)"
+        disabled={isProcessing}
+        onFilesAccepted={handleFilesAccepted}
+      />
+
+      <BatchQueue
+        toolSlug="png-compressor"
+        items={items}
+        isProcessing={isProcessing}
+        zipFilename="squeezo-compressed-pngs.zip"
+        selectedCompareId={selectedId}
+        onSelectCompare={setSelectedId}
+        onCancel={() => {
+          abortRef.current?.abort();
+          setIsProcessing(false);
+        }}
+        onRemoveItem={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
+        onClearAll={() => {
+          setItems([]);
+          setSelectedId(null);
+        }}
+      />
+
+      {activeItem && activeItem.status === 'done' && activeItem.outputBlob && (
+        <div className="tool-panel">
+          <CompareSlider beforeBlob={activeItem.originalFile} afterBlob={activeItem.outputBlob} checkerboard />
+        </div>
+      )}
+    </div>
+  );
+}

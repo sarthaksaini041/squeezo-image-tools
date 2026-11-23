@@ -1,0 +1,483 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { Download, ShieldCheck, AlertTriangle, Trash2, Archive } from 'lucide-react';
+import {
+  downloadFilesAsZip,
+  formatBytes,
+  readMetadata,
+  removeImageMetadata,
+  replaceFileExtension,
+  triggerBlobDownload,
+  validateImageFile,
+  type DetectedFormat,
+  type MetadataStripOptions,
+  type MetadataSummary,
+} from '@/lib/image-engine';
+import { trackEvent } from '@/lib/analytics';
+import { DropZone } from './shared/DropZone';
+
+interface AuditedFile {
+  id: string;
+  file: File;
+  format: DetectedFormat;
+  before: MetadataSummary;
+  previewUrl: string;
+  cleanedBlob?: Blob;
+  outputFormat?: DetectedFormat;
+  after?: MetadataSummary;
+  methodUsed?: string;
+}
+
+export function MetadataRemover() {
+  const [options, setOptions] = useState<MetadataStripOptions>({
+    stripExifGps: true,
+    stripXmp: true,
+    stripIptc: true,
+    stripComments: true,
+    stripIcc: false,
+  });
+  const [auditedFiles, setAuditedFiles] = useState<AuditedFile[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      auditedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const current = auditedFiles.find((f) => f.id === selectedId) || auditedFiles[0] || null;
+
+  const inspectFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setLoading(true);
+    setErrorMsg(null);
+    trackEvent({ name: 'files_added', tool: 'remove-image-metadata', count: files.length });
+
+    try {
+      const nextEntries: AuditedFile[] = [];
+      let rejectedReason: string | null = null;
+
+      for (const file of files) {
+        const val = await validateImageFile(file, ['jpeg', 'png', 'webp', 'heic', 'heif']);
+        if (!val.valid) {
+          rejectedReason = val.error || 'Unsupported format.';
+          continue;
+        }
+        const summary = await readMetadata(file);
+        const url = URL.createObjectURL(file);
+        nextEntries.push({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          format: val.format,
+          before: summary,
+          previewUrl: url,
+        });
+      }
+
+      if (rejectedReason && nextEntries.length === 0) {
+        setErrorMsg(rejectedReason);
+        return;
+      }
+
+      setAuditedFiles((prev) => [...prev, ...nextEntries]);
+      if (nextEntries[0]) {
+        setSelectedId((cur) => cur || nextEntries[0].id);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not read image metadata.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cleanTargetFiles = async (stripAllOverride: boolean, targetAll = false) => {
+    const targets = targetAll ? auditedFiles : current ? [current] : [];
+    if (targets.length === 0 || loading) return;
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    const activeOpts: MetadataStripOptions = stripAllOverride
+      ? { stripExifGps: true, stripXmp: true, stripIptc: true, stripComments: true, stripIcc: true }
+      : options;
+
+    if (stripAllOverride) {
+      setOptions(activeOpts);
+    }
+
+    try {
+      for (const item of targets) {
+        const start = performance.now();
+        const res = await removeImageMetadata(item.file, item.format, activeOpts);
+        setAuditedFiles((prev) =>
+          prev.map((x) =>
+            x.id === item.id
+              ? {
+                  ...x,
+                  cleanedBlob: res.cleanedBlob,
+                  outputFormat: res.outputFormat,
+                  after: res.afterSummary,
+                  methodUsed: res.method,
+                }
+              : x
+          )
+        );
+        trackEvent({
+          name: 'process_success',
+          tool: 'remove-image-metadata',
+          format: res.outputFormat,
+          durationMs: Math.round(performance.now() - start),
+        });
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Metadata removal failed.');
+      trackEvent({ name: 'process_error', tool: 'remove-image-metadata' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getCleanFilename = (item: AuditedFile) => {
+    const fmt = item.outputFormat || item.format;
+    const ext = fmt === 'png' ? 'png' : fmt === 'webp' ? 'webp' : 'jpg';
+    return replaceFileExtension(item.file.name, ext, '-clean');
+  };
+
+  const downloadCleaned = (item: AuditedFile | null) => {
+    if (!item?.cleanedBlob) return;
+    triggerBlobDownload(item.cleanedBlob, getCleanFilename(item));
+    trackEvent({ name: 'file_download', tool: 'remove-image-metadata' });
+  };
+
+  const cleanedCount = auditedFiles.filter((f) => f.cleanedBlob).length;
+
+  const downloadAllZip = async () => {
+    const ready = auditedFiles.filter((f) => f.cleanedBlob);
+    if (ready.length < 2) return;
+    await downloadFilesAsZip(
+      ready.map((f) => ({ filename: getCleanFilename(f), blob: f.cleanedBlob! })),
+      'squeezo-cleaned-metadata.zip'
+    );
+    trackEvent({ name: 'zip_download', tool: 'remove-image-metadata', count: ready.length });
+  };
+
+  const isWideGamutIcc =
+    current?.before.hasIcc &&
+    current.before.iccProfileName &&
+    (current.before.iccProfileName.includes('P3') ||
+      current.before.iccProfileName.includes('Adobe') ||
+      current.before.iccProfileName.includes('ProPhoto'));
+
+  return (
+    <div className="space-y-6">
+      <DropZone
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        multiple
+        allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
+        formatHint="JPG, PNG, WebP, HEIC/HEIF (single or batch upload)"
+        disabled={loading}
+        onFilesAccepted={(files) => void inspectFiles(files)}
+      />
+
+      {errorMsg && (
+        <div role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">
+          {errorMsg}
+        </div>
+      )}
+
+      {auditedFiles.length > 1 && (
+        <div className="tool-panel space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium" style={{ color: 'var(--ink)' }}>
+              Batch queue ({auditedFiles.length} files · {cleanedCount} cleaned)
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void cleanTargetFiles(true, true)}
+                className="tool-btn tool-btn--primary tool-btn--sm"
+                data-testid="metadata-strip-batch-btn"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Strip all ({auditedFiles.length})
+              </button>
+              {cleanedCount >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => void downloadAllZip()}
+                  className="tool-btn tool-btn--secondary tool-btn--sm"
+                  data-testid="metadata-zip-btn"
+                >
+                  <Archive size={14} aria-hidden="true" />
+                  Download ZIP ({cleanedCount})
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  auditedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+                  setAuditedFiles([]);
+                  setSelectedId(null);
+                }}
+                className="tool-btn tool-btn--secondary tool-btn--sm"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {auditedFiles.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setSelectedId(f.id)}
+                className={`tool-chip text-xs ${current?.id === f.id ? 'is-active' : ''}`}
+              >
+                <span className="truncate max-w-[140px]">{f.file.name}</span>
+                <span className="font-mono">
+                  {f.after ? ` (${f.after.tagCount} tags left)` : ` (${f.before.tagCount} tags)`}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {current && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="tool-panel space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-medium m-0" style={{ color: 'var(--ink)' }}>
+                  Detected metadata ({current.before.tagCount} tags)
+                </h2>
+                <span className="font-mono text-xs" style={{ color: 'var(--muted)' }}>
+                  {current.format.toUpperCase()} · {formatBytes(current.file.size)}
+                  {current.before.width && current.before.height
+                    ? ` · ${current.before.width}×${current.before.height}px`
+                    : ''}
+                </span>
+              </div>
+
+              {current.before.hasGps && (
+                <div
+                  className="tool-alert-warn p-3.5 rounded-lg text-xs flex items-start gap-2.5"
+                  data-testid="gps-warning-banner"
+                >
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block">GPS location found inside this image</strong>
+                    <span className="font-mono">
+                      Coordinates: {current.before.latitude?.toFixed(5)}, {current.before.longitude?.toFixed(5)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div className="p-3 rounded border border-black/10 bg-white space-y-1">
+                  <span className="text-xs block" style={{ color: 'var(--muted)' }}>
+                    Camera &amp; lens
+                  </span>
+                  <strong className="font-normal">
+                    {[current.before.cameraMake, current.before.cameraModel].filter(Boolean).join(' ') || 'None detected'}
+                  </strong>
+                  {current.before.lensModel && (
+                    <span className="text-xs block" style={{ color: 'var(--muted)' }}>
+                      {current.before.lensModel}
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-3 rounded border border-black/10 bg-white space-y-1">
+                  <span className="text-xs block" style={{ color: 'var(--muted)' }}>
+                    Timestamp, color profile &amp; notes
+                  </span>
+                  <strong className="font-normal block">
+                    {current.before.dateTaken || current.before.software || 'None detected'}
+                  </strong>
+                  <span className="text-xs block font-mono" style={{ color: 'var(--muted)' }}>
+                    {current.before.iccProfileName
+                      ? `Color: ${current.before.iccProfileName}`
+                      : 'Color: Standard / untagged'}
+                    {current.before.hasComments ? ' · Comments present' : ''}
+                    {current.before.hasTrailingData ? ' · Trailing post-EOI bytes' : ''}
+                  </span>
+                </div>
+              </div>
+
+              {current.before.previewTags.length > 0 ? (
+                <div className="max-h-56 overflow-y-auto rounded border border-black/10 bg-white">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-black/10 bg-slate-50" style={{ color: 'var(--muted)' }}>
+                        <th className="p-2 font-medium">Tag</th>
+                        <th className="p-2 font-medium">Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {current.before.previewTags.map((row) => (
+                        <tr key={row.key} className="border-b border-black/5">
+                          <td className="p-2 font-mono font-medium" style={{ color: 'var(--accent)' }}>
+                            {row.key}
+                          </td>
+                          <td className="p-2 break-all" style={{ color: 'var(--ink)' }}>
+                            {row.value}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm m-0" style={{ color: 'var(--muted)' }}>
+                  No EXIF, GPS, XMP, IPTC, or comment tags detected in this file.
+                </p>
+              )}
+            </div>
+
+            <div className="tool-panel space-y-4">
+              <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
+                Select metadata blocks to remove
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={options.stripExifGps}
+                    onChange={(e) => setOptions((o) => ({ ...o, stripExifGps: e.target.checked }))}
+                  />
+                  <span>EXIF, Camera, MPF &amp; GPS Location</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={options.stripXmp}
+                    onChange={(e) => setOptions((o) => ({ ...o, stripXmp: e.target.checked }))}
+                  />
+                  <span>XMP Creator &amp; Extended XMP</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={options.stripIptc}
+                    onChange={(e) => setOptions((o) => ({ ...o, stripIptc: e.target.checked }))}
+                  />
+                  <span>IPTC Copyright &amp; Keywords</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={options.stripComments}
+                    onChange={(e) => setOptions((o) => ({ ...o, stripComments: e.target.checked }))}
+                  />
+                  <span>Comments, Text Chunks &amp; Trailing Bytes</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(options.stripIcc)}
+                    onChange={(e) => setOptions((o) => ({ ...o, stripIcc: e.target.checked }))}
+                  />
+                  <span>Strip embedded ICC color profile (optional)</span>
+                </label>
+              </div>
+
+              {isWideGamutIcc && options.stripIcc && (
+                <div className="tool-alert-warn p-3 rounded-lg text-xs">
+                  This image uses <strong>{current.before.iccProfileName}</strong>. Removing its ICC profile without converting pixels to sRGB can shift rich reds/greens slightly on wide-gamut displays.
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void cleanTargetFiles(false, false)}
+                  className="tool-btn tool-btn--secondary"
+                  data-testid="strip-selected-btn"
+                >
+                  Remove selected
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void cleanTargetFiles(true, false)}
+                  className="tool-btn tool-btn--primary"
+                  data-testid="strip-all-btn"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  {loading ? 'Stripping...' : 'Remove all metadata'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 tool-panel space-y-4">
+            <div className="rounded-lg overflow-hidden bg-white border border-black/10 flex items-center justify-center p-2">
+              <img
+                src={current.previewUrl}
+                alt={current.file.name}
+                className="max-h-60 object-contain"
+              />
+            </div>
+
+            {current.after && current.cleanedBlob && (
+              <div
+                className="tool-alert-success rounded-lg p-4 space-y-3"
+                data-testid="metadata-after-audit"
+              >
+                <div className="flex items-center gap-2 font-medium text-sm">
+                  <ShieldCheck size={18} style={{ color: 'var(--accent)' }} />
+                  <span>Post-clean verification complete</span>
+                </div>
+                <p className="text-xs m-0" style={{ color: 'var(--muted)' }}>
+                  {current.methodUsed}
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                  <div>
+                    <span style={{ color: 'var(--muted)' }}>Tags before:</span>{' '}
+                    <strong>{current.before.tagCount}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--muted)' }}>Tags after:</span>{' '}
+                    <strong style={{ color: 'var(--accent)' }} data-testid="after-tag-count">
+                      {current.after.tagCount}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--muted)' }}>GPS after:</span>{' '}
+                    <strong style={{ color: 'var(--accent)' }}>
+                      {current.after.hasGps ? 'Present' : 'Removed'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--muted)' }}>Output size:</span>{' '}
+                    <strong>{formatBytes(current.cleanedBlob.size)}</strong>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => downloadCleaned(current)}
+                  className="tool-btn tool-btn--primary w-full"
+                  data-testid="metadata-download-btn"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Download cleaned image
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

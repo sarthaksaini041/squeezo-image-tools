@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+.env*
+!.env.example
+.taste-skill/
+.tmp-audit-crops/
+playwright-report/
+test-results/
+.DS_Store
+.tmp-e2e/

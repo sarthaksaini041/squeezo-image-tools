@@ -1,0 +1,484 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import JSZip from 'jszip';
+import exifr from 'exifr';
+import { PDFDocument } from 'pdf-lib';
+
+const OUT_DIR = path.resolve(process.cwd(), 'out');
+const FIXTURE_DIR = path.resolve(process.cwd(), '.tmp-e2e');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.json': 'application/json',
+  '.xml': 'application/xml',
+  '.txt': 'text/plain',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.ico': 'image/x-icon',
+};
+
+function startStaticServer(rootDir) {
+  return new Promise((resolve) => {
+    const server = http.createServer(async (req, res) => {
+      try {
+        const reqPath = (req.url || '/').split('?')[0];
+        let filePath = path.join(rootDir, decodeURIComponent(reqPath));
+        const stat = await fs.stat(filePath).catch(() => null);
+        if (stat?.isDirectory()) {
+          filePath = path.join(filePath, 'index.html');
+        } else if (!stat) {
+          filePath = path.join(rootDir, reqPath, 'index.html');
+        }
+        const data = await fs.readFile(filePath);
+        const ext = path.extname(filePath).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+        res.end(data);
+      } catch {
+        res.writeHead(404);
+        res.end('Not found');
+      }
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, port: addr.port, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+async function createFixtures() {
+  await fs.mkdir(FIXTURE_DIR, { recursive: true });
+
+  // 1. Noisy 1600x1200 JPEG (~800KB-1.2MB) that genuinely stresses exact KB compression
+  const w = 1600;
+  const h = 1200;
+  const noiseBuf = Buffer.alloc(w * h * 3);
+  let seed = 0x9e3779b9;
+  for (let i = 0; i < noiseBuf.length; i += 3) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const n = (seed >>> 20) & 0xff;
+    noiseBuf[i] = Math.min(255, ((i / 3) % 256) ^ (n & 63));
+    noiseBuf[i + 1] = Math.min(255, n);
+    noiseBuf[i + 2] = Math.min(255, 180 - (n >> 2));
+  }
+  const largeJpg = path.join(FIXTURE_DIR, 'large-photo.jpg');
+  await sharp(noiseBuf, { raw: { width: w, height: h, channels: 3 } })
+    .jpeg({ quality: 92 })
+    .toFile(largeJpg);
+
+  // 2. Small 100x100 JPEG for upscaling guard test
+  const smallJpg = path.join(FIXTURE_DIR, 'small-100x100.jpg');
+  await sharp({
+    create: { width: 100, height: 100, channels: 3, background: { r: 40, g: 120, b: 200 } },
+  })
+    .jpeg({ quality: 90 })
+    .toFile(smallJpg);
+
+  // 3. Transparent RGBA PNG (400x400 circle-like square with transparent border)
+  const pw = 400;
+  const ph = 400;
+  const pngRaw = Buffer.alloc(pw * ph * 4);
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const idx = (y * pw + x) * 4;
+      const inBox = x > 60 && x < 340 && y > 60 && y < 340;
+      pngRaw[idx] = inBox ? Math.round((x / pw) * 240) : 0;
+      pngRaw[idx + 1] = inBox ? Math.round((y / ph) * 200) : 0;
+      pngRaw[idx + 2] = inBox ? 110 : 0;
+      pngRaw[idx + 3] = inBox ? 255 : 0;
+    }
+  }
+  const alphaPng = path.join(FIXTURE_DIR, 'alpha-logo.png');
+  await sharp(pngRaw, { raw: { width: pw, height: ph, channels: 4 } }).png().toFile(alphaPng);
+
+  // 4. Transparent WebP
+  const alphaWebp = path.join(FIXTURE_DIR, 'alpha-sticker.webp');
+  await sharp(pngRaw, { raw: { width: pw, height: ph, channels: 4 } }).webp({ quality: 90 }).toFile(alphaWebp);
+
+  // 5. GPS + EXIF tagged JPEG
+  const gpsJpg = path.join(FIXTURE_DIR, 'gps-exif.jpg');
+  await sharp({
+    create: { width: 640, height: 480, channels: 3, background: { r: 70, g: 130, b: 180 } },
+  })
+    .jpeg({ quality: 90 })
+    .withExif({
+      IFD0: { Make: 'Nikon', Model: 'Z6 II', Software: 'TestCamera 1.0' },
+      IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '28 36 50', GPSLongitudeRef: 'E', GPSLongitude: '77 12 32' },
+    })
+    .toFile(gpsJpg);
+
+  // 6. Portrait JPEG (800x1000) for Passport Maker
+  const portraitJpg = path.join(FIXTURE_DIR, 'portrait.jpg');
+  await sharp({
+    create: { width: 800, height: 1000, channels: 3, background: { r: 235, g: 225, b: 215 } },
+  })
+    .jpeg({ quality: 92 })
+    .toFile(portraitJpg);
+
+  // 7. Signature photo on off-white paper with dark ink band
+  const sw = 600;
+  const sh = 240;
+  const sigRaw = Buffer.alloc(sw * sh * 3);
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const idx = (y * sw + x) * 3;
+      const isInk =
+        y > 85 &&
+        y < 155 &&
+        x > 120 &&
+        x < 480 &&
+        (Math.abs(y - (120 + Math.sin(x * 0.08) * 26)) < 4 || Math.abs(y - (125 - Math.cos(x * 0.05) * 20)) < 3);
+      sigRaw[idx] = isInk ? 22 : 228;
+      sigRaw[idx + 1] = isInk ? 24 : 226;
+      sigRaw[idx + 2] = isInk ? 28 : 220;
+    }
+  }
+  const sigJpg = path.join(FIXTURE_DIR, 'signature.jpg');
+  await sharp(sigRaw, { raw: { width: sw, height: sh, channels: 3 } }).jpeg({ quality: 90 }).toFile(sigJpg);
+
+  // 8. Corrupt file disguised as JPG
+  const corruptJpg = path.join(FIXTURE_DIR, 'corrupt.jpg');
+  await fs.writeFile(corruptJpg, Buffer.from('THIS_IS_NOT_A_VALID_JPEG_FILE_PAYLOAD'));
+
+  return { largeJpg, smallJpg, alphaPng, alphaWebp, gpsJpg, portraitJpg, sigJpg, corruptJpg };
+}
+
+async function readDownloadBuffer(download) {
+  const tmpPath = await download.path();
+  assert.ok(tmpPath, 'Download path must exist');
+  const buf = await fs.readFile(tmpPath);
+  return { filename: download.suggestedFilename(), buffer: buf };
+}
+
+async function run() {
+  const fixtures = await createFixtures();
+  const { server, baseUrl } = await startStaticServer(OUT_DIR);
+  const browser = await chromium.launch({
+    executablePath: '/usr/bin/google-chrome',
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+
+  try {
+    const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const consoleErrors = [];
+    page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`console.error: ${msg.text()}`);
+    });
+
+    console.log('=== A. ROUTE, SEO & RESPONSIVE SMOKE TESTS (17 ROUTES) ===');
+    const routes = [
+      '/',
+      '/about/',
+      '/contact/',
+      '/privacy/',
+      '/terms/',
+      '/tools/compress-image-to-kb/',
+      '/tools/jpg-compressor/',
+      '/tools/png-compressor/',
+      '/tools/image-resizer/',
+      '/tools/jpg-to-webp/',
+      '/tools/webp-to-jpg/',
+      '/tools/heic-to-jpg/',
+      '/tools/image-to-pdf/',
+      '/tools/passport-photo-maker/',
+      '/tools/signature-resizer/',
+      '/tools/remove-image-metadata/',
+      '/tools/favicon-generator/',
+    ];
+
+    const seenTitles = new Set();
+    for (const r of routes) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const resp = await page.goto(`${baseUrl}${r}`, { waitUntil: 'networkidle' });
+      assert.equal(resp?.status(), 200, `Route ${r} returned status ${resp?.status()}`);
+
+      const seo = await page.evaluate(() => ({
+        title: document.title.trim(),
+        desc: document.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() || '',
+        canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
+        h1Count: document.querySelectorAll('h1').length,
+        overflowDesktop: document.documentElement.scrollWidth > window.innerWidth,
+      }));
+      assert.ok(seo.title.length > 5, `${r} missing title`);
+      assert.ok(!seenTitles.has(seo.title), `Duplicate title on ${r}: ${seo.title}`);
+      seenTitles.add(seo.title);
+      assert.ok(seo.desc.length > 20, `${r} missing description`);
+      assert.ok(seo.canonical.length > 0, `${r} missing canonical`);
+      assert.equal(seo.h1Count, 1, `${r} must have exactly 1 H1`);
+      assert.equal(seo.overflowDesktop, false, `${r} horizontal overflow at 1440px`);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      assert.equal(overflowMobile, false, `${r} horizontal overflow at 390px`);
+    }
+    console.log(`Checked all ${routes.length} routes at 1440x900 and 390x844: 0 errors, 0 overflow.`);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
+
+    // TOOL 1: Exact KB Image Compressor
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('preset-kb-50').click();
+    await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 25000 });
+    const [dl1] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res1 = await readDownloadBuffer(dl1);
+    assert.ok(res1.buffer.length <= 50 * 1024, `Tool 1 output ${res1.buffer.length} exceeded 50KB`);
+    const meta1 = await sharp(res1.buffer).metadata();
+    assert.equal(meta1.format, 'jpeg');
+    console.log(`Tool 1 (Exact KB JPG 50KB): OK (${(res1.buffer.length / 1024).toFixed(1)} KB, ${meta1.width}x${meta1.height})`);
+
+    // Tool 1 transparency preservation test
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
+    await page.waitForSelector('[data-testid="batch-item"]:nth-child(2) [data-testid="download-single-btn"]', { timeout: 25000 });
+    const [dl1Alpha] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-testid="batch-item"]').nth(1).getByTestId('download-single-btn').click(),
+    ]);
+    const res1Alpha = await readDownloadBuffer(dl1Alpha);
+    const meta1Alpha = await sharp(res1Alpha.buffer).metadata();
+    assert.equal(meta1Alpha.format, 'png');
+    assert.equal(meta1Alpha.hasAlpha, true, 'Tool 1 must preserve PNG alpha channel');
+
+    // Tool 1 corrupt file rejection test
+    await page.getByTestId('file-input').setInputFiles(fixtures.corruptJpg);
+    await page.locator('[role="alert"]:not(#__next-route-announcer__)').waitFor({ state: 'visible', timeout: 5000 });
+    console.log('Tool 1 (PNG transparency + corrupt file rejection): OK');
+
+    // TOOL 2: JPG Compressor (batch + ZIP)
+    await page.goto(`${baseUrl}/tools/jpg-compressor/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles([fixtures.largeJpg, fixtures.portraitJpg, fixtures.smallJpg]);
+    await page.getByTestId('download-zip-btn').waitFor({ state: 'visible', timeout: 25000 });
+    const [dl2Zip] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-zip-btn').click(),
+    ]);
+    const res2Zip = await readDownloadBuffer(dl2Zip);
+    const zip2 = await JSZip.loadAsync(res2Zip.buffer);
+    assert.equal(Object.keys(zip2.files).length, 3, 'Tool 2 ZIP must contain 3 JPGs');
+    console.log('Tool 2 (JPG batch ZIP): OK');
+
+    // TOOL 3: PNG Compressor (alpha preserved)
+    await page.goto(`${baseUrl}/tools/png-compressor/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 25000 });
+    const [dl3] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res3 = await readDownloadBuffer(dl3);
+    const meta3 = await sharp(res3.buffer).metadata();
+    assert.equal(meta3.format, 'png');
+    assert.equal(meta3.hasAlpha, true);
+    console.log(`Tool 3 (PNG quantized alpha): OK (${(res3.buffer.length / 1024).toFixed(1)} KB)`);
+
+    // TOOL 4: Image Resizer (exact 512x512 + upscale guard)
+    await page.goto(`${baseUrl}/tools/image-resizer/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('preset-dim-512x512').click();
+    await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 20000 });
+    const [dl4] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res4 = await readDownloadBuffer(dl4);
+    const meta4 = await sharp(res4.buffer).metadata();
+    assert.equal(meta4.width, 512);
+    // Large is 1600x1200 (4:3), with aspect lock height is 384; verify upscale guard on 100x100:
+    await page.getByTestId('file-input').setInputFiles(fixtures.smallJpg);
+    await page.locator('[data-testid="batch-item"]').nth(1).getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 20000 });
+    const [dl4Small] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-testid="batch-item"]').nth(1).getByTestId('download-single-btn').click(),
+    ]);
+    const meta4Small = await sharp((await readDownloadBuffer(dl4Small)).buffer).metadata();
+    assert.equal(meta4Small.width, 100, 'Prevent enlargement must keep small image at 100px');
+    console.log(`Tool 4 (Image Resizer + upscale guard): OK (${meta4.width}x${meta4.height}, guarded=${meta4Small.width}x${meta4Small.height})`);
+
+    // TOOL 5: JPG to WebP
+    await page.goto(`${baseUrl}/tools/jpg-to-webp/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 20000 });
+    const [dl5] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res5 = await readDownloadBuffer(dl5);
+    const meta5 = await sharp(res5.buffer).metadata();
+    assert.equal(meta5.format, 'webp');
+    console.log(`Tool 5 (JPG to WebP): OK (${(res5.buffer.length / 1024).toFixed(1)} KB)`);
+
+    // TOOL 6: WebP to JPG
+    await page.goto(`${baseUrl}/tools/webp-to-jpg/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaWebp);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 20000 });
+    const [dl6] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res6 = await readDownloadBuffer(dl6);
+    const meta6 = await sharp(res6.buffer).metadata();
+    assert.equal(meta6.format, 'jpeg');
+    console.log('Tool 6 (WebP to JPG with bg fill): OK');
+
+    // TOOL 7: HEIC to JPG (Verify route + magic-byte rejection + real libheif WASM HEIC -> JPG decode)
+    await page.goto(`${baseUrl}/tools/heic-to-jpg/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.corruptJpg);
+    await page.locator('[role="alert"]:not(#__next-route-announcer__)').waitFor({ state: 'visible', timeout: 5000 });
+    const sampleHeicPath = '/tmp/sample-test.heic';
+    const hasHeic = await fs.stat(sampleHeicPath).then(() => true).catch(() => false);
+    assert.ok(hasHeic, 'Real HEIC sample fixture must exist at /tmp/sample-test.heic');
+    await page.getByTestId('file-input').setInputFiles(sampleHeicPath);
+    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 45000 });
+    const [dl7] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-single-btn').click(),
+    ]);
+    const res7 = await readDownloadBuffer(dl7);
+    const meta7 = await sharp(res7.buffer).metadata();
+    assert.equal(meta7.format, 'jpeg', 'Decoded HEIC export must be valid JPEG');
+    assert.ok(meta7.width > 100 && meta7.height > 100);
+    console.log(`Tool 7 (HEIC to JPG real WASM decode): OK (${meta7.width}x${meta7.height}, ${(res7.buffer.length / 1024).toFixed(1)} KB)`);
+
+    // TOOL 8: Image to PDF
+    await page.goto(`${baseUrl}/tools/image-to-pdf/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles([fixtures.portraitJpg, fixtures.alphaPng]);
+    await page.locator('[data-testid="pdf-page-card"]').nth(1).waitFor({ state: 'visible', timeout: 15000 });
+    const [dl8] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('generate-pdf-btn').click(),
+    ]);
+    const res8 = await readDownloadBuffer(dl8);
+    assert.equal(res8.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
+    const pdfDoc = await PDFDocument.load(res8.buffer);
+    assert.equal(pdfDoc.getPageCount(), 2, 'Generated PDF must contain 2 pages');
+    console.log(`Tool 8 (Image to PDF): OK (2 pages, ${(res8.buffer.length / 1024).toFixed(1)} KB)`);
+
+    // TOOL 9: Passport Photo Maker
+    await page.goto(`${baseUrl}/tools/passport-photo-maker/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('passport-preset-select').selectOption('india-passport-seva-digital');
+    await page.getByTestId('file-input').setInputFiles(fixtures.portraitJpg);
+    await page.getByTestId('passport-export-single').waitFor({ state: 'visible' });
+    const [dl9Single] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('passport-export-single').click(),
+    ]);
+    const res9Single = await readDownloadBuffer(dl9Single);
+    const meta9Single = await sharp(res9Single.buffer).metadata();
+    assert.equal(meta9Single.width, 630);
+    assert.equal(meta9Single.height, 810);
+    assert.ok(res9Single.buffer.length <= 250 * 1024);
+
+    const [dl9Sheet] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('passport-export-4x6').click(),
+    ]);
+    const res9Sheet = await readDownloadBuffer(dl9Sheet);
+    const meta9Sheet = await sharp(res9Sheet.buffer).metadata();
+    assert.equal(meta9Sheet.width, 1800);
+    assert.equal(meta9Sheet.height, 1200);
+    console.log(`Tool 9 (Passport Digital 630x810 + 4x6 Sheet 1800x1200): OK`);
+
+    // TOOL 10: Signature Resizer
+    await page.goto(`${baseUrl}/tools/signature-resizer/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('sig-preset-select').selectOption('ibps-signature');
+    await page.getByTestId('file-input').setInputFiles(fixtures.sigJpg);
+    const [dl10Ibps] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('sig-download-btn').click(),
+    ]);
+    const res10Ibps = await readDownloadBuffer(dl10Ibps);
+    const meta10Ibps = await sharp(res10Ibps.buffer).metadata();
+    assert.equal(meta10Ibps.width, 140);
+    assert.equal(meta10Ibps.height, 60);
+    assert.ok(res10Ibps.buffer.length >= 10 * 1024 && res10Ibps.buffer.length <= 20 * 1024, `IBPS byte size ${res10Ibps.buffer.length} out of 10-20KB band`);
+
+    // Test RRB strict 30-49 KB band
+    await page.getByTestId('sig-preset-select').selectOption('rrb-signature');
+    const [dl10Rrb] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('sig-download-btn').click(),
+    ]);
+    const res10Rrb = await readDownloadBuffer(dl10Rrb);
+    assert.ok(res10Rrb.buffer.length >= 30 * 1024 && res10Rrb.buffer.length <= 49 * 1024, `RRB byte size ${res10Rrb.buffer.length} out of 30-49KB band`);
+    console.log(`Tool 10 (Signature IBPS ${(res10Ibps.buffer.length / 1024).toFixed(1)}KB & RRB ${(res10Rrb.buffer.length / 1024).toFixed(1)}KB): OK`);
+
+    // TOOL 11: Metadata Remover (EXIF + GPS verification)
+    await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);
+    await page.getByTestId('gps-warning-banner').waitFor({ state: 'visible', timeout: 10000 });
+    await page.getByTestId('strip-all-btn').click();
+    await page.getByTestId('metadata-after-audit').waitFor({ state: 'visible', timeout: 10000 });
+    const afterCount = await page.getByTestId('after-tag-count').innerText();
+    assert.equal(afterCount.trim(), '0');
+    const [dl11] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('metadata-download-btn').click(),
+    ]);
+    const res11 = await readDownloadBuffer(dl11);
+    const parsedClean = await exifr.parse(res11.buffer, { gps: true, exif: true }).catch(() => undefined);
+    assert.equal(parsedClean, undefined, 'Downloaded cleaned JPG must have 0 EXIF/GPS tags');
+    console.log('Tool 11 (Metadata Remover GPS & EXIF verified stripped): OK');
+
+    // TOOL 12: Favicon Generator
+    await page.goto(`${baseUrl}/tools/favicon-generator/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('favicon-monogram-input').fill('BS');
+    const [dl12] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('favicon-download-zip').click(),
+    ]);
+    const res12 = await readDownloadBuffer(dl12);
+    const zip12 = await JSZip.loadAsync(res12.buffer);
+    const expectedFiles = [
+      'favicon.ico',
+      'favicon-16x16.png',
+      'favicon-32x32.png',
+      'favicon.svg',
+      'apple-touch-icon.png',
+      'android-chrome-192x192.png',
+      'android-chrome-512x512.png',
+      'android-chrome-maskable-512x512.png',
+      'site.webmanifest',
+    ];
+    for (const f of expectedFiles) {
+      assert.ok(zip12.files[f], `Favicon ZIP missing ${f}`);
+    }
+    const icoBuf = await zip12.files['favicon.ico'].async('nodebuffer');
+    assert.equal(icoBuf[0], 0);
+    assert.equal(icoBuf[2], 1);
+    assert.equal(icoBuf[4], 3);
+    const manifestJson = JSON.parse(await zip12.files['site.webmanifest'].async('string'));
+    assert.equal(manifestJson.icons.length, 3);
+    console.log('Tool 12 (Favicon Generator 9-file ZIP + binary ICO + manifest): OK');
+
+    assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);
+    console.log('\nALL 17 ROUTES AND 12 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.');
+  } finally {
+    await browser.close();
+    server.close();
+    await fs.rm(FIXTURE_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

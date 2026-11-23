@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import exifr from 'exifr';
+import {
+  detectFormatFromBytes,
+  sanitizeSvgText,
+  validateImageFile,
+} from '../src/lib/image-engine/magic-bytes';
+import { encodePngsToIco } from '../src/lib/image-engine/ico-encoder';
+import {
+  stripJpegMetadataBytes,
+  stripPngMetadataBytes,
+  stripWebpMetadataBytes,
+} from '../src/lib/image-engine/metadata';
+import { PASSPORT_PRESETS } from '../src/data/passport-presets';
+import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
+import { TOOLS } from '../src/data/tools';
+
+async function run() {
+  console.log('1. Testing magic-byte format detection & SVG sanitizer...');
+  const jpgBuf = await sharp({
+    create: { width: 64, height: 64, channels: 3, background: { r: 120, g: 160, b: 200 } },
+  })
+    .jpeg({ quality: 85 })
+    .withExif({
+      IFD0: { Make: 'Canon', Model: 'EOS Test' },
+      IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '28 36 50', GPSLongitudeRef: 'E', GPSLongitude: '77 12 32' },
+    })
+    .toBuffer();
+
+  const pngBuf = await sharp({
+    create: { width: 64, height: 64, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 0.5 } },
+  })
+    .png()
+    .toBuffer();
+
+  const webpBuf = await sharp({
+    create: { width: 64, height: 64, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 0.5 } },
+  })
+    .webp()
+    .toBuffer();
+
+  assert.equal(detectFormatFromBytes(new Uint8Array(jpgBuf)), 'jpeg');
+  assert.equal(detectFormatFromBytes(new Uint8Array(pngBuf)), 'png');
+  assert.equal(detectFormatFromBytes(new Uint8Array(webpBuf)), 'webp');
+
+  const spoofedFile = new Blob([Buffer.from('not an image payload at all')]);
+  const spoofCheck = await validateImageFile(spoofedFile, ['jpeg', 'png']);
+  assert.equal(spoofCheck.valid, false);
+
+  const emptyCheck = await validateImageFile(new Blob([]), ['jpeg']);
+  assert.equal(emptyCheck.valid, false);
+
+  const svgBad = sanitizeSvgText('<svg><script>alert(1)</script></svg>');
+  assert.equal(svgBad.safe, false);
+  const svgOnload = sanitizeSvgText('<svg onload="alert(1)"></svg>');
+  assert.equal(svgOnload.safe, false);
+  const svgGood = sanitizeSvgText('<svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>');
+  assert.equal(svgGood.safe, true);
+
+  console.log('2. Testing lossless JPEG / PNG / WebP metadata stripping...');
+  const beforeExif = await exifr.parse(jpgBuf, { gps: true, exif: true });
+  assert.equal(beforeExif?.Make, 'Canon');
+  assert.ok(typeof beforeExif?.latitude === 'number');
+
+  const strippedJpg = stripJpegMetadataBytes(new Uint8Array(jpgBuf), {
+    stripExifGps: true,
+    stripXmp: true,
+    stripIptc: true,
+    stripComments: true,
+    stripIcc: true,
+  });
+  const afterExif = await exifr.parse(strippedJpg, { gps: true, exif: true });
+  assert.equal(afterExif, undefined, 'Stripped JPEG must contain 0 EXIF/GPS tags');
+  const decodedStripped = await sharp(Buffer.from(strippedJpg)).metadata();
+  assert.equal(decodedStripped.width, 64);
+  assert.equal(decodedStripped.height, 64);
+
+  // Test PNG tEXt/iTXt stripping
+  const pngWithMeta = await sharp(pngBuf)
+    .withMetadata({ exif: { IFD0: { Software: 'TestApp' } } })
+    .png()
+    .toBuffer();
+  const strippedPng = stripPngMetadataBytes(new Uint8Array(pngWithMeta), {
+    stripExifGps: true,
+    stripXmp: true,
+    stripIptc: true,
+    stripComments: true,
+    stripIcc: true,
+  });
+  const pngMetaAfter = await exifr.parse(strippedPng).catch(() => undefined);
+  assert.equal(pngMetaAfter?.Software, undefined);
+  assert.equal(pngMetaAfter?.ProfileName, undefined);
+  const decodedPngAfter = await sharp(Buffer.from(strippedPng)).metadata();
+  assert.equal(decodedPngAfter.width, 64);
+
+  // Test WebP RIFF stripper keeps valid WebP
+  const webpWithMeta = await sharp(webpBuf)
+    .withMetadata({ exif: { IFD0: { Make: 'Sony' } } })
+    .webp()
+    .toBuffer();
+  const strippedWebp = stripWebpMetadataBytes(new Uint8Array(webpWithMeta), {
+    stripExifGps: true,
+    stripXmp: true,
+    stripIptc: true,
+    stripComments: true,
+  });
+  assert.equal(detectFormatFromBytes(strippedWebp), 'webp');
+  const webpAfterExif = await exifr.parse(strippedWebp).catch(() => undefined);
+  assert.equal(webpAfterExif?.Make, undefined);
+
+  console.log('3. Testing binary ICO encoder...');
+  const png16 = new Uint8Array(await sharp(pngBuf).resize(16, 16).png().toBuffer());
+  const png32 = new Uint8Array(await sharp(pngBuf).resize(32, 32).png().toBuffer());
+  const png48 = new Uint8Array(await sharp(pngBuf).resize(48, 48).png().toBuffer());
+  const icoBytes = encodePngsToIco([
+    { width: 16, height: 16, pngBytes: png16 },
+    { width: 32, height: 32, pngBytes: png32 },
+    { width: 48, height: 48, pngBytes: png48 },
+  ]);
+  assert.equal(icoBytes[0], 0);
+  assert.equal(icoBytes[1], 0);
+  assert.equal(icoBytes[2], 1);
+  assert.equal(icoBytes[3], 0);
+  assert.equal(icoBytes[4], 3); // 3 images
+
+  console.log('4. Validating 12 tools + passport & signature preset schemas...');
+  assert.equal(TOOLS.length, 12, 'Must define all 12 tools');
+  const slugs = new Set(TOOLS.map((t) => t.slug));
+  assert.equal(slugs.size, 12);
+
+  for (const p of PASSPORT_PRESETS) {
+    assert.ok(p.digitalPixels.width > 0 && p.digitalPixels.height > 0);
+    assert.ok(p.officialSourceUrl.startsWith('https://'));
+    assert.match(p.lastVerifiedDate, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  for (const s of SIGNATURE_PRESETS) {
+    assert.ok(s.widthPx > 0 && s.heightPx > 0);
+    assert.ok(s.minKb <= s.maxKb);
+    assert.ok(s.officialSourceUrl.startsWith('https://'));
+    assert.match(s.lastVerifiedDate, /^\d{4}-\d{2}-\d{2}$/);
+  }
+
+  console.log('5. Testing Lanczos-3 resampler, JFIF DPI header, progressive/extended metadata, and header scanners...');
+  const {
+    lanczosResizeRgba,
+    injectJpegDpi,
+    detectPngMayHaveAlphaFromHeader,
+    detectWebpMayHaveAlphaFromHeader,
+    detectColorProfileName,
+  } = await import('../src/lib/image-engine');
+
+  // 5a. Lanczos solid-color conservation & edge-premultiply halo check
+  const solidSrc = new Uint8ClampedArray(40 * 40 * 4);
+  for (let i = 0; i < solidSrc.length; i += 4) {
+    solidSrc[i] = 123;
+    solidSrc[i + 1] = 200;
+    solidSrc[i + 2] = 45;
+    solidSrc[i + 3] = 255;
+  }
+  const solidResized = lanczosResizeRgba(solidSrc, 40, 40, 10, 10);
+  for (let i = 0; i < solidResized.data.length; i += 4) {
+    assert.ok(Math.abs(solidResized.data[i] - 123) <= 1, `Red drifted to ${solidResized.data[i]}`);
+    assert.ok(Math.abs(solidResized.data[i + 1] - 200) <= 1, `Green drifted to ${solidResized.data[i + 1]}`);
+    assert.ok(Math.abs(solidResized.data[i + 2] - 45) <= 1, `Blue drifted to ${solidResized.data[i + 2]}`);
+    assert.equal(solidResized.data[i + 3], 255);
+  }
+
+  // Halo check: half white opaque (255,255,255,255), half black transparent (0,0,0,0)
+  const alphaEdge = new Uint8ClampedArray(32 * 8 * 4);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 32; x++) {
+      const idx = (y * 32 + x) * 4;
+      if (x < 16) {
+        alphaEdge[idx] = 255;
+        alphaEdge[idx + 1] = 255;
+        alphaEdge[idx + 2] = 255;
+        alphaEdge[idx + 3] = 255;
+      }
+    }
+  }
+  const alphaDown = lanczosResizeRgba(alphaEdge, 32, 8, 8, 2);
+  for (let i = 0; i < alphaDown.data.length; i += 4) {
+    if (alphaDown.data[i + 3] > 8) {
+      assert.ok(alphaDown.data[i] >= 250, `Premultiplied alpha halo detected: R=${alphaDown.data[i]} a=${alphaDown.data[i + 3]}`);
+    }
+  }
+
+  // 5b. JFIF DPI injection verified via Sharp
+  const baseJpg = await sharp({
+    create: { width: 64, height: 64, channels: 3, background: { r: 220, g: 40, b: 80 } },
+  })
+    .jpeg({ quality: 85, progressive: true })
+    .toBuffer();
+  const dpi300Buf = Buffer.from(injectJpegDpi(new Uint8Array(baseJpg), 300));
+  const dpiMeta = await sharp(dpi300Buf).metadata();
+  assert.equal(dpiMeta.density, 300, `Expected 300 DPI JFIF header, got ${dpiMeta.density}`);
+
+  // 5c. Progressive JPEG + APP2 MPF + trailing EOI stripping while keeping ICC when stripIcc=false
+  const makeJpegSeg = (markerByte, payload) => {
+    const len = payload.length + 2;
+    return Buffer.concat([Buffer.from([0xff, markerByte, (len >> 8) & 0xff, len & 0xff]), payload]);
+  };
+  const fakeMpf = makeJpegSeg(0xe2, Buffer.from('MPF\0abcd', 'latin1'));
+  const fakeExtXmp = makeJpegSeg(0xe1, Buffer.from('http://ns.adobe.com/xmp/extension/\0xy', 'latin1'));
+  const trailingJunk = Buffer.from('SECRET_TRAILING_PAYLOAD_AFTER_EOI', 'utf8');
+  const dirtyProgressiveJpg = Buffer.concat([
+    baseJpg.subarray(0, 2),
+    fakeMpf,
+    fakeExtXmp,
+    baseJpg.subarray(2),
+    trailingJunk,
+  ]);
+  const cleanedProg = stripJpegMetadataBytes(new Uint8Array(dirtyProgressiveJpg), {
+    stripExifGps: true,
+    stripXmp: true,
+    stripIptc: true,
+    stripComments: true,
+    stripIcc: false,
+  });
+  assert.ok(!Buffer.from(cleanedProg).includes('SECRET_TRAILING'), 'Trailing post-EOI bytes must be stripped');
+  assert.ok(!Buffer.from(cleanedProg).includes('xmp/extension'), 'Extended XMP must be stripped');
+  assert.ok(!Buffer.from(cleanedProg).includes('MPF\0'), 'APP2 MPF must be stripped when stripExifGps=true');
+  const progDecodedMeta = await sharp(Buffer.from(cleanedProg)).metadata();
+  assert.equal(progDecodedMeta.width, 64);
+  assert.equal(progDecodedMeta.height, 64);
+
+  // 5d. Header alpha & ICC scanners
+  const opaquePngBuf = await sharp({
+    create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 20, b: 30 } },
+  })
+    .png()
+    .toBuffer();
+  assert.equal(detectPngMayHaveAlphaFromHeader(new Uint8Array(opaquePngBuf)), false);
+  assert.equal(detectPngMayHaveAlphaFromHeader(new Uint8Array(pngBuf)), true);
+
+  const opaqueWebp = await sharp({
+    create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 20, b: 30 } },
+  })
+    .webp()
+    .toBuffer();
+  assert.equal(detectWebpMayHaveAlphaFromHeader(new Uint8Array(opaqueWebp)), false);
+
+  const p3Jpg = await sharp({
+    create: { width: 32, height: 32, channels: 3, background: { r: 255, g: 0, b: 0 } },
+  })
+    .pipelineColourspace('rgb16')
+    .withIccProfile('p3')
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  assert.equal(detectColorProfileName(new Uint8Array(p3Jpg)), 'Display P3');
+
+  console.log('ALL ENGINE UNIT CHECKS PASSED.');
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
