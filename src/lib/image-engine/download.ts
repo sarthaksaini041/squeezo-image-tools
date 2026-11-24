@@ -39,19 +39,24 @@ export async function downloadFilesAsZip(
 ): Promise<void> {
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
-  const seenNames = new Map<string, number>();
+  const usedNames = new Set<string>();
+  const reservedNames = new Set(entries.map(({ filename }) => filename.toLowerCase()));
+  const nextSuffix = new Map<string, number>();
 
   for (const entry of entries) {
     let finalName = entry.filename;
-    const count = seenNames.get(finalName) || 0;
-    if (count > 0) {
+    const key = finalName.toLowerCase();
+    if (usedNames.has(key)) {
       const dot = finalName.lastIndexOf('.');
-      finalName =
-        dot > 0
-          ? `${finalName.slice(0, dot)}-${count + 1}${finalName.slice(dot)}`
-          : `${finalName}-${count + 1}`;
+      const base = dot > 0 ? finalName.slice(0, dot) : finalName;
+      const extension = dot > 0 ? finalName.slice(dot) : '';
+      let suffix = nextSuffix.get(key) ?? 2;
+      do {
+        finalName = `${base}-${suffix++}${extension}`;
+      } while (usedNames.has(finalName.toLowerCase()) || reservedNames.has(finalName.toLowerCase()));
+      nextSuffix.set(key, suffix);
     }
-    seenNames.set(entry.filename, count + 1);
+    usedNames.add(finalName.toLowerCase());
     const isBinaryPrecompressed = PRECOMPRESSED_EXTENSIONS.test(finalName);
     zip.file(finalName, entry.blob, {
       compression: isBinaryPrecompressed ? 'STORE' : 'DEFLATE',

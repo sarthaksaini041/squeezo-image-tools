@@ -50,7 +50,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
       <SiteHeader currentPath={tool.route} />
       <RecentToolsTracker slug={tool.slug} />
 
-      <main id="top" className="subpage-main">
+      <main id="top" className="subpage-main" data-tool={tool.slug}>
         <div className="tool-shell">
           <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
@@ -68,7 +68,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
               <div className="brim-icon-well brim-icon-well--lg" aria-hidden="true">
                 <ToolIcon slug={tool.slug} size={26} />
               </div>
-              <p className="tool-header__lead">{tool.intro}</p>
+              {tool.slug !== 'compress-image-to-kb' && <p className="tool-header__lead">{tool.intro}</p>}
             </header>
 
             <div className="tool-workspace" id="tool-app">

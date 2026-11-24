@@ -2,24 +2,26 @@
 
 import { Select, Checkbox } from '@/components/ui';
 
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  formatBytes,
   getSafeConcurrency,
   replaceFileExtension,
   runBatchWithConcurrency,
   runImageTask,
-  validateImageFile,
   type BatchItemResult,
   type CompressKbResult,
   type DetectedFormat,
   type OutputFormat,
 } from '@/lib/image-engine';
+import { likelyNeedsAggressiveCompression } from '@/lib/image-engine/compression-estimate';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 import { CompareSlider } from './shared/CompareSlider';
 
+const MIN_TARGET_KB = 1;
+const MAX_TARGET_KB = 10240;
 const KB_PRESETS = [20, 30, 50, 100, 200, 500];
 
 const INPUT_FORMATS: DetectedFormat[] = ['jpeg', 'png', 'webp', 'avif', 'heic', 'heif', 'gif', 'bmp'];
@@ -37,6 +39,16 @@ export function ExactKbCompressor() {
   const [items, setItems] = useState<BatchItemResult[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    multiple: boolean;
+    kb: number;
+    proceed: (aggressive: boolean) => void;
+  } | null>(null);
+  const checkingRef = useRef(false);
+  const previewRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const formatsRef = useRef(new WeakMap<File, DetectedFormat>());
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -46,10 +58,14 @@ export function ExactKbCompressor() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  useEffect(() => {
+    if (confirmation && !dialogRef.current?.open) dialogRef.current?.showModal();
+  }, [confirmation]);
+
   const processBatch = useCallback(
-    async (newItems: BatchItemResult[], kb: number, fmt: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, bg: string) => {
+    async (newItems: BatchItemResult[], kb: number, fmt: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, bg: string, useAggressive: boolean) => {
       if (newItems.length === 0) return;
-      if (!Number.isFinite(kb) || kb < 1 || kb > 10240) return;
+      if (!Number.isFinite(kb) || kb < MIN_TARGET_KB || kb > MAX_TARGET_KB) return;
 
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -57,7 +73,8 @@ export function ExactKbCompressor() {
       setIsProcessing(true);
 
       const targetMaxBytes = Math.round(kb * 1024);
-      const settingsKey = compressionSettingsKey(kb, fmt, resize, aggressive, bg);
+      // Per-batch consent does not change the saved form settings or invalidate earlier results.
+    const settingsKey = compressionSettingsKey(kb, fmt, resize, aggressive, bg);
 
       await runBatchWithConcurrency(
         newItems,
@@ -66,20 +83,20 @@ export function ExactKbCompressor() {
             prev.map((x) => (x.id === item.id ? { ...x, status: 'processing', error: undefined } : x))
           );
 
-          const val = await validateImageFile(item.originalFile, INPUT_FORMATS);
-          if (!val.valid) throw new Error(val.error || 'Unsupported file.');
+          const format = formatsRef.current.get(item.originalFile);
+          if (!format) throw new Error('The image format could not be identified.');
 
           const start = performance.now();
           const result = await runImageTask<CompressKbResult>(
             {
               type: 'compress-kb',
               blob: item.originalFile,
-              format: val.format,
+              format,
               options: {
                 targetMaxBytes,
                 outputFormat: fmt,
                 allowResize: resize,
-                allowAggressiveCompression: aggressive,
+                allowAggressiveCompression: useAggressive,
                 backgroundColor: bg,
                 flattenTransparencyToJpeg: fmt === 'jpeg',
               },
@@ -131,7 +148,6 @@ export function ExactKbCompressor() {
                   : x
               )
             );
-            setSelectedId((cur) => cur || targetId);
           },
           onItemError: (idx, err) => {
             if (ctrl.signal.aborted) return;
@@ -153,31 +169,70 @@ export function ExactKbCompressor() {
     []
   );
 
-  const handleFilesAccepted = (files: File[]) => {
-    trackEvent({ name: 'files_added', tool: 'compress-image-to-kb', count: files.length });
-    const created: BatchItemResult[] = files.map((file, i) => ({
-      id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
-      originalFile: file,
-      originalBytes: file.size,
-      status: 'queued',
+  const checkAndProcess = async (batch: BatchItemResult[], commit?: () => void) => {
+    if (checkingRef.current || isProcessing || invalidTarget || !batch.length) return;
+
+    const proceed = (useAggressive: boolean) => {
+      commit?.();
+      void processBatch(batch, targetKb, outputFormat, allowResize, allowAggressive, flattenBg, useAggressive);
+    };
+
+    if (allowAggressive) {
+      proceed(true);
+      return;
+    }
+
+    checkingRef.current = true;
+    setIsChecking(true);
+    const targetBytes = Math.round(targetKb * 1024);
+    const estimates = await Promise.all(batch.map(({ originalFile }) => {
+      const format = formatsRef.current.get(originalFile);
+      return format && likelyNeedsAggressiveCompression(originalFile, format, outputFormat, targetBytes, allowResize);
     }));
-    const merged = [...items, ...created];
-    setItems(merged);
-    if (!selectedId && created[0]) setSelectedId(created[0].id);
-    const pending = merged.filter((item) => item.status === 'queued' || item.status === 'processing');
-    void processBatch(pending, targetKb, outputFormat, allowResize, allowAggressive, flattenBg);
+    if (estimates.some(Boolean)) {
+      setConfirmation({ multiple: batch.length > 1, kb: targetKb, proceed });
+      return;
+    }
+
+    proceed(false);
+    checkingRef.current = false;
+    setIsChecking(false);
+  };
+
+  const handleConfirmationClose = (event: React.SyntheticEvent<HTMLDialogElement>) => {
+    const dialog = event.currentTarget;
+    const useAggressive = dialog.returnValue === 'yes';
+    dialog.returnValue = '';
+    confirmation?.proceed(useAggressive);
+    setConfirmation(null);
+    checkingRef.current = false;
+    setIsChecking(false);
+  };
+
+  const handleFilesAccepted = (files: File[], formats: DetectedFormat[]) => {
+    if (checkingRef.current || isProcessing || invalidTarget) return;
+    trackEvent({ name: 'files_added', tool: 'compress-image-to-kb', count: files.length });
+    const created: BatchItemResult[] = files.map((file, i) => {
+      formatsRef.current.set(file, formats[i]);
+      return {
+        id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
+        originalFile: file,
+        originalBytes: file.size,
+        status: 'queued',
+      };
+    });
+    setItems((previous) => [...previous, ...created]);
+    void checkAndProcess(created);
   };
 
   const reprocessAll = () => {
-    if (items.length === 0) return;
     const reset = items.map(({ id, originalFile, originalBytes }) => ({
       id,
       originalFile,
       originalBytes,
       status: 'queued' as const,
     }));
-    setItems(reset);
-    void processBatch(reset, targetKb, outputFormat, allowResize, allowAggressive, flattenBg);
+    void checkAndProcess(reset, () => setItems(reset));
   };
 
   const handleCancel = () => {
@@ -188,7 +243,15 @@ export function ExactKbCompressor() {
     );
   };
 
-  const invalidTarget = !Number.isFinite(targetKb) || targetKb < 1 || targetKb > 10240;
+  const adjustTarget = (delta: number) => {
+    setTargetKb((value) => {
+      if (!Number.isFinite(value)) return MIN_TARGET_KB;
+      const nextValue = Number((value + delta).toPrecision(15));
+      return Math.min(MAX_TARGET_KB, Math.max(MIN_TARGET_KB, nextValue));
+    });
+  };
+
+  const invalidTarget = !Number.isFinite(targetKb) || targetKb < MIN_TARGET_KB || targetKb > MAX_TARGET_KB;
   const settingsKey = compressionSettingsKey(targetKb, outputFormat, allowResize, allowAggressive, flattenBg);
   const currentItems: BatchItemResult[] = items.map((item) => {
     if (item.status === 'done' && (invalidTarget || item.meta?.settingsKey !== settingsKey)) {
@@ -197,19 +260,67 @@ export function ExactKbCompressor() {
     }
     return item;
   });
-  const activeItem =
-    currentItems.find((item) => item.status === 'done' && item.id === selectedId) ??
-    currentItems.find((item) => item.status === 'done');
+  const activeItem = currentItems.find((item) => item.status === 'done' && item.id === selectedId);
+  const needsRetry = currentItems.some((item) =>
+    item.status === 'stale' || item.status === 'cancelled' || item.status === 'error' || item.meta?.targetReached === false
+  );
+
+  useEffect(() => {
+    if (activeItem && !previewRef.current?.open) previewRef.current?.showModal();
+    if (!activeItem && previewRef.current?.open) previewRef.current.close();
+  }, [activeItem]);
 
   return (
     <div className="space-y-6">
-      <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 space-y-4">
-          <div className="space-y-2">
-            <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
-              Target maximum file size (KB)
-            </span>
-            <div className="flex flex-wrap gap-2">
+      <fieldset disabled={isChecking} className="kb-compression-settings space-y-4">
+        <div className="kb-settings-grid tool-grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
+          <div>
+            <label htmlFor="custom-kb-input" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
+              Maximum file size (KB)
+            </label>
+            <div className="kb-size-field">
+              <input
+                id="custom-kb-input"
+                type="number"
+                min={MIN_TARGET_KB}
+                max={MAX_TARGET_KB}
+                step="any"
+                aria-invalid={invalidTarget}
+                aria-describedby={invalidTarget ? 'custom-kb-error' : undefined}
+                value={Number.isNaN(targetKb) ? '' : targetKb}
+                onChange={(e) => setTargetKb(e.target.valueAsNumber)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    adjustTarget(event.key === 'ArrowUp' ? 1 : -1);
+                  }
+                }}
+                className="tool-input kb-size-input"
+                data-testid="custom-kb-input"
+              />
+              <div className="kb-size-stepper">
+                <button
+                  type="button"
+                  aria-label="Increase file size limit by 1 KB"
+                  disabled={targetKb === MAX_TARGET_KB}
+                  onClick={() => adjustTarget(1)}
+                >
+                  <ChevronUp size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Decrease file size limit by 1 KB"
+                  disabled={targetKb === MIN_TARGET_KB}
+                  onClick={() => adjustTarget(-1)}
+                >
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            {invalidTarget && (
+              <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target between 1 KB and 10,240 KB.</p>
+            )}
+            <div className="kb-size-presets mt-2 flex flex-wrap gap-2" role="group" aria-label="Preset size limits">
               {KB_PRESETS.map((kb) => (
                 <button
                   key={kb}
@@ -225,50 +336,45 @@ export function ExactKbCompressor() {
             </div>
           </div>
 
-          <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="custom-kb-input" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
-                Custom target size (KB)
-              </label>
-              <input
-                id="custom-kb-input"
-                type="number"
-                min={1}
-                max={10240}
-                step="any"
-                aria-invalid={invalidTarget}
-                aria-describedby={invalidTarget ? 'custom-kb-error' : undefined}
-                value={Number.isNaN(targetKb) ? '' : targetKb}
-                onChange={(e) => setTargetKb(e.target.valueAsNumber)}
-                className="tool-input font-mono"
-                data-testid="custom-kb-input"
-              />
-              {invalidTarget && (
-                <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target between 1 KB and 10,240 KB.</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="kb-format-select" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
-                Output format
-              </label>
-              <Select
-                id="kb-format-select"
-                value={outputFormat}
-                onChange={(e) => setOutputFormat(e.target.value as 'auto' | OutputFormat)}
-                data-testid="kb-format-select"
-              >
-                <option value="auto">Auto (preserve transparency)</option>
-                <option value="jpeg">JPG / JPEG</option>
-                <option value="webp">WebP</option>
-                <option value="png">PNG</option>
-              </Select>
-            </div>
+          <div>
+            <label htmlFor="kb-format-select" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
+              Output format
+            </label>
+            <Select
+              id="kb-format-select"
+              name="outputFormat"
+              className="kb-format-select"
+              value={outputFormat}
+              onChange={(e) => setOutputFormat(e.target.value as 'auto' | OutputFormat)}
+              data-testid="kb-format-select"
+            >
+              <option value="auto">Auto (preserve transparency)</option>
+              <option value="jpeg">JPG / JPEG</option>
+              <option value="webp">WebP</option>
+              <option value="png">PNG</option>
+            </Select>
+            {outputFormat === 'jpeg' && (
+              <div className="flex items-center gap-3 mt-3">
+                <label htmlFor="kb-flatten-bg" className="text-xs" style={{ color: 'var(--muted)' }}>
+                  Background color for transparent images
+                </label>
+                <input
+                  id="kb-flatten-bg"
+                  type="color"
+                  value={flattenBg}
+                  onChange={(e) => setFlattenBg(e.target.value)}
+                  className="w-10 h-8 rounded border border-black/20 bg-white cursor-pointer"
+                />
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="lg:col-span-5 tool-panel flex flex-col justify-between gap-4">
-          <div className="space-y-3">
+        <details className="kb-compression-options border-t border-black/10 pt-3">
+          <summary className="w-fit cursor-pointer rounded text-sm font-medium">
+            Compression options
+          </summary>
+          <div className="tool-panel mt-3 grid gap-3 sm:grid-cols-2">
             <label className="flex items-start gap-2.5 cursor-pointer text-sm">
               <Checkbox
                 checked={allowResize}
@@ -301,51 +407,61 @@ export function ExactKbCompressor() {
                 </span>
               </span>
             </label>
-
-            {outputFormat === 'jpeg' && (
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-black/10">
-                <label htmlFor="kb-flatten-bg" className="text-xs" style={{ color: 'var(--muted)' }}>
-                  Background color for transparent images
-                </label>
-                <input
-                  id="kb-flatten-bg"
-                  type="color"
-                  value={flattenBg}
-                  onChange={(e) => setFlattenBg(e.target.value)}
-                  className="w-10 h-8 rounded border border-black/20 bg-white cursor-pointer"
-                />
-              </div>
-            )}
           </div>
+        </details>
+      </fieldset>
 
-          {items.length > 0 && (
-            <button
-              type="button"
-              disabled={isProcessing || invalidTarget}
-              onClick={reprocessAll}
-              className="tool-btn tool-btn--primary w-full"
-              data-testid="recompress-btn"
-            >
-              {isProcessing ? 'Optimizing...' : `Re-compress all to ${targetKb} KB`}
-            </button>
+      <dialog
+        ref={dialogRef}
+        className="kb-compression-dialog"
+        aria-labelledby="kb-confirmation-title"
+        aria-describedby="kb-confirmation-description"
+        onClose={handleConfirmationClose}
+      >
+        <h1 id="kb-confirmation-title" className="text-xl font-semibold">
+          {confirmation?.multiple ? 'Make these images smaller?' : 'Make this image smaller?'}
+        </h1>
+        <p id="kb-confirmation-description" className="mt-2 text-sm">
+          {confirmation?.multiple ? (
+            <>Some images may be larger than {confirmation.kb} KB. To get them smaller, they may look a little less sharp.</>
+          ) : (
+            <>This image may be larger than {confirmation?.kb} KB. To get it smaller, it may look a little less sharp.</>
           )}
-        </div>
-      </div>
-
-      <DropZone
-        accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.gif,.bmp"
-        multiple
-        allowedFormats={INPUT_FORMATS}
-        formatHint="JPG, PNG, WebP, AVIF, HEIC, HEIF, GIF, BMP"
-        disabled={isProcessing || invalidTarget}
-        onFilesAccepted={handleFilesAccepted}
-      />
+        </p>
+        <form method="dialog" className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="submit" value="no" className="tool-btn tool-btn--secondary" autoFocus>No</button>
+          <button type="submit" value="yes" className="tool-btn tool-btn--primary">Yes</button>
+        </form>
+      </dialog>
 
       <BatchQueue
         toolSlug="compress-image-to-kb"
         items={currentItems}
         isProcessing={isProcessing}
         zipFilename={`squeezo-${targetKb}kb-images.zip`}
+        isChecking={isChecking}
+        uploadAction={
+          <DropZone
+            accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.gif,.bmp"
+            multiple
+            compact={items.length > 0}
+            allowedFormats={INPUT_FORMATS}
+            formatHint="JPG, PNG, WebP, AVIF, HEIC, HEIF, GIF, BMP"
+            disabled={isProcessing || invalidTarget || isChecking}
+            onFilesAccepted={handleFilesAccepted}
+          />
+        }
+        retryAction={needsRetry && (
+          <button
+            type="button"
+            disabled={invalidTarget}
+            onClick={reprocessAll}
+            className="tool-btn tool-btn--secondary tool-btn--sm"
+            data-testid="recompress-btn"
+          >
+            {items.length === 1 ? 'Re-compress' : 'Re-compress all'}
+          </button>
+        )}
         selectedCompareId={activeItem?.id}
         onSelectCompare={setSelectedId}
         onCancel={handleCancel}
@@ -356,57 +472,36 @@ export function ExactKbCompressor() {
         }}
       />
 
-      {activeItem && activeItem.status === 'done' && activeItem.outputBlob && (
-        <div className="tool-panel space-y-4">
-          <div className="tool-grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-            <div>
-              <span className="text-xs block" style={{ color: 'var(--muted)' }}>
-                Target ceiling
-              </span>
-              <strong className="font-mono" style={{ color: 'var(--ink)' }}>
-                {String(activeItem.meta?.targetKb)} KB
-              </strong>
+      <dialog
+        ref={previewRef}
+        className="kb-compression-dialog kb-image-preview"
+        aria-labelledby="kb-image-preview-title"
+        style={activeItem?.outputWidth && activeItem.outputHeight
+          ? { '--comparison-ratio': activeItem.outputWidth / activeItem.outputHeight } as React.CSSProperties
+          : undefined}
+        onClose={() => setSelectedId(null)}
+      >
+        {activeItem?.outputBlob && (
+          <>
+            <div className="kb-image-preview-header">
+              <h2 id="kb-image-preview-title" className="text-xl font-semibold">Compare images</h2>
+              <form method="dialog">
+                <button type="submit" className="kb-preview-close" aria-label="Close" autoFocus>
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </form>
             </div>
-            <div>
-              <span className="text-xs block" style={{ color: 'var(--muted)' }}>
-                Actual output
-              </span>
-              <strong
-                className="font-mono"
-                style={{ color: activeItem.meta?.targetReached ? 'var(--accent-text)' : '#b45309' }}
-              >
-                {formatBytes(activeItem.outputBytes || 0)}
-              </strong>
-            </div>
-            <div>
-              <span className="text-xs block" style={{ color: 'var(--muted)' }}>
-                Compression
-              </span>
-              <strong className="font-mono" style={{ color: 'var(--ink)' }}>
-                {activeItem.meta?.compressionKind === 'passthrough' ? 'Original file' :
-                  activeItem.meta?.compressionKind === 'lossless' ? 'Lossless' :
-                    activeItem.meta?.compressionKind === 'quantized' ? 'PNG palette' : 'Lossy'}
-              </strong>
-            </div>
-            <div>
-              <span className="text-xs block" style={{ color: 'var(--muted)' }}>
-                Dimensions
-              </span>
-              <strong className="font-mono" style={{ color: 'var(--ink)' }}>
-                {activeItem.outputWidth}×{activeItem.outputHeight}
-                {activeItem.meta?.resized ? ' (scaled)' : ''}
-              </strong>
-            </div>
-          </div>
-
-          <CompareSlider
-            beforeBlob={activeItem.previewOriginalBlob ?? activeItem.originalFile}
-            originalBytes={activeItem.originalBytes}
-            afterBlob={activeItem.outputBlob}
-            checkerboard={Boolean(activeItem.meta?.preservedAlpha)}
-          />
-        </div>
-      )}
+            <CompareSlider
+              beforeBlob={activeItem.previewOriginalBlob ?? activeItem.originalFile}
+              originalBytes={activeItem.originalBytes}
+              afterBlob={activeItem.outputBlob}
+              afterLabel="Compressed"
+              zoomBelow
+              checkerboard={Boolean(activeItem.meta?.preservedAlpha)}
+            />
+          </>
+        )}
+      </dialog>
     </div>
   );
 }

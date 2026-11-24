@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Download, Archive, Trash2, Eye, CheckCircle2, AlertTriangle, Loader2, XCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, Archive, Trash2, Eye, CheckCircle2, AlertTriangle, Loader2, XCircle, ImageIcon } from 'lucide-react';
 import {
   calcSavingsPercent,
   downloadFilesAsZip,
@@ -16,6 +16,9 @@ interface BatchQueueProps {
   items: BatchItemResult[];
   isProcessing: boolean;
   zipFilename: string;
+  isChecking?: boolean;
+  uploadAction?: React.ReactNode;
+  retryAction?: React.ReactNode;
   selectedCompareId?: string | null;
   onSelectCompare?: (id: string) => void;
   onCancel?: () => void;
@@ -23,11 +26,39 @@ interface BatchQueueProps {
   onClearAll?: () => void;
 }
 
+function FileThumbnail({ blob, busy }: { blob: Blob; busy: boolean }) {
+  const [url, setUrl] = useState<string>();
+  const [failedUrl, setFailedUrl] = useState<string>();
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [blob]);
+
+  return (
+    <span className="kb-file-thumbnail" aria-hidden="true" data-working={busy ? '' : undefined}>
+      {url && failedUrl !== url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
+      ) : <ImageIcon size={18} />}
+      {busy && (
+        <span className="kb-file-thumbnail-spinner">
+          <Loader2 size={21} className="motion-safe:animate-spin" />
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function BatchQueue({
   toolSlug,
   items,
   isProcessing,
   zipFilename,
+  isChecking = false,
+  uploadAction,
+  retryAction,
   selectedCompareId,
   onSelectCompare,
   onCancel,
@@ -36,13 +67,23 @@ export function BatchQueue({
 }: BatchQueueProps) {
   const [zipping, setZipping] = useState(false);
 
-  if (items.length === 0) return null;
+  const hasItems = items.length > 0;
+  if (!hasItems && !uploadAction) return null;
 
   const doneItems = items.filter((i) => i.status === 'done' && i.outputBlob && i.outputFilename);
   const totalOriginal = doneItems.reduce((sum, i) => sum + i.originalBytes, 0);
   const totalOutput = doneItems.reduce((sum, i) => sum + (i.outputBytes ?? 0), 0);
   const totalSavedPct = calcSavingsPercent(totalOriginal, totalOutput);
   const completedCount = items.filter((i) => i.status === 'done' || i.status === 'error' || i.status === 'cancelled').length;
+
+  let status = items.length === 1 ? '1 image' : `${items.length} images`;
+  if (isChecking) {
+    status = 'Checking image sizes…';
+  } else if (isProcessing) {
+    status = items.length === 1 ? 'Compressing image…' : `Compressing images · ${completedCount} of ${items.length} finished`;
+  } else if (doneItems.length === items.length) {
+    status = items.length === 1 ? 'Image ready' : `${items.length} images ready`;
+  }
 
   const handleZip = async () => {
     if (doneItems.length === 0 || zipping) return;
@@ -62,44 +103,55 @@ export function BatchQueue({
   };
 
   return (
-    <div className="space-y-4">
+    <div className={uploadAction ? (hasItems ? 'kb-image-list' : undefined) : 'space-y-4'}>
       <div
-        className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border"
-        style={{ background: '#f8f9fb', borderColor: 'rgba(11, 12, 14, 0.1)' }}
+        className={uploadAction ? (hasItems ? 'kb-image-toolbar' : undefined) : 'flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border'}
+        data-working={uploadAction && (isProcessing || isChecking) ? '' : undefined}
+        style={uploadAction ? undefined : { background: '#f8f9fb', borderColor: 'rgba(11, 12, 14, 0.1)' }}
       >
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <span>
-            Files: <strong style={{ color: 'var(--ink)' }}>{completedCount}/{items.length}</strong>
-          </span>
-          {doneItems.length > 0 && (
-            <>
-              <span style={{ color: 'var(--muted)' }}>
-                Original: <strong style={{ color: 'var(--ink)' }}>{formatBytes(totalOriginal)}</strong>
+        {hasItems && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            {uploadAction ? (
+              <span role="status" className="font-semibold">
+                {status}
               </span>
-              <span style={{ color: 'var(--muted)' }}>
-                Output: <strong style={{ color: 'var(--accent-text)' }}>{formatBytes(totalOutput)}</strong>
+            ) : (
+              <span>
+                Files: <strong style={{ color: 'var(--ink)' }}>{completedCount}/{items.length}</strong>
               </span>
-              <span
-                className="px-2 py-0.5 rounded text-xs font-medium"
-                style={{
-                  background: totalSavedPct >= 0 ? '#eef2ff' : '#f1f5f9',
-                  color: totalSavedPct >= 0 ? 'var(--accent-text)' : 'var(--ink)',
-                }}
-              >
-                {totalSavedPct >= 0 ? `${totalSavedPct}% smaller` : `+${Math.abs(totalSavedPct)}%`}
-              </span>
-            </>
-          )}
-        </div>
+            )}
+            {doneItems.length > 0 && !uploadAction && (
+              <>
+                <span style={{ color: 'var(--muted)' }}>
+                  Original: <strong style={{ color: 'var(--ink)' }}>{formatBytes(totalOriginal)}</strong>
+                </span>
+                <span style={{ color: 'var(--muted)' }}>
+                  Output: <strong style={{ color: 'var(--accent-text)' }}>{formatBytes(totalOutput)}</strong>
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded text-xs font-medium"
+                  style={{
+                    background: totalSavedPct >= 0 ? '#eef2ff' : '#f1f5f9',
+                    color: totalSavedPct >= 0 ? 'var(--accent-text)' : 'var(--ink)',
+                  }}
+                >
+                  {totalSavedPct >= 0 ? `${totalSavedPct}% smaller` : `+${Math.abs(totalSavedPct)}%`}
+                </span>
+              </>
+            )}
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={hasItems ? 'kb-image-toolbar-actions flex flex-wrap items-center gap-2' : undefined}>
+          {uploadAction}
+          {hasItems && !isProcessing && !isChecking && retryAction}
           {isProcessing && onCancel && (
             <button type="button" onClick={onCancel} className="tool-btn tool-btn--secondary tool-btn--sm">
               <XCircle size={15} aria-hidden="true" />
               Cancel
             </button>
           )}
-          {!isProcessing && doneItems.length >= 2 && (
+          {!isChecking && !isProcessing && doneItems.length >= 2 && (
             <button
               type="button"
               onClick={() => void handleZip()}
@@ -111,11 +163,11 @@ export function BatchQueue({
               {zipping ? 'Creating ZIP...' : `Download ZIP (${doneItems.length})`}
             </button>
           )}
-          {onClearAll && (
+          {hasItems && onClearAll && (!uploadAction || (!isProcessing && !isChecking)) && (
             <button
               type="button"
               onClick={onClearAll}
-              disabled={isProcessing}
+              disabled={isProcessing || isChecking}
               className="tool-btn tool-btn--secondary tool-btn--sm"
             >
               <Trash2 size={15} aria-hidden="true" />
@@ -125,79 +177,108 @@ export function BatchQueue({
         </div>
       </div>
 
-      <ul className="space-y-2.5 list-none m-0 p-0">
+      {hasItems && <ul className={uploadAction ? "kb-image-rows list-none m-0 p-0" : "space-y-2.5 list-none m-0 p-0"}>
         {items.map((item) => {
           const savedPct =
             item.outputBytes !== undefined ? calcSavingsPercent(item.originalBytes, item.outputBytes) : 0;
           const isSelected = selectedCompareId === item.id;
+          const warning = item.meta?.warning;
+          const resultNotes = [];
+          if (uploadAction && item.status === 'done') {
+            if (item.meta?.targetReached === false) resultNotes.push(`Over the ${item.meta.targetKb} KB limit`);
+            if (item.meta?.resized) resultNotes.push('Image resized');
+            if (typeof warning === 'string' && warning.includes('GIF files are exported as a still image')) {
+              resultNotes.push('Saved as a still image');
+            }
+          }
 
           return (
             <li
               key={item.id}
-              className="rounded-lg border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${uploadAction ? "kb-image-row" : "rounded-lg border"}`}
               style={{
-                background: '#ffffff',
-                borderColor: isSelected ? 'var(--accent)' : 'rgba(11, 12, 14, 0.12)',
+                background: uploadAction && isSelected ? '#fffdf4' : '#ffffff',
+                borderColor: uploadAction ? undefined : isSelected ? 'var(--accent)' : 'rgba(11, 12, 14, 0.12)',
               }}
               data-testid="batch-item"
             >
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  {item.status === 'processing' && (
-                    <Loader2 size={16} className="animate-spin shrink-0" style={{ color: 'var(--accent-text)' }} />
-                  )}
-                  {item.status === 'done' && (
-                    <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--accent-text)' }} />
-                  )}
-                  {item.status === 'error' && (
-                    <AlertTriangle size={16} className="shrink-0 text-red-600" />
-                  )}
-                  <span className="font-medium text-sm truncate" style={{ color: 'var(--ink)' }}>
-                    {item.originalFile.name}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--muted)' }}>
-                  <span>Before: {formatBytes(item.originalBytes)}</span>
-                  {item.originalWidth && item.originalHeight && (
-                    <span>
-                      {item.originalWidth}×{item.originalHeight}px
-                    </span>
-                  )}
-                  {item.status === 'done' && item.outputBytes !== undefined && (
-                    <>
-                      <span style={{ color: 'var(--ink)' }}>
-                        After: <strong>{formatBytes(item.outputBytes)}</strong>
-                      </span>
-                      {item.outputWidth && item.outputHeight && (
-                        <span>
-                          → {item.outputWidth}×{item.outputHeight}px
-                        </span>
-                      )}
-                      {item.meta?.encoder && typeof item.meta.encoder === 'string' && (
-                        <span className="font-mono" style={{ color: 'var(--muted)' }}>
-                          · {item.meta.encoder}
-                        </span>
-                      )}
-                      <span style={{ color: savedPct >= 0 ? 'var(--accent-text)' : 'var(--muted)', fontWeight: 500 }}>
-                        ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
-                      </span>
-                    </>
-                  )}
-                  {item.status === 'queued' && <span>Queued</span>}
-                  {item.status === 'stale' && <span>Re-compress to download</span>}
-                  {item.status === 'processing' && <span>Processing...</span>}
-                  {item.status === 'cancelled' && <span>Cancelled</span>}
-                  {item.status === 'error' && <span className="text-red-700 font-medium">{item.error}</span>}
-                </div>
-                {item.meta?.warning && typeof item.meta.warning === 'string' && (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 m-0 mt-1">
-                    {item.meta.warning}
-                  </p>
+              <div className={uploadAction ? 'kb-image-file flex items-center gap-3 min-w-0' : 'min-w-0'}>
+                {uploadAction && (
+                  <FileThumbnail
+                    blob={item.previewOriginalBlob ?? item.originalFile}
+                    busy={item.status === 'queued' || item.status === 'processing'}
+                  />
                 )}
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    {!uploadAction && item.status === 'processing' && (
+                      <Loader2 size={16} className="motion-safe:animate-spin shrink-0" aria-hidden="true" style={{ color: 'var(--accent-text)' }} />
+                    )}
+                    {!uploadAction && item.status === 'done' && (
+                      <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--accent-text)' }} />
+                    )}
+                    {item.status === 'error' && (
+                      <AlertTriangle size={16} className="shrink-0 text-red-600" />
+                    )}
+                    <span className="kb-image-filename font-medium text-sm truncate" style={{ color: 'var(--ink)' }}>
+                      {item.originalFile.name}
+                    </span>
+                  </div>
+
+                  <div className="kb-image-file-details flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--muted)' }}>
+                    {uploadAction ? (
+                      <span className="kb-image-size-change">
+                        {formatBytes(item.originalBytes)}
+                        {item.status === 'done' && item.outputBytes !== undefined && (
+                          <> <span aria-hidden="true">→</span><span className="sr-only"> to </span> <strong>{formatBytes(item.outputBytes)}</strong></>
+                        )}
+                      </span>
+                    ) : <span>Before: {formatBytes(item.originalBytes)}</span>}
+                    {!uploadAction && item.originalWidth && item.originalHeight && (
+                      <span>
+                        {item.originalWidth}×{item.originalHeight}px
+                      </span>
+                    )}
+                    {!uploadAction && item.status === 'done' && item.outputBytes !== undefined && (
+                      <>
+                        <span style={{ color: 'var(--ink)' }}>
+                          After: <strong>{formatBytes(item.outputBytes)}</strong>
+                        </span>
+                        {item.outputWidth && item.outputHeight && (
+                          <span>
+                            → {item.outputWidth}×{item.outputHeight}px
+                          </span>
+                        )}
+                        {item.meta?.encoder && typeof item.meta.encoder === 'string' && (
+                          <span className="font-mono" style={{ color: 'var(--muted)' }}>
+                            · {item.meta.encoder}
+                          </span>
+                        )}
+                        <span style={{ color: savedPct >= 0 ? 'var(--accent-text)' : 'var(--muted)', fontWeight: 500 }}>
+                          ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
+                        </span>
+                      </>
+                    )}
+                    {item.status === 'queued' && <span>{isChecking ? 'Checking target…' : 'Queued'}</span>}
+                    {item.status === 'stale' && <span>Re-compress to download</span>}
+                    {item.status === 'processing' && (uploadAction ? (items.length > 1 && <span>Compressing…</span>) : <span>Processing...</span>)}
+                    {item.status === 'cancelled' && <span>Cancelled</span>}
+                    {item.status === 'error' && <span className="text-red-700 font-medium">{item.error}</span>}
+                  </div>
+                  {resultNotes.length > 0 && (
+                    <p className={`kb-image-result-note text-xs m-0 ${item.meta?.targetReached === false ? 'text-amber-800' : 'text-[var(--muted)]'}`}>
+                      {resultNotes.join(' · ')}
+                    </p>
+                  )}
+                  {!uploadAction && typeof warning === 'string' && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 m-0 mt-1">
+                      {warning}
+                    </p>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="kb-image-row-actions flex flex-wrap items-center gap-2 shrink-0">
                 {item.status === 'done' && onSelectCompare && (
                   <button
                     type="button"
@@ -223,7 +304,7 @@ export function BatchQueue({
                     Download
                   </button>
                 )}
-                {onRemoveItem && !isProcessing && (
+                {onRemoveItem && !isProcessing && !isChecking && (!uploadAction || items.length > 1) && (
                   <button
                     type="button"
                     onClick={() => onRemoveItem(item.id)}
@@ -237,7 +318,7 @@ export function BatchQueue({
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </div>
   );
 }

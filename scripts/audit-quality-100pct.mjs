@@ -411,9 +411,16 @@ async function runAudit() {
 
     // 1. Exact KB Compressor: 100 KB on 2400x1600 + Impossible 5 KB with resize off/on + Passthrough
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    const handleCompressionPrompt = async (choice) => {
+      const prompt = page.getByRole('dialog', { name: /Make (this image|these images) smaller\?/ });
+      const output = page.getByTestId('download-single-btn');
+      await prompt.or(output).first().waitFor({ state: 'visible', timeout: 30000 });
+      if (await prompt.isVisible()) await prompt.getByRole('button', { name: choice, exact: true }).click();
+    };
     await page.getByTestId('preset-kb-100').click();
     let t0 = performance.now();
     await page.getByTestId('file-input').setInputFiles(fixtures.photoLarge);
+    await handleCompressionPrompt('No');
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 30000 });
     let dt = Math.round(performance.now() - t0);
     const [dlKb] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
@@ -435,14 +442,16 @@ async function runAudit() {
     // Reset and test impossible 5KB without resize -> honest warning, then enable resize -> <= 5KB
     await page.getByRole('button', { name: 'Reset' }).click();
     await page.getByTestId('custom-kb-input').fill('5');
+    await page.locator('summary').filter({ hasText: 'Compression options' }).click();
     await page.getByTestId('allow-resize-toggle').uncheck();
     await page.getByTestId('file-input').setInputFiles(fixtures.photoLarge);
+    await handleCompressionPrompt('No');
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 30000 });
     const warnText = await page.locator('[data-testid="batch-item"]').innerText();
-    assert.ok(warnText.includes('Enable automatic dimension reduction'), `Missing impossible-target warning: ${warnText}`);
+    assert.ok(warnText.includes('Over the 5 KB limit'), `Missing impossible-target warning: ${warnText}`);
     await page.getByTestId('allow-resize-toggle').check();
     await page.getByTestId('recompress-btn').click();
-    await page.waitForTimeout(300);
+    await handleCompressionPrompt('Yes');
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 30000 });
     const [dl5Kb] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
     const dl5KbRes = await readDownloadBuffer(dl5Kb);
@@ -453,8 +462,8 @@ async function runAudit() {
     await page.getByTestId('preset-kb-100').click();
     await page.getByTestId('file-input').setInputFiles(fixtures.tinyJpg);
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 15000 });
-    const tinyTxt = await page.locator('[data-testid="batch-item"]').innerText();
-    assert.ok(tinyTxt.includes('Original passthrough'), `Expected Original passthrough, got: ${tinyTxt}`);
+    const [tinyDownload] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
+    assert.deepEqual((await readDownloadBuffer(tinyDownload)).buffer, await fs.readFile(fixtures.tinyJpg));
 
     // Soft-alpha PNG in KB compressor
     await page.getByRole('button', { name: 'Reset' }).click();

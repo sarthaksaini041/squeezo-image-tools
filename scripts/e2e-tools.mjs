@@ -338,6 +338,7 @@ async function run() {
     await mobileSelect.tap();
     await mobilePage.getByRole('option', { name: 'WebP', exact: true }).tap();
     assert.equal(await mobileSelect.inputValue(), 'webp');
+    await mobilePage.locator('summary').filter({ hasText: 'Compression options' }).tap();
     await mobilePage.getByText('Allow aggressive compression', { exact: true }).tap();
     assert.equal(await mobilePage.getByRole('checkbox', { name: 'Allow aggressive compression' }).isChecked(), true);
     assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -371,18 +372,31 @@ async function run() {
     const aggressive = page.getByRole('checkbox', { name: 'Allow aggressive compression' });
     assert.equal(await aggressive.isChecked(), false);
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
-    await page.getByText(/size limit would require noticeable quality loss/).waitFor({ timeout: 45000 });
+    const aggressivePrompt = page.getByRole('dialog', { name: /Make (this image|these images) smaller\?/ });
+    await aggressivePrompt.getByRole('heading', { name: 'Make this image smaller?' }).waitFor();
+    await page.getByTestId('batch-item').getByText('Checking target…', { exact: true }).waitFor({ state: 'attached' });
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0, 'Compression should wait for permission');
+    await aggressivePrompt.getByRole('button', { name: 'No', exact: true }).click();
+    await page.getByText('Over the 50 KB limit', { exact: true }).waitFor({ timeout: 45000 });
     const readFirstKbResult = async () => {
       const button = page.getByTestId('download-single-btn').first();
       const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
       return readDownloadBuffer(download);
     };
+    const preview = page.getByRole('dialog', { name: 'Compare images' });
+    assert.equal(await preview.count(), 0);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await preview.getByRole('img', { name: 'Original' }).waitFor();
+    await preview.getByRole('button', { name: 'Close' }).click();
+    await preview.waitFor({ state: 'hidden' });
     const protectedResult = await readFirstKbResult();
     assert.ok(protectedResult.buffer.length > 50 * 1024);
     assert.ok(protectedResult.filename.endsWith('-compressed.jpg'));
     const protectedMeta = await sharp(protectedResult.buffer).metadata();
     assert.deepEqual([protectedMeta.width, protectedMeta.height], [1600, 1200]);
 
+    assert.equal(await aggressive.isVisible(), false);
+    await page.locator('summary').filter({ hasText: 'Compression options' }).click();
     await aggressive.focus();
     await page.keyboard.press('Space');
     assert.equal(await aggressive.isChecked(), true);
@@ -464,13 +478,14 @@ async function run() {
       assert.ok(result.buffer.length <= 200 * 1024, fixture);
       assert.deepEqual([metadata.width, metadata.height], fixture === fixtures.rotatedPhoto ? [320, 480] : [384, 256], fixture);
     }
-    await page.getByText(/GIF files are exported as a still image/).waitFor();
+    await page.getByText(/Saved as a still image/).waitFor();
     await page.getByTestId('batch-item').filter({ hasText: 'meeting-room.heic' }).getByRole('button', { name: 'Preview' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('img[alt="Original"]')].some((image) => image.complete && image.naturalWidth > 0));
     console.log('Tool 1 (AVIF, HEIC, HEIF, GIF, BMP, WebP output, and EXIF orientation): OK');
 
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
     await page.getByTestId('kb-format-select').selectOption('webp');
+    await page.locator('summary').filter({ hasText: 'Compression options' }).click();
     await page.getByTestId('allow-resize-toggle').uncheck();
     await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
     const transparent = await readFirstKbResult();
@@ -489,8 +504,9 @@ async function run() {
 
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
     await page.getByTestId('custom-kb-input').fill('1');
-    await page.getByRole('checkbox', { name: 'Allow aggressive compression' }).check();
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await aggressivePrompt.getByRole('button', { name: 'Yes', exact: true }).click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Allow aggressive compression' }).isChecked(), false);
     const extreme = await readFirstKbResult();
     assert.ok(extreme.buffer.length <= 1024, 'Aggressive extreme request should reach 1 KB');
     const tiny = await sharp(extreme.buffer).metadata();
@@ -499,6 +515,8 @@ async function run() {
 
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles([fixtures.largeJpg, fixtures.realPhoto]);
+    await aggressivePrompt.getByRole('heading', { name: 'Make these images smaller?' }).waitFor();
+    await aggressivePrompt.getByRole('button', { name: 'No', exact: true }).click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal(await page.getByText('Cancelled', { exact: true }).count(), 2);
     assert.equal(await page.getByTestId('download-single-btn').count(), 0);

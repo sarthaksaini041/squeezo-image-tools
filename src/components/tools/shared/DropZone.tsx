@@ -1,22 +1,24 @@
 'use client';
 
-import React, { useCallback, useRef, useState } from 'react';
-import { Upload, AlertCircle, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Upload, Plus, AlertCircle, X } from 'lucide-react';
 import { validateImageFile, type DetectedFormat, MAX_FILE_BYTES } from '@/lib/image-engine';
 
 interface DropZoneProps {
   accept: string;
   multiple?: boolean;
+  compact?: boolean;
   allowedFormats: DetectedFormat[];
   formatHint: string;
   maxFiles?: number;
   disabled?: boolean;
-  onFilesAccepted: (files: File[]) => void;
+  onFilesAccepted: (files: File[], formats: DetectedFormat[]) => void;
 }
 
 export function DropZone({
   accept,
   multiple = true,
+  compact = false,
   allowedFormats,
   formatHint,
   maxFiles = 50,
@@ -24,41 +26,57 @@ export function DropZone({
   onFilesAccepted,
 }: DropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const validatingRef = useRef(false);
+  const [isValidating, setIsValidating] = useState(false);
+  const latest = useRef({ disabled, onFilesAccepted });
+  useEffect(() => {
+    latest.current = { disabled, onFilesAccepted };
+  }, [disabled, onFilesAccepted]);
+  const unavailable = disabled || isValidating;
   const [isDragging, setIsDragging] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
   const handleFileList = useCallback(
     async (fileList: FileList | File[] | null) => {
-      if (!fileList || disabled) return;
-      const raw = Array.from(fileList);
-      if (raw.length === 0) return;
-
-      const sliced = multiple ? raw.slice(0, maxFiles) : [raw[0]];
-      const accepted: File[] = [];
+      if (!fileList?.length || latest.current.disabled || validatingRef.current) return;
+      const limit = multiple ? maxFiles : 1;
+      const files = Array.from({ length: Math.min(fileList.length, limit) }, (_, index) => fileList[index]);
       const foundErrors: string[] = [];
-
-      if (multiple && raw.length > maxFiles) {
+      if (multiple && fileList.length > maxFiles) {
         foundErrors.push(`Only the first ${maxFiles} files were added in one batch.`);
       }
 
-      for (const file of sliced) {
-        const res = await validateImageFile(file, allowedFormats, MAX_FILE_BYTES);
-        if (res.valid) {
-          accepted.push(file);
-        } else {
-          foundErrors.push(`${file.name || 'File'}: ${res.error || 'Unsupported file.'}`);
-        }
-      }
+      validatingRef.current = true;
+      setIsValidating(true);
+      // Clear the picker before awaiting validation so the same file can be selected again.
+      if (inputRef.current) inputRef.current.value = '';
 
-      setErrors(foundErrors);
-      if (accepted.length > 0) {
-        onFilesAccepted(accepted);
-      }
-      if (inputRef.current) {
-        inputRef.current.value = '';
+      try {
+        const accepted: File[] = [];
+        const formats: DetectedFormat[] = [];
+        for (let offset = 0; offset < files.length; offset += 8) {
+          const group = files.slice(offset, offset + 8);
+          const results = await Promise.allSettled(
+            group.map((file) => validateImageFile(file, allowedFormats, MAX_FILE_BYTES))
+          );
+          results.forEach((result, index) => {
+            const validation = result.status === 'fulfilled' ? result.value : undefined;
+            if (validation?.valid) {
+              accepted.push(group[index]);
+              formats.push(validation.format);
+            } else {
+              foundErrors.push(`${group[index].name || 'File'}: ${validation?.error || 'Could not read the file.'}`);
+            }
+          });
+        }
+        setErrors(foundErrors);
+        if (accepted.length && !latest.current.disabled) latest.current.onFilesAccepted(accepted, formats);
+      } finally {
+        validatingRef.current = false;
+        setIsValidating(false);
       }
     },
-    [allowedFormats, disabled, maxFiles, multiple, onFilesAccepted]
+    [allowedFormats, maxFiles, multiple]
   );
 
   const onDrop = useCallback(
@@ -82,12 +100,12 @@ export function DropZone({
   );
 
   return (
-    <div className="space-y-3" onPaste={onPaste}>
+    <div className={compact ? "kb-compact-upload" : "space-y-3"} onPaste={onPaste}>
       <div
-        className={`tool-dropzone ${isDragging ? 'is-drag' : ''}`}
+        className={compact ? undefined : `tool-dropzone ${isDragging ? 'is-drag' : ''}`}
         onDragOver={(event) => {
           event.preventDefault();
-          if (!disabled) setIsDragging(true);
+          if (!unavailable) setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={onDrop}
@@ -97,27 +115,39 @@ export function DropZone({
           type="file"
           accept={accept}
           multiple={multiple}
-          disabled={disabled}
+          disabled={unavailable}
           hidden
           data-testid="file-input"
           onChange={(event) => void handleFileList(event.target.files)}
         />
-        <div className="tool-dropzone__content">
-          <span className="tool-dropzone__icon"><Upload size={20} aria-hidden="true" /></span>
+        {compact ? (
           <button
             type="button"
-            className="tool-btn tool-btn--primary tool-dropzone__button"
-            disabled={disabled}
-            aria-label={`Upload images (${formatHint})`}
+            className={`tool-btn tool-btn--secondary tool-btn--sm kb-add-images-button ${isDragging ? 'kb-add-images-drag' : ''}`}
+            disabled={unavailable}
             onClick={() => inputRef.current?.click()}
           >
-            {multiple ? 'Choose images' : 'Choose an image'}
+            <Plus size={16} aria-hidden="true" />
+            {isValidating ? 'Checking files…' : 'Add images'}
           </button>
-          <p className="tool-dropzone__hint">
-            <span className="tool-dropzone__drag-hint">or drop here · </span>
-            {formatHint} · Up to 100 MB per file
-          </p>
-        </div>
+        ) : (
+          <div className="tool-dropzone__content">
+            <span className="tool-dropzone__icon"><Upload size={20} aria-hidden="true" /></span>
+            <button
+              type="button"
+              className="tool-btn tool-btn--primary tool-dropzone__button"
+              disabled={unavailable}
+              aria-label={`Upload images (${formatHint})`}
+              onClick={() => inputRef.current?.click()}
+            >
+              {isValidating ? 'Checking files…' : multiple ? 'Choose images' : 'Choose an image'}
+            </button>
+            <p className="tool-dropzone__hint">
+              <span className="tool-dropzone__drag-hint">or drop here · </span>
+              {formatHint} · Up to 100 MB per file
+            </p>
+          </div>
+        )}
       </div>
 
       {errors.length > 0 && (
