@@ -4,6 +4,7 @@ export type DetectedFormat =
   | 'webp'
   | 'heic'
   | 'heif'
+  | 'avif'
   | 'gif'
   | 'bmp'
   | 'svg'
@@ -32,6 +33,7 @@ export interface CompressKbOptions {
   targetMinBytes?: number;
   outputFormat: 'auto' | OutputFormat;
   allowResize: boolean;
+  allowAggressiveCompression?: boolean;
   maxWidth?: number;
   maxHeight?: number;
   backgroundColor?: string;
@@ -56,6 +58,7 @@ export interface CompressKbResult {
   outputHeight: number;
   resized: boolean;
   preservedAlpha: boolean;
+  previewOriginalBlob?: Blob;
   warning?: string;
 }
 
@@ -96,6 +99,7 @@ export interface BatchItemResult {
   id: string;
   originalFile: File;
   outputBlob?: Blob;
+  previewOriginalBlob?: Blob;
   outputFilename?: string;
   originalBytes: number;
   outputBytes?: number;

@@ -18,6 +18,8 @@ function canUseOffscreenWorker(): boolean {
   );
 }
 
+class WorkerTaskError extends Error {}
+
 interface WorkerSlot {
   worker: Worker;
   active: number;
@@ -52,7 +54,7 @@ function acquireLeastLoadedSlot(): WorkerSlot | null {
         slot.pending.delete(event.data.id);
         slot.active = Math.max(0, slot.active - 1);
         if (event.data.ok) entry.resolve(event.data.result);
-        else entry.reject(new Error(event.data.error || 'Worker task failed.'));
+        else entry.reject(new WorkerTaskError(event.data.error || 'Worker task failed.'));
       };
       worker.onerror = () => {
         worker.terminate();
@@ -99,8 +101,12 @@ export async function runImageTask<T = unknown>(
     try {
       return await new Promise<T>((resolve, reject) => {
         const onAbort = () => {
-          if (slot.pending.delete(id)) {
-            slot.active = Math.max(0, slot.active - 1);
+          if (!slot.pending.delete(id)) return;
+          slot.active = Math.max(0, slot.active - 1);
+          if (slot.active === 0) {
+            slot.worker.terminate();
+            const index = pool.indexOf(slot);
+            if (index >= 0) pool.splice(index, 1);
           }
           reject(new DOMException('Cancelled', 'AbortError'));
         };
@@ -120,6 +126,7 @@ export async function runImageTask<T = unknown>(
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      if (payload.type === 'compress-kb' && err instanceof WorkerTaskError) throw err;
       // Seamless fallback to main-thread chunked execution when a codec/browser feature requires main thread
     }
   }

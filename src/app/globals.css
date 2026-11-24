@@ -413,8 +413,7 @@
   margin-bottom: var(--s-8);
 }
 
-.tool-workspace input[type="range"],
-.tool-workspace input[type="checkbox"] {
+.tool-workspace input[type="range"] {
   accent-color: var(--accent);
 }
 
@@ -559,9 +558,136 @@
 }
 
 .tool-input:focus-visible,
-.tool-select:focus-visible {
+.tool-select:focus-visible,
+.tool-checkbox:focus-visible {
   outline: 2px solid var(--action);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+.select-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.tool-select {
+  display: block;
+  appearance: none;
+  padding-inline-end: 36px;
+  cursor: pointer;
+}
+
+.select-field__icon {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .tool-select,
+  .tool-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .tool-select::picker-icon {
+    display: none;
+  }
+
+  .tool-select::picker(select) {
+    margin-block: 4px;
+    border: 1px solid rgba(11, 12, 14, 0.16);
+    border-radius: var(--r-sm);
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .tool-select option {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .tool-select option:hover,
+  .tool-select option:focus-visible {
+    background: #f4f6f9;
+  }
+}
+
+.tool-checkbox {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--muted);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tool-checkbox::before {
+  content: "";
+  width: 6px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg) scale(0);
+}
+
+.tool-checkbox:checked {
+  background: var(--accent);
+  border-color: var(--action);
+}
+
+.tool-checkbox:checked::before {
+  transform: translateY(-1px) rotate(45deg) scale(1);
+}
+
+.tool-select:hover:not(:disabled),
+.tool-checkbox:hover:not(:disabled),
+label:hover > .tool-checkbox:not(:disabled) {
+  border-color: var(--action);
+}
+
+.tool-select:disabled,
+.tool-checkbox:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tool-checkbox {
+    transition: background-color 120ms, border-color 120ms;
+  }
+
+  .tool-checkbox::before {
+    transition: transform 120ms;
+  }
+}
+
+@media (forced-colors: active) {
+  .tool-checkbox,
+  .tool-select {
+    appearance: auto;
+  }
+
+  .tool-select::picker(select) {
+    appearance: auto;
+  }
+
+  .tool-checkbox::before,
+  .select-field__icon {
+    display: none;
+  }
+
+  .tool-select {
+    padding-inline-end: 12px;
+  }
 }
 
 .tool-chip {

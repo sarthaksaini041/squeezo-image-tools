@@ -6,6 +6,7 @@ import { formatBytes } from '@/lib/image-engine';
 interface CompareSliderProps {
   beforeBlob: Blob;
   afterBlob: Blob;
+  originalBytes?: number;
   beforeLabel?: string;
   afterLabel?: string;
   checkerboard?: boolean;
@@ -16,6 +17,7 @@ type ZoomLevel = 'fit' | 1 | 2;
 export function CompareSlider({
   beforeBlob,
   afterBlob,
+  originalBytes = beforeBlob.size,
   beforeLabel = 'Original',
   afterLabel = 'Processed',
   checkerboard = false,
@@ -63,7 +65,7 @@ export function CompareSlider({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--muted)' }}>
         <div className="flex flex-wrap items-center gap-3">
           <span>
-            {beforeLabel}: <strong style={{ color: 'var(--ink)' }}>{formatBytes(beforeBlob.size)}</strong>
+            {beforeLabel}: <strong style={{ color: 'var(--ink)' }}>{formatBytes(originalBytes)}</strong>
           </span>
           <span>
             {afterLabel}: <strong style={{ color: 'var(--accent)' }}>{formatBytes(afterBlob.size)}</strong>

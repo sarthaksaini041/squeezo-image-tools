@@ -1,20 +1,14 @@
+import { decodeHeicSmart, encodeJpegRgba, encodeWebpRgba, padJpegToMinimum } from './codecs';
 import {
-  detectExifOrientationFromBlob,
-  encodeJpegRgba,
-  encodeWebpRgba,
-  type JpegEncoderKind,
-  type WebpEncoderKind,
-} from './codecs';
-import { decodeImageBlob, resizeBitmapToRgba } from './decode';
+  assertSafeBitmap, bitmapToImageData, compositeRgbaOnBackground, computeContainDimensions,
+  createSurface, decodeImageBitmap, detectBitmapAlpha, encodeSurface, getSurfaceContext, imageDataToSurface,
+} from './decode';
+import { createFidelityCheck } from './image-fidelity';
 import { lanczosResizeRgba } from './lanczos';
 import { optimizePngRgba } from './png-optimizer';
 import type { CompressKbOptions, CompressKbResult, DetectedFormat, OutputFormat } from './types';
 
-function formatToMime(fmt: OutputFormat): string {
-  if (fmt === 'png') return 'image/png';
-  if (fmt === 'webp') return 'image/webp';
-  return 'image/jpeg';
-}
+const MAX_PALETTE_PIXELS = 8_000_000;
 
 export interface CompressRgbaKbOptions extends CompressKbOptions {
   originalBytes?: number;
@@ -25,573 +19,363 @@ export interface CompressRgbaKbOptions extends CompressKbOptions {
   sharpYuv?: boolean;
 }
 
-async function encodeRgbaLossy(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  format: 'jpeg' | 'webp',
-  qualityPercent: number,
-  options: { dpi?: number; sharpYuv?: boolean }
-): Promise<{ blob: Blob; encoder: JpegEncoderKind | WebpEncoderKind }> {
-  if (format === 'webp') {
-    return encodeWebpRgba(rgba, width, height, {
-      quality: qualityPercent,
-      sharpYuv: options.sharpYuv,
-    });
-  }
-  return encodeJpegRgba(rgba, width, height, {
-    quality: qualityPercent,
-    progressive: true,
-    trellisMultipass: true,
-    dpi: options.dpi,
-  });
+interface Candidate {
+  blob: Blob;
+  width: number;
+  height: number;
+  quality: number;
+  kind: CompressKbResult['compressionKind'];
+  encoder?: string;
 }
 
-function makeScaledRgba(
-  srcRgba: Uint8ClampedArray,
-  srcW: number,
-  srcH: number,
-  dstW: number,
-  dstH: number,
-  backgroundColor?: string
-): { data: Uint8ClampedArray; width: number; height: number } {
-  if (dstW === srcW && dstH === srcH) {
-    return { data: srcRgba, width: srcW, height: srcH };
+function hasTransparency(data: Uint8ClampedArray) {
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] !== 255) return true;
   }
-  return lanczosResizeRgba(srcRgba, srcW, srcH, dstW, dstH, {
-    backgroundColor,
-    linearLight: true,
-  });
+  return false;
 }
 
-/**
- * Compresses straight RGBA pixel buffer directly to an exact target KB budget (with optional
- * min-byte floor and DPI metadata), avoiding double JPEG/Canvas encoding.
- */
-export async function compressRgbaToExactKb(
-  baseRgba: Uint8ClampedArray,
-  baseW: number,
-  baseH: number,
-  options: CompressRgbaKbOptions
-): Promise<CompressKbResult> {
-  const {
-    targetMaxBytes,
-    targetMinBytes,
-    outputFormat,
-    allowResize,
-    backgroundColor,
-    flattenTransparencyToJpeg,
-    dpi,
-    sharpYuv,
-  } = options;
-
-  if (targetMaxBytes < 1024) {
+function validateTarget({ targetMaxBytes, targetMinBytes }: CompressKbOptions) {
+  if (!Number.isSafeInteger(targetMaxBytes) || targetMaxBytes < 1024) {
     throw new Error('Target size must be at least 1 KB (1,024 bytes).');
   }
-  if (targetMinBytes !== undefined && targetMinBytes > targetMaxBytes) {
-    throw new Error('Minimum target size cannot exceed maximum target size.');
+  if (targetMinBytes !== undefined &&
+    (!Number.isSafeInteger(targetMinBytes) || targetMinBytes < 0 || targetMinBytes > targetMaxBytes)) {
+    throw new Error('Minimum target size must be between zero and the maximum target size.');
   }
+}
 
-  const origBytes = options.originalBytes ?? baseRgba.byteLength;
-  const origW = options.originalWidth ?? baseW;
-  const origH = options.originalHeight ?? baseH;
-  const hasAlpha = options.hasAlpha ?? false;
-
-  let targetFmt: OutputFormat =
-    outputFormat === 'auto' ? (hasAlpha ? 'png' : 'jpeg') : outputFormat;
-  let warning: string | undefined;
-
-  if (hasAlpha && targetFmt === 'jpeg' && !flattenTransparencyToJpeg) {
-    targetFmt = 'png';
-    warning =
-      'Transparency preserved by keeping PNG encoding. Select WebP for smaller transparent files, or enable background fill to export JPEG.';
+async function losslessPng(data: Uint8ClampedArray, width: number, height: number) {
+  if (width * height <= MAX_PALETTE_PIXELS) {
+    return (await optimizePngRgba(data, width, height, { mode: 'lossless' })).blob;
   }
+  return encodeSurface(imageDataToSurface(data, width, height), 'image/png');
+}
 
-  // PNG Path: lossless -> UPNG quantized [16..256] -> optional Lanczos scale down + re-tune palette
-  if (targetFmt === 'png') {
-    const lossless = await optimizePngRgba(baseRgba, baseW, baseH, { mode: 'lossless' });
-    if (
-      lossless.blob.size <= targetMaxBytes &&
-      (!targetMinBytes || lossless.blob.size >= targetMinBytes)
-    ) {
-      return {
-        blob: lossless.blob,
-        mimeType: 'image/png',
-        format: 'png',
-        originalBytes: origBytes,
-        actualBytes: lossless.blob.size,
-        targetMaxBytes,
-        targetMinBytes,
-        targetReached: true,
-        qualityUsed: 1,
-        compressionKind: 'lossless',
-        encoderUsed: 'UPNG Lossless',
-        originalWidth: origW,
-        originalHeight: origH,
-        outputWidth: baseW,
-        outputHeight: baseH,
-        resized: baseW !== origW || baseH !== origH,
-        preservedAlpha: hasAlpha,
-        warning,
-      };
+async function searchCompression(
+  source: Uint8ClampedArray, width: number, height: number, format: OutputFormat,
+  options: CompressRgbaKbOptions, original?: Blob,
+): Promise<CompressKbResult> {
+  const { targetMaxBytes, targetMinBytes, allowResize, allowAggressiveCompression, hasAlpha, dpi } = options;
+  const originalWidth = options.originalWidth ?? width;
+  const originalHeight = options.originalHeight ?? height;
+  const originalBytes = options.originalBytes ?? source.byteLength;
+  const meetsTarget = (candidate: Candidate) =>
+    candidate.blob.size <= targetMaxBytes &&
+    (format === 'jpeg' || candidate.blob.size >= (targetMinBytes ?? 0));
+  const finish = async (candidate: Candidate, warning?: string): Promise<CompressKbResult> => {
+    const blob = format === 'jpeg' && targetMinBytes && candidate.blob.size < targetMinBytes
+      ? await padJpegToMinimum(candidate.blob, Math.min(targetMaxBytes, targetMinBytes + 512))
+      : candidate.blob;
+    return {
+      blob,
+      mimeType: blob.type,
+      format,
+      originalBytes,
+      actualBytes: blob.size,
+      targetMaxBytes,
+      targetMinBytes,
+      targetReached: blob.size <= targetMaxBytes && blob.size >= (targetMinBytes ?? 0),
+      qualityUsed: candidate.quality,
+      compressionKind: candidate.kind,
+      encoderUsed: candidate.encoder,
+      originalWidth,
+      originalHeight,
+      outputWidth: candidate.width,
+      outputHeight: candidate.height,
+      resized: candidate.width !== originalWidth || candidate.height !== originalHeight,
+      preservedAlpha: Boolean(hasAlpha) && format !== 'jpeg',
+      warning,
+    };
+  };
+
+  let bestSafe: Candidate | undefined;
+  let smallest: Candidate | undefined;
+  const originalCandidate: Candidate | undefined = original
+    ? { blob: original, width, height, quality: 1, kind: 'passthrough' }
+    : undefined;
+  if (originalCandidate && meetsTarget(originalCandidate)) return finish(originalCandidate);
+  if (originalCandidate) bestSafe = originalCandidate;
+
+  let checkFidelity: ReturnType<typeof createFidelityCheck> | undefined;
+  const isSafe = async (candidate: Candidate) => {
+    if (candidate === originalCandidate ||
+      (candidate.kind === 'lossless' && candidate.width === width && candidate.height === height)) {
+      return true;
+    }
+    checkFidelity ??= createFidelityCheck(source, width, height);
+    return checkFidelity(candidate.blob);
+  };
+
+  const rememberSmallest = (candidate: Candidate) => {
+    if (!smallest || candidate.blob.size < smallest.blob.size) smallest = candidate;
+    return candidate;
+  };
+
+  const minQuality = (w: number, h: number) => {
+    if (format === 'png') return 16;
+    if (allowAggressiveCompression) return w === width && h === height && allowResize ? 42 : 2;
+    return 35;
+  };
+
+  const atSize = async (data: Uint8ClampedArray, w: number, h: number, probeOnly = false) => {
+    const candidate = (blob: Blob, quality: number, kind: Candidate['kind'], encoder?: string) =>
+      rememberSmallest({ blob, width: w, height: h, quality, kind, encoder });
+
+    let lossless: Candidate | undefined;
+    if (format === 'png') {
+      lossless = candidate(await losslessPng(data, w, h), 1, 'lossless', 'PNG');
+    }
+    if (format === 'webp' && hasAlpha && w * h <= MAX_PALETTE_PIXELS && w === width && h === height) {
+      const encoded = await encodeWebpRgba(data, w, h, { lossless: true });
+      if (encoded.encoder === 'libwebp-wasm') lossless = candidate(encoded.blob, 1, 'lossless', 'libwebp');
+    }
+    if (lossless) {
+      if (meetsTarget(lossless) && (allowAggressiveCompression || await isSafe(lossless))) return lossless;
+      if (w === width && h === height && (!bestSafe || lossless.blob.size < bestSafe.blob.size)) bestSafe = lossless;
+      // Palette quantization can change alpha values. Use lossless PNG for transparent sources.
+      if (format === 'png' && (hasAlpha || w * h > MAX_PALETTE_PIXELS)) return;
     }
 
-    let lo = 16;
-    let hi = 256;
-    let bestQuantBlob: Blob | null = null;
-    let bestColors = 16;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const q = await optimizePngRgba(baseRgba, baseW, baseH, {
-        mode: 'lossy',
-        colors: mid,
-        skipLosslessComparison: true,
-      });
-      if (q.blob.size <= targetMaxBytes) {
-        bestQuantBlob = q.blob;
-        bestColors = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-
-    if (bestQuantBlob && (!targetMinBytes || bestQuantBlob.size >= targetMinBytes)) {
-      return {
-        blob: bestQuantBlob,
-        mimeType: 'image/png',
-        format: 'png',
-        originalBytes: origBytes,
-        actualBytes: bestQuantBlob.size,
-        targetMaxBytes,
-        targetMinBytes,
-        targetReached: true,
-        qualityUsed: Number((bestColors / 256).toFixed(2)),
-        compressionKind: 'quantized',
-        encoderUsed: 'UPNG Palette',
-        originalWidth: origW,
-        originalHeight: origH,
-        outputWidth: baseW,
-        outputHeight: baseH,
-        resized: baseW !== origW || baseH !== origH,
-        preservedAlpha: hasAlpha,
-        warning,
-      };
-    }
-
-    if (allowResize) {
-      let sLo = 0.12;
-      let sHi = 0.95;
-      let bestScaled: { blob: Blob; w: number; h: number; colors: number } | null = null;
-      for (let iter = 0; iter < 8; iter++) {
-        const sMid = (sLo + sHi) / 2;
-        const sw = Math.max(8, Math.round(baseW * sMid));
-        const sh = Math.max(8, Math.round(baseH * sMid));
-        const scaled = makeScaledRgba(baseRgba, baseW, baseH, sw, sh);
-        const q = await optimizePngRgba(scaled.data, sw, sh, {
-          mode: 'lossy',
-          colors: 96,
-          skipLosslessComparison: true,
+    const cache = new Map<number, Candidate>();
+    const encode = async (quality: number) => {
+      const cached = cache.get(quality);
+      if (cached) return cached;
+      let result: Candidate;
+      if (format === 'png') {
+        const encoded = await optimizePngRgba(data, w, h, {
+          mode: 'lossy', colors: quality, skipLosslessComparison: true,
         });
-        if (q.blob.size <= targetMaxBytes) {
-          bestScaled = { blob: q.blob, w: sw, h: sh, colors: 96 };
-          sLo = sMid;
+        result = candidate(encoded.blob, quality / 256, 'quantized', 'PNG palette');
+      } else {
+        const encoded = format === 'webp'
+          ? await encodeWebpRgba(data, w, h, { quality, sharpYuv: options.sharpYuv ?? true })
+          : await encodeJpegRgba(data, w, h, { quality, dpi, trellisMultipass: !probeOnly });
+        const encoder = encoded.encoder === 'mozjpeg-wasm' ? 'MozJPEG'
+          : encoded.encoder === 'libwebp-wasm' ? 'libwebp' : 'Browser encoder';
+        result = candidate(encoded.blob, quality / 100, 'lossy', encoder);
+      }
+      cache.set(quality, result);
+      return result;
+    };
+
+    if (probeOnly) {
+      const probe = await encode(format === 'png' ? 64 : 68);
+      return meetsTarget(probe) ? probe : undefined;
+    }
+
+    const floor = minQuality(w, h);
+    const ceiling = format === 'png' ? 256 : 100;
+    // Search file sizes first. Only decode promising candidates, including the smallest one
+    // that passes inspection if the requested cap requires excessive loss.
+    const highest = await encode(ceiling);
+    let fitting: Candidate | undefined;
+    let sizeBoundary = ceiling;
+    if (highest.blob.size <= targetMaxBytes) {
+      fitting = highest;
+    } else if ((await encode(floor)).blob.size <= targetMaxBytes) {
+      let low = floor;
+      let high = ceiling - 1;
+      fitting = await encode(floor);
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        const probe = await encode(mid);
+        if (probe.blob.size <= targetMaxBytes) {
+          low = mid;
+          fitting = probe;
         } else {
-          sHi = sMid;
+          high = mid - 1;
         }
       }
-      if (bestScaled) {
-        const withinBand =
-          bestScaled.blob.size <= targetMaxBytes &&
-          (!targetMinBytes || bestScaled.blob.size >= targetMinBytes);
-        return {
-          blob: bestScaled.blob,
-          mimeType: 'image/png',
-          format: 'png',
-          originalBytes: origBytes,
-          actualBytes: bestScaled.blob.size,
-          targetMaxBytes,
-          targetMinBytes,
-          targetReached: withinBand,
-          qualityUsed: Number((bestScaled.colors / 256).toFixed(2)),
-          compressionKind: 'quantized',
-          encoderUsed: 'UPNG Palette + Lanczos-3',
-          originalWidth: origW,
-          originalHeight: origH,
-          outputWidth: bestScaled.w,
-          outputHeight: bestScaled.h,
-          resized: true,
-          preservedAlpha: hasAlpha,
-          warning,
-        };
-      }
+      sizeBoundary = low;
+    } else {
+      sizeBoundary = floor;
     }
+    if (fitting && meetsTarget(fitting) && (allowAggressiveCompression || await isSafe(fitting))) return fitting;
+    if (allowAggressiveCompression) return;
 
-    const minQuant = await optimizePngRgba(baseRgba, baseW, baseH, {
-      mode: 'lossy',
-      colors: 16,
-      skipLosslessComparison: true,
-    });
-    const finalPng = minQuant.blob.size < lossless.blob.size ? minQuant.blob : lossless.blob;
-    const reached =
-      finalPng.size <= targetMaxBytes && (!targetMinBytes || finalPng.size >= targetMinBytes);
-    return {
-      blob: finalPng,
-      mimeType: 'image/png',
-      format: 'png',
-      originalBytes: origBytes,
-      actualBytes: finalPng.size,
-      targetMaxBytes,
-      targetMinBytes,
-      targetReached: reached,
-      qualityUsed: Number((16 / 256).toFixed(2)),
-      compressionKind: 'quantized',
-      encoderUsed: 'UPNG Palette',
-      originalWidth: origW,
-      originalHeight: origH,
-      outputWidth: baseW,
-      outputHeight: baseH,
-      resized: baseW !== origW || baseH !== origH,
-      preservedAlpha: hasAlpha,
-      warning:
-        warning ||
-        (!reached
-          ? 'Transparent PNG exceeded the target size at original dimensions. Enable automatic resize or switch output format to WebP.'
-          : undefined),
-    };
-  }
-
-  // Lossy MozJPEG / libwebp path
-  const lossyFmt: 'jpeg' | 'webp' = targetFmt === 'webp' ? 'webp' : 'jpeg';
-  const qMax = 98;
-  // Preserve visual quality before resorting to extreme blocking when allowResize is true
-  const qFloor = allowResize ? 50 : 15;
-  const matteBg = lossyFmt === 'jpeg' ? backgroundColor || '#ffffff' : undefined;
-  const encoderLabel = lossyFmt === 'webp' ? 'libwebp WASM' : 'MozJPEG WASM';
-
-  const searchQualityAtRgba = async (
-    rgba: Uint8ClampedArray,
-    w: number,
-    h: number,
-    minQ: number,
-    maxQ: number
-  ) => {
-    const topRes = await encodeRgbaLossy(rgba, w, h, lossyFmt, maxQ, { dpi, sharpYuv });
-    if (topRes.blob.size <= targetMaxBytes) {
-      return { blob: topRes.blob, quality: maxQ, encoder: topRes.encoder, underTarget: true };
-    }
-
-    const floorRes = await encodeRgbaLossy(rgba, w, h, lossyFmt, minQ, { dpi, sharpYuv });
-    if (floorRes.blob.size > targetMaxBytes) {
-      return { blob: floorRes.blob, quality: minQ, encoder: floorRes.encoder, underTarget: false };
-    }
-
-    let lo = minQ + 1;
-    let hi = maxQ - 1;
-    let bestBlob = floorRes.blob;
-    let bestQ = minQ;
-    let bestEncoder = floorRes.encoder;
-
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const cand = await encodeRgbaLossy(rgba, w, h, lossyFmt, mid, { dpi, sharpYuv });
-      if (cand.blob.size <= targetMaxBytes) {
-        bestBlob = cand.blob;
-        bestQ = mid;
-        bestEncoder = cand.encoder;
-        lo = mid + 1;
+    let low = sizeBoundary;
+    let high = ceiling;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const probe = await encode(mid);
+      if (bestSafe && probe.blob.size >= bestSafe.blob.size && !meetsTarget(probe)) {
+        high = mid - 1;
+      } else if (await isSafe(probe)) {
+        if (meetsTarget(probe)) return probe;
+        if (!bestSafe || probe.blob.size < bestSafe.blob.size) bestSafe = probe;
+        high = mid - 1;
       } else {
-        hi = mid - 1;
+        low = mid + 1;
       }
     }
-
-    return { blob: bestBlob, quality: bestQ, encoder: bestEncoder, underTarget: true };
   };
 
-  const fullDim = await searchQualityAtRgba(baseRgba, baseW, baseH, qFloor, qMax);
-  if (
-    fullDim.underTarget &&
-    (!targetMinBytes || fullDim.blob.size >= targetMinBytes)
-  ) {
-    const lowQWarn =
-      fullDim.quality < 35
-        ? `Hit target using aggressive Q${fullDim.quality} at full ${baseW}x${baseH} resolution. Enable resize if you prefer sharper pixels at smaller dimensions.`
-        : undefined;
-    return {
-      blob: fullDim.blob,
-      mimeType: formatToMime(lossyFmt),
-      format: lossyFmt,
-      originalBytes: origBytes,
-      actualBytes: fullDim.blob.size,
-      targetMaxBytes,
-      targetMinBytes,
-      targetReached: true,
-      qualityUsed: Number((fullDim.quality / 100).toFixed(2)),
-      compressionKind: 'lossy',
-      encoderUsed: fullDim.encoder === 'mozjpeg-wasm' ? 'MozJPEG' : fullDim.encoder === 'libwebp-wasm' ? 'libwebp' : encoderLabel,
-      originalWidth: origW,
-      originalHeight: origH,
-      outputWidth: baseW,
-      outputHeight: baseH,
-      resized: baseW !== origW || baseH !== origH,
-      preservedAlpha: lossyFmt === 'webp' ? hasAlpha : false,
-      warning: warning || lowQWarn,
-    };
+  const fullSize = await atSize(source, width, height);
+  if (fullSize) {
+    const degraded = allowAggressiveCompression && !(await isSafe(fullSize));
+    return finish(fullSize, degraded ? 'Aggressive compression may make fine details or colors look different.' : undefined);
   }
 
-  // If minimum quality floor (Q50) exceeded budget and resize is allowed, find largest crisp scale
-  if (!fullDim.underTarget && allowResize) {
-    let sLo = 0.12;
-    let sHi = 0.96;
-    let bestScaled: {
-      rgba: Uint8ClampedArray;
-      w: number;
-      h: number;
-      blob: Blob;
-      encoder: JpegEncoderKind | WebpEncoderKind;
-    } | null = null;
-
-    for (let i = 0; i < 7; i++) {
-      const sMid = (sLo + sHi) / 2;
-      const sw = Math.max(16, Math.round(baseW * sMid));
-      const sh = Math.max(16, Math.round(baseH * sMid));
-      const scaled = makeScaledRgba(baseRgba, baseW, baseH, sw, sh, matteBg);
-      const probe = await encodeRgbaLossy(scaled.data, sw, sh, lossyFmt, 78, { dpi, sharpYuv });
-      if (probe.blob.size <= targetMaxBytes) {
-        bestScaled = {
-          rgba: scaled.data,
-          w: sw,
-          h: sh,
-          blob: probe.blob,
-          encoder: probe.encoder,
-        };
-        sLo = sMid;
-      } else {
-        sHi = sMid;
+  if (allowResize) {
+    // Light reductions get the same source-resolution quality check. Aggressive mode starts
+    // near an area estimate, then uses bounded retries to find the largest dimensions that fit.
+    const minSide = Math.min(width, height);
+    const aggressiveFloor = Math.min(1, 2 / Math.max(width, height));
+    let low = aggressiveFloor;
+    let high = 1;
+    let largest: Candidate | undefined;
+    let largeSurface: ReturnType<typeof createSurface> | undefined;
+    const resizeSurface = (w: number, h: number) => {
+      largeSurface ??= imageDataToSurface(source, width, height);
+      const surface = createSurface(w, h);
+      const ctx = getSurfaceContext(surface);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(largeSurface, 0, 0, w, h);
+      return surface;
+    };
+    const resize = (w: number, h: number) => {
+      if (width * height <= 5_000_000) return lanczosResizeRgba(source, width, height, w, h, { linearLight: true }).data;
+      // Native resampling avoids a full-image Float32 Lanczos intermediate on large photos.
+      return getSurfaceContext(resizeSurface(w, h)).getImageData(0, 0, w, h).data;
+    };
+    let scale = Math.max(aggressiveFloor, Math.min(0.90, Math.sqrt(targetMaxBytes / (smallest?.blob.size ?? originalBytes)) * 0.94));
+    const tested = new Set([width + 'x' + height]);
+    for (let i = 0; i < (allowAggressiveCompression ? 8 : 2); i++) {
+      const ratio = allowAggressiveCompression ? scale : (i === 0 ? 0.90 : 0.78);
+      const w = Math.max(1, Math.round(width * ratio));
+      const h = Math.max(1, Math.round(height * ratio));
+      const key = w + 'x' + h;
+      if (tested.has(key)) break;
+      tested.add(key);
+      const preview = resizeSurface(w, h);
+      if (!allowAggressiveCompression) {
+        checkFidelity ??= createFidelityCheck(source, width, height);
+        // Avoid repeated codec work if resampling alone already softens visible detail.
+        if (!(await checkFidelity(preview))) continue;
       }
+      const result = await atSize(getSurfaceContext(preview).getImageData(0, 0, w, h).data, w, h, allowAggressiveCompression);
+      if (result) {
+        if (!allowAggressiveCompression) return finish(result);
+        largest = result;
+        low = scale;
+      } else {
+        high = scale;
+      }
+      if (largest && (high - low) * minSide <= 4) break;
+      scale = largest ? (low + high) / 2 : Math.max(aggressiveFloor, scale * 0.5);
     }
-
-    if (bestScaled) {
-      // Refine quality upward [50..96] at the selected crisp resolution so every allowed byte boosts detail
-      const refined = await searchQualityAtRgba(bestScaled.rgba, bestScaled.w, bestScaled.h, 50, 96);
-      const withinBand =
-        refined.blob.size <= targetMaxBytes &&
-        (!targetMinBytes || refined.blob.size >= targetMinBytes);
-      return {
-        blob: refined.blob,
-        mimeType: formatToMime(lossyFmt),
-        format: lossyFmt,
-        originalBytes: origBytes,
-        actualBytes: refined.blob.size,
-        targetMaxBytes,
-        targetMinBytes,
-        targetReached: withinBand,
-        qualityUsed: Number((refined.quality / 100).toFixed(2)),
-        compressionKind: 'lossy',
-        encoderUsed: refined.encoder === 'mozjpeg-wasm' ? 'MozJPEG + Lanczos-3' : refined.encoder === 'libwebp-wasm' ? 'libwebp + Lanczos-3' : encoderLabel,
-        originalWidth: origW,
-        originalHeight: origH,
-        outputWidth: bestScaled.w,
-        outputHeight: bestScaled.h,
-        resized: true,
-        preservedAlpha: lossyFmt === 'webp' ? hasAlpha : false,
-        warning:
-          warning ||
-          (!withinBand && targetMinBytes
-            ? `Scaled to ${bestScaled.w}x${bestScaled.h} (${(refined.blob.size / 1024).toFixed(1)} KB), outside requested ${(targetMinBytes / 1024).toFixed(0)}-${(targetMaxBytes / 1024).toFixed(0)} KB band.`
-            : undefined),
-      };
+    if (!largest && allowAggressiveCompression && (width > 1 || height > 1)) {
+      const w = Math.max(1, Math.round(width * aggressiveFloor));
+      const h = Math.max(1, Math.round(height * aggressiveFloor));
+      largest = await atSize(resize(w, h), w, h);
     }
-
-    // Emergency minimum-size fallback when even 12% dimensions at Q78 exceed extreme tiny budgets (e.g., 1 KB)
-    const minW = Math.max(16, Math.round(baseW * 0.12));
-    const minH = Math.max(16, Math.round(baseH * 0.12));
-    const minScaled = makeScaledRgba(baseRgba, baseW, baseH, minW, minH, matteBg);
-    const tiny = await searchQualityAtRgba(minScaled.data, minW, minH, 20, 75);
-    const reachedTiny =
-      tiny.blob.size <= targetMaxBytes &&
-      (!targetMinBytes || tiny.blob.size >= targetMinBytes);
-    return {
-      blob: tiny.blob,
-      mimeType: formatToMime(lossyFmt),
-      format: lossyFmt,
-      originalBytes: origBytes,
-      actualBytes: tiny.blob.size,
-      targetMaxBytes,
-      targetMinBytes,
-      targetReached: reachedTiny,
-      qualityUsed: Number((tiny.quality / 100).toFixed(2)),
-      compressionKind: 'lossy',
-      encoderUsed: tiny.encoder === 'mozjpeg-wasm' ? 'MozJPEG + Lanczos-3' : 'libwebp + Lanczos-3',
-      originalWidth: origW,
-      originalHeight: origH,
-      outputWidth: minW,
-      outputHeight: minH,
-      resized: true,
-      preservedAlpha: lossyFmt === 'webp' ? hasAlpha : false,
-      warning:
-        reachedTiny
-          ? warning
-          : `Extreme target ${(targetMaxBytes / 1024).toFixed(1)} KB is too tight even after scaling to ${minW}x${minH} (produced ${(tiny.blob.size / 1024).toFixed(1)} KB). Choose a larger KB budget.`,
-    };
+    if (largest) {
+      const { width: w, height: h } = largest;
+      const refined = await atSize(resize(w, h), w, h);
+      return finish(refined ?? largest, 'Aggressive compression reduced the image dimensions to meet the size limit.');
+    }
   }
 
-  const fallbackBlob = fullDim.blob;
-  const withinBand =
-    fallbackBlob.size <= targetMaxBytes &&
-    (!targetMinBytes || fallbackBlob.size >= targetMinBytes);
-
-  let reason = warning;
-  if (!withinBand) {
-    reason =
-      fallbackBlob.size > targetMaxBytes
-        ? `Even at minimum quality (${qFloor}%), ${baseW}x${baseH} produces ${(fallbackBlob.size / 1024).toFixed(1)} KB. Enable automatic dimension reduction to reach ${(targetMaxBytes / 1024).toFixed(0)} KB without severe artifacts.`
-        : `At maximum quality (${qMax}%), output is ${(fallbackBlob.size / 1024).toFixed(1)} KB, below the ${(targetMinBytes! / 1024).toFixed(0)} KB minimum.`;
+  const fallback = allowAggressiveCompression
+    ? (bestSafe && (!smallest || bestSafe.blob.size <= smallest.blob.size) ? bestSafe : smallest)
+    : bestSafe;
+  if (!fallback) {
+    throw new Error('This output format would visibly reduce image quality. Try PNG or enable aggressive compression.');
   }
-
-  return {
-    blob: fallbackBlob,
-    mimeType: formatToMime(lossyFmt),
-    format: lossyFmt,
-    originalBytes: origBytes,
-    actualBytes: fallbackBlob.size,
-    targetMaxBytes,
-    targetMinBytes,
-    targetReached: withinBand,
-    qualityUsed: Number((fullDim.quality / 100).toFixed(2)),
-    compressionKind: 'lossy',
-    encoderUsed: fullDim.encoder === 'mozjpeg-wasm' ? 'MozJPEG' : fullDim.encoder === 'libwebp-wasm' ? 'libwebp' : encoderLabel,
-    originalWidth: origW,
-    originalHeight: origH,
-    outputWidth: baseW,
-    outputHeight: baseH,
-    resized: baseW !== origW || baseH !== origH,
-    preservedAlpha: lossyFmt === 'webp' ? hasAlpha : false,
-    warning: reason,
-  };
+  const warning = fallback.blob.size < (targetMinBytes ?? 0)
+    ? 'The image is smaller than the requested minimum.'
+    : allowAggressiveCompression
+      ? 'The image still exceeds the size limit. Try a larger limit or a different output format.'
+      : 'The size limit would require noticeable quality loss. Try a larger limit or enable aggressive compression.';
+  return finish(fallback, warning);
 }
 
-/**
- * Binary-searches quality (and optionally Lanczos-3 dimensions / UPNG palette colors)
- * to produce the highest visual quality output satisfying `size <= targetMaxBytes` (and `>= targetMinBytes`).
- * Returns the original file untouched when format, orientation, dimensions, and byte budget already satisfy constraints.
- */
-export async function compressToExactKb(
-  inputBlob: Blob,
-  inputFormat: DetectedFormat,
-  options: CompressKbOptions
+export async function compressRgbaToExactKb(
+  data: Uint8ClampedArray, width: number, height: number, options: CompressRgbaKbOptions,
 ): Promise<CompressKbResult> {
-  const {
-    targetMaxBytes,
-    targetMinBytes,
-    outputFormat,
-    maxWidth,
-    maxHeight,
-    backgroundColor,
-    flattenTransparencyToJpeg,
-  } = options;
-
-  if (targetMaxBytes < 1024) {
-    throw new Error('Target size must be at least 1 KB (1,024 bytes).');
+  validateTarget(options);
+  const hasAlpha = options.hasAlpha ?? hasTransparency(data);
+  const format = options.outputFormat === 'auto' ? (hasAlpha ? 'png' : 'jpeg') : options.outputFormat;
+  if (format === 'jpeg' && hasAlpha && !options.flattenTransparencyToJpeg) {
+    return searchCompression(data, width, height, 'png', { ...options, hasAlpha });
   }
-  if (targetMinBytes !== undefined && targetMinBytes > targetMaxBytes) {
-    throw new Error('Minimum target size cannot exceed maximum target size.');
-  }
+  const source = format === 'jpeg' && hasAlpha
+    ? compositeRgbaOnBackground(data, options.backgroundColor ?? '#ffffff') : data;
+  return searchCompression(source, width, height, format, { ...options, hasAlpha });
+}
 
-  const decoded = await decodeImageBlob(inputBlob);
-  const { bitmap, width: origW, height: origH, hasAlpha } = decoded;
+export async function compressToExactKb(
+  inputBlob: Blob, inputFormat: DetectedFormat, options: CompressKbOptions,
+): Promise<CompressKbResult> {
+  validateTarget(options);
+  const isHeif = inputFormat === 'heic' || inputFormat === 'heif';
+  const bitmap = isHeif ? (await decodeHeicSmart(inputBlob)).bitmap : await decodeImageBitmap(inputBlob);
+  if (isHeif) assertSafeBitmap(bitmap);
+
+  const { width: originalWidth, height: originalHeight } = bitmap;
+  const { width, height } = computeContainDimensions(
+    originalWidth, originalHeight, options.maxWidth ?? originalWidth, options.maxHeight ?? originalHeight, true,
+  );
+  const sameDimensions = width === originalWidth && height === originalHeight;
+  let previewOriginalBlob: Blob | undefined;
+  let imageData: ImageData;
 
   try {
-    let targetFmt: OutputFormat;
-    let passthroughWarning: string | undefined;
-
-    if (outputFormat === 'auto') {
-      if (hasAlpha) targetFmt = 'png';
-      else if (inputFormat === 'webp') targetFmt = 'webp';
-      else targetFmt = 'jpeg';
+    if (sameDimensions &&
+      (inputFormat === 'jpeg' || inputFormat === 'png' || inputFormat === 'webp') &&
+      (options.outputFormat === 'auto' || options.outputFormat === inputFormat) &&
+      inputBlob.size <= options.targetMaxBytes && inputBlob.size >= (options.targetMinBytes ?? 0)) {
+      const blob = inputBlob.slice(0, inputBlob.size, inputFormat === 'jpeg' ? 'image/jpeg' : 'image/' + inputFormat);
+      return {
+        blob, format: inputFormat, mimeType: blob.type, originalBytes: blob.size, actualBytes: blob.size,
+        targetMaxBytes: options.targetMaxBytes, targetMinBytes: options.targetMinBytes, targetReached: true,
+        qualityUsed: 1, compressionKind: 'passthrough', originalWidth, originalHeight,
+        outputWidth: width, outputHeight: height, resized: false,
+        preservedAlpha: inputFormat !== 'jpeg' && detectBitmapAlpha(bitmap),
+      };
+    }
+    if (isHeif) {
+      const preview = computeContainDimensions(originalWidth, originalHeight, 960, 960, true);
+      const surface = createSurface(preview.width, preview.height);
+      getSurfaceContext(surface).drawImage(bitmap, 0, 0, preview.width, preview.height);
+      previewOriginalBlob = await encodeSurface(surface, 'image/png');
+    }
+    if (sameDimensions) {
+      imageData = bitmapToImageData(bitmap);
     } else {
-      targetFmt = outputFormat;
+      const surface = createSurface(width, height);
+      const ctx = getSurfaceContext(surface);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      imageData = ctx.getImageData(0, 0, width, height);
     }
-
-    if (hasAlpha && targetFmt === 'jpeg' && !flattenTransparencyToJpeg) {
-      targetFmt = 'png';
-      passthroughWarning =
-        'Transparency preserved by keeping PNG encoding. Select WebP for smaller transparent files, or enable background fill to export JPEG.';
-    }
-
-    let baseW = origW;
-    let baseH = origH;
-    if (maxWidth && baseW > maxWidth) {
-      const r = maxWidth / baseW;
-      baseW = maxWidth;
-      baseH = Math.max(1, Math.round(baseH * r));
-    }
-    if (maxHeight && baseH > maxHeight) {
-      const r = maxHeight / baseH;
-      baseH = maxHeight;
-      baseW = Math.max(1, Math.round(baseW * r));
-    }
-
-    // Lossless passthrough: avoid unnecessary re-encoding if file already satisfies format, orientation, size, and dims
-    const matchesFormat =
-      (inputFormat === 'jpeg' && targetFmt === 'jpeg') ||
-      (inputFormat === 'png' && targetFmt === 'png') ||
-      (inputFormat === 'webp' && targetFmt === 'webp');
-
-    if (
-      matchesFormat &&
-      baseW === origW &&
-      baseH === origH &&
-      inputBlob.size <= targetMaxBytes &&
-      (!targetMinBytes || inputBlob.size >= targetMinBytes)
-    ) {
-      const exifOrientation =
-        inputFormat === 'jpeg' ? await detectExifOrientationFromBlob(inputBlob) : 1;
-      if (exifOrientation === 1) {
-        return {
-          blob: inputBlob,
-          mimeType: formatToMime(targetFmt),
-          format: targetFmt,
-          originalBytes: inputBlob.size,
-          actualBytes: inputBlob.size,
-          targetMaxBytes,
-          targetMinBytes,
-          targetReached: true,
-          qualityUsed: 1,
-          compressionKind: 'passthrough',
-          encoderUsed: 'Original passthrough',
-          originalWidth: origW,
-          originalHeight: origH,
-          outputWidth: origW,
-          outputHeight: origH,
-          resized: false,
-          preservedAlpha: targetFmt !== 'jpeg' ? hasAlpha : false,
-          warning: passthroughWarning,
-        };
-      }
-    }
-
-    // Extract single RGBA working buffer at (baseW, baseH) using Lanczos-3 when shrinking max bounds
-    const matteBg = targetFmt === 'jpeg' ? backgroundColor || '#ffffff' : undefined;
-    const baseImg = resizeBitmapToRgba(bitmap, baseW, baseH, {
-      backgroundColor: matteBg,
-      linearLight: true,
-    });
-
-    const result = await compressRgbaToExactKb(baseImg.data, baseW, baseH, {
-      ...options,
-      outputFormat: targetFmt,
-      originalBytes: inputBlob.size,
-      originalWidth: origW,
-      originalHeight: origH,
-      hasAlpha,
-    });
-
-    if (passthroughWarning && !result.warning) {
-      result.warning = passthroughWarning;
-    }
-    return result;
   } finally {
     bitmap.close();
   }
+
+  const hasAlpha = hasTransparency(imageData.data);
+  let format: OutputFormat = options.outputFormat === 'auto'
+    ? (inputFormat === 'webp' || inputFormat === 'png' ? inputFormat : hasAlpha ? 'png' : 'jpeg')
+    : options.outputFormat;
+  const keptTransparency = hasAlpha && format === 'jpeg' && !options.flattenTransparencyToJpeg;
+  if (keptTransparency) format = 'png';
+
+  const source = hasAlpha && format === 'jpeg'
+    ? compositeRgbaOnBackground(imageData.data, options.backgroundColor ?? '#ffffff') : imageData.data;
+  const mime = format === 'jpeg' ? 'image/jpeg' : 'image/' + format;
+  const original = sameDimensions && inputFormat === format
+    ? inputBlob.slice(0, inputBlob.size, mime) : undefined;
+  const result = await searchCompression(source, width, height, format, {
+    ...options, hasAlpha, originalWidth, originalHeight, originalBytes: inputBlob.size,
+  }, original);
+
+  result.previewOriginalBlob = previewOriginalBlob;
+  const warnings = [
+    result.warning,
+    keptTransparency ? 'PNG output keeps the original transparency.' : undefined,
+    inputFormat === 'gif' ? 'GIF files are exported as a still image from the first frame.' : undefined,
+  ];
+  result.warning = warnings.filter(Boolean).join(' ') || undefined;
+  return result;
 }

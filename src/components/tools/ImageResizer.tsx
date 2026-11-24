@@ -1,5 +1,7 @@
 'use client';
 
+import { Select, Checkbox } from '@/components/ui';
+
 import React, { useCallback, useRef, useState } from 'react';
 import {
   decodeImageBlob,
@@ -322,17 +324,16 @@ export function ImageResizer() {
             <label htmlFor="resize-fmt" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
               Format
             </label>
-            <select
+            <Select
               id="resize-fmt"
               value={outputFormat}
               onChange={(e) => setOutputFormat(e.target.value as 'original' | OutputFormat)}
-              className="tool-select"
             >
               <option value="original">Keep original</option>
               <option value="jpeg">JPG</option>
               <option value="png">PNG</option>
               <option value="webp">WebP</option>
-            </select>
+            </Select>
           </div>
 
           <div>
@@ -395,8 +396,7 @@ export function ImageResizer() {
                 </div>
 
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={lockAspect}
                     onChange={(e) => handleLockAspectToggle(e.target.checked)}
                     data-testid="lock-aspect-toggle"
@@ -406,8 +406,7 @@ export function ImageResizer() {
               </>
             )}
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={preventUpscale}
                 onChange={(e) => setPreventUpscale(e.target.checked)}
                 data-testid="prevent-upscale-toggle"

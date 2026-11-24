@@ -1,5 +1,7 @@
 'use client';
 
+import { Select } from '@/components/ui';
+
 import React, { useEffect, useState } from 'react';
 import { ArrowUp, ArrowDown, Trash2, FileText, Download } from 'lucide-react';
 import {
@@ -228,11 +230,10 @@ export function ImageToPdf() {
           <label htmlFor="pdf-page-size" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Page size
           </label>
-          <select
+          <Select
             id="pdf-page-size"
             value={pagePreset}
             onChange={(e) => setPagePreset(e.target.value as PagePreset)}
-            className="tool-select"
             data-testid="pdf-page-size"
           >
             <option value="a4">A4 (210 × 297 mm)</option>
@@ -240,56 +241,53 @@ export function ImageToPdf() {
             <option value="letter">Letter (8.5 × 11 in)</option>
             <option value="fit">Fit to each image</option>
             <option value="custom">Custom (mm)</option>
-          </select>
+          </Select>
         </div>
 
         <div>
           <label htmlFor="pdf-orientation" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Orientation
           </label>
-          <select
+          <Select
             id="pdf-orientation"
             value={orientation}
             disabled={pagePreset === 'fit'}
             onChange={(e) => setOrientation(e.target.value as OrientationMode)}
-            className="tool-select"
           >
             <option value="auto">Auto (match each photo)</option>
             <option value="portrait">Portrait</option>
             <option value="landscape">Landscape</option>
-          </select>
+          </Select>
         </div>
 
         <div>
           <label htmlFor="pdf-margins" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Margins
           </label>
-          <select
+          <Select
             id="pdf-margins"
             value={marginMm}
             onChange={(e) => setMarginMm(Number(e.target.value))}
-            className="tool-select"
           >
             <option value={0}>No margin (0 mm)</option>
             <option value={10}>Narrow (10 mm)</option>
             <option value={20}>Standard (20 mm)</option>
             <option value={30}>Wide (30 mm)</option>
-          </select>
+          </Select>
         </div>
 
         <div>
           <label htmlFor="pdf-embed-mode" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Image embedding
           </label>
-          <select
+          <Select
             id="pdf-embed-mode"
             value={embedMode}
             onChange={(e) => setEmbedMode(e.target.value as EmbedMode)}
-            className="tool-select"
           >
             <option value="original">Original (no recompression)</option>
             <option value="recompress">Optimize size (MozJPEG)</option>
-          </select>
+          </Select>
         </div>
 
         <div>

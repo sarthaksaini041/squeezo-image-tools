@@ -1,5 +1,7 @@
 'use client';
 
+import { Select } from '@/components/ui';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Sparkles, ExternalLink, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { SIGNATURE_PRESETS, type SignaturePreset } from '@/data/signature-presets';
@@ -198,57 +200,6 @@ function processSignatureCropToRgba(
   return out;
 }
 
-/**
- * Inserts JPEG COM padding right after JFIF APP0 (keeping FF D8 FF E0 JFIF intact at byte 2)
- * when an exam portal enforces a mandatory minimum byte floor above natural max-quality output.
- */
-async function ensureMinimumJpegBytes(blob: Blob, minBytes: number): Promise<Blob> {
-  if (blob.size >= minBytes) return blob;
-  const orig = new Uint8Array(await blob.arrayBuffer());
-  if (orig.length < 4 || orig[0] !== 0xff || orig[1] !== 0xd8) return blob;
-
-  // Keep SOI + JFIF APP0 header intact before COM segments
-  let insertOffset = 2;
-  if (
-    orig.length >= 18 &&
-    orig[2] === 0xff &&
-    orig[3] === 0xe0 &&
-    orig[6] === 0x4a &&
-    orig[7] === 0x46 &&
-    orig[8] === 0x49 &&
-    orig[9] === 0x46
-  ) {
-    const app0Len = (orig[4] << 8) | orig[5];
-    insertOffset = 4 + app0Len;
-  }
-
-  let deficit = minBytes - orig.length;
-  const segments: Uint8Array[] = [orig.subarray(0, insertOffset)];
-
-  while (deficit > 0) {
-    const payloadLen = Math.min(65500, deficit);
-    const seg = new Uint8Array(4 + payloadLen);
-    seg[0] = 0xff;
-    seg[1] = 0xfe;
-    const lenField = payloadLen + 2;
-    seg[2] = (lenField >> 8) & 0xff;
-    seg[3] = lenField & 0xff;
-    seg.fill(0x20, 4);
-    segments.push(seg);
-    deficit -= seg.length;
-  }
-
-  segments.push(orig.subarray(insertOffset));
-  const total = segments.reduce((s, c) => s + c.length, 0);
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const seg of segments) {
-    out.set(seg, pos);
-    pos += seg.length;
-  }
-  return new Blob([out.buffer as ArrayBuffer], { type: 'image/jpeg' });
-}
-
 export function SignatureResizer() {
   const [presetId, setPresetId] = useState<string>(SIGNATURE_PRESETS[0].id);
   const [customW, setCustomW] = useState(140);
@@ -410,16 +361,13 @@ export function SignatureResizer() {
         targetMinBytes: minBytes,
         outputFormat: 'jpeg',
         allowResize: false,
+        allowAggressiveCompression: true,
         backgroundColor: '#ffffff',
         flattenTransparencyToJpeg: true,
         dpi: activeDpi,
       });
 
-      let finalBlob = kbRes.blob;
-      if (finalBlob.size < minBytes && minBytes <= maxBytes) {
-        const paddedTarget = Math.min(maxBytes, minBytes + 512);
-        finalBlob = await ensureMinimumJpegBytes(finalBlob, paddedTarget);
-      }
+      const finalBlob = kbRes.blob;
 
       if (resultInfo?.url) URL.revokeObjectURL(resultInfo.url);
       const url = URL.createObjectURL(finalBlob);
@@ -455,11 +403,10 @@ export function SignatureResizer() {
               <label htmlFor="sig-preset-select" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
                 Examination / application preset
               </label>
-              <select
+              <Select
                 id="sig-preset-select"
                 value={presetId}
                 onChange={(e) => setPresetId(e.target.value)}
-                className="tool-select"
                 data-testid="sig-preset-select"
               >
                 {SIGNATURE_PRESETS.map((p) => (
@@ -468,7 +415,7 @@ export function SignatureResizer() {
                   </option>
                 ))}
                 <option value="custom">Custom pixel dimensions &amp; KB limit</option>
-              </select>
+              </Select>
             </div>
 
             {activePreset ? (

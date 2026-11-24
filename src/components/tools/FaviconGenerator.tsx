@@ -1,5 +1,7 @@
 'use client';
 
+import { Checkbox } from '@/components/ui';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, Copy, Check } from 'lucide-react';
 import {
@@ -448,8 +450,7 @@ export function FaviconGenerator() {
                     className="w-12 h-10 rounded border border-black/20 bg-white cursor-pointer"
                   />
                   <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={transparentBg}
                       onChange={(e) => setTransparentBg(e.target.checked)}
                     />

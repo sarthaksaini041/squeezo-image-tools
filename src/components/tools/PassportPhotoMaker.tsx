@@ -1,5 +1,7 @@
 'use client';
 
+import { Select, Checkbox } from '@/components/ui';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Printer, RotateCcw, ExternalLink, AlertTriangle } from 'lucide-react';
 import { PASSPORT_PRESETS, type PassportPreset } from '@/data/passport-presets';
@@ -270,10 +272,12 @@ export function PassportPhotoMaker() {
         targetMinBytes: targetMin,
         outputFormat: 'jpeg',
         allowResize: false,
+        allowAggressiveCompression: true,
         backgroundColor: bgColor,
         flattenTransparencyToJpeg: true,
         dpi: activeDpi,
       });
+      if (!res.targetReached) setErrorMsg('The exported photo falls outside the selected file size range.');
       return res.blob;
     }
 
@@ -402,11 +406,10 @@ export function PassportPhotoMaker() {
               <label htmlFor="passport-preset-select" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
                 Country &amp; document specification
               </label>
-              <select
+              <Select
                 id="passport-preset-select"
                 value={presetId}
                 onChange={(e) => setPresetId(e.target.value)}
-                className="tool-select"
                 data-testid="passport-preset-select"
               >
                 {PASSPORT_PRESETS.map((p) => (
@@ -415,7 +418,7 @@ export function PassportPhotoMaker() {
                   </option>
                 ))}
                 <option value="custom">Custom physical dimensions (mm)</option>
-              </select>
+              </Select>
             </div>
 
             {activePreset ? (
@@ -578,8 +581,7 @@ export function PassportPhotoMaker() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={showGuides}
                       onChange={(e) => setShowGuides(e.target.checked)}
                     />
@@ -588,8 +590,7 @@ export function PassportPhotoMaker() {
 
                   {activePreset?.maxKb && (
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={enforceKbLimit}
                         onChange={(e) => setEnforceKbLimit(e.target.checked)}
                       />

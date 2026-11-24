@@ -1,5 +1,7 @@
 'use client';
 
+import { Checkbox } from '@/components/ui';
+
 import React, { useEffect, useState } from 'react';
 import { Download, ShieldCheck, AlertTriangle, Trash2, Archive } from 'lucide-react';
 import {
@@ -349,40 +351,35 @@ export function MetadataRemover() {
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={options.stripExifGps}
                     onChange={(e) => setOptions((o) => ({ ...o, stripExifGps: e.target.checked }))}
                   />
                   <span>EXIF, Camera, MPF &amp; GPS Location</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={options.stripXmp}
                     onChange={(e) => setOptions((o) => ({ ...o, stripXmp: e.target.checked }))}
                   />
                   <span>XMP Creator &amp; Extended XMP</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={options.stripIptc}
                     onChange={(e) => setOptions((o) => ({ ...o, stripIptc: e.target.checked }))}
                   />
                   <span>IPTC Copyright &amp; Keywords</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={options.stripComments}
                     onChange={(e) => setOptions((o) => ({ ...o, stripComments: e.target.checked }))}
                   />
                   <span>Comments, Text Chunks &amp; Trailing Bytes</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer sm:col-span-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={Boolean(options.stripIcc)}
                     onChange={(e) => setOptions((o) => ({ ...o, stripIcc: e.target.checked }))}
                   />

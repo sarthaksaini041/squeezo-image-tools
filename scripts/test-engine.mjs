@@ -6,6 +6,7 @@ import {
   sanitizeSvgText,
   validateImageFile,
 } from '../src/lib/image-engine/magic-bytes';
+import { padJpegToMinimum } from '../src/lib/image-engine/codecs';
 import { encodePngsToIco } from '../src/lib/image-engine/ico-encoder';
 import {
   stripJpegMetadataBytes,
@@ -57,6 +58,13 @@ async function run() {
   assert.equal(svgOnload.safe, false);
   const svgGood = sanitizeSvgText('<svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>');
   assert.equal(svgGood.safe, true);
+
+  const sourcePixels = await sharp(jpgBuf).raw().toBuffer();
+  for (const extraBytes of [1, 4, 65538]) {
+    const padded = await padJpegToMinimum(new Blob([jpgBuf], { type: 'image/jpeg' }), jpgBuf.length + extraBytes);
+    assert.equal(padded.size, jpgBuf.length + extraBytes);
+    assert.deepEqual(await sharp(Buffer.from(await padded.arrayBuffer())).raw().toBuffer(), sourcePixels);
+  }
 
   console.log('2. Testing lossless JPEG / PNG / WebP metadata stripping...');
   const beforeExif = await exifr.parse(jpgBuf, { gps: true, exif: true });

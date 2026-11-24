@@ -1,5 +1,7 @@
 'use client';
 
+import { Checkbox } from '@/components/ui';
+
 import React, { useCallback, useRef, useState } from 'react';
 import {
   replaceFileExtension,
@@ -128,8 +130,7 @@ export function JpgToWebp() {
         </div>
         <div className="md:col-span-3">
           <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--ink)' }}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={sharpYuv}
               onChange={(e) => setSharpYuv(e.target.checked)}
               className="mt-0.5 rounded border-black/30 text-[#1f2de6] focus:ring-[#1f2de6]"

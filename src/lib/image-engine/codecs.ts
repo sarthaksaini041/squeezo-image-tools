@@ -298,6 +298,30 @@ export async function encodeWebpRgba(
   return { blob: canvasBlob, encoder: 'canvas-webp' };
 }
 
+/** Meets document minimum byte limits without modifying the encoded pixels or DPI. */
+export async function padJpegToMinimum(blob: Blob, minimumBytes: number): Promise<Blob> {
+  let deficit = minimumBytes - blob.size;
+  if (deficit <= 0) return blob;
+
+  const head = new Uint8Array(await blob.slice(0, 6).arrayBuffer());
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return blob;
+  // Keep the JFIF APP0 immediately after SOI when present.
+  const offset = head[3] === 0xe0 ? 4 + ((head[4] << 8) | head[5]) : 2;
+  const parts: BlobPart[] = [blob.slice(0, offset)];
+  while (deficit >= 4) {
+    const length = Math.min(deficit, 65537);
+    const comment = new Uint8Array(length);
+    comment.set([0xff, 0xfe, (length - 2) >> 8, (length - 2) & 0xff]);
+    comment.fill(0x20, 4);
+    parts.push(comment);
+    deficit -= length;
+  }
+  // JPEG permits extra 0xff fill bytes immediately before a marker.
+  if (deficit) parts.push(new Uint8Array(deficit).fill(0xff));
+  parts.push(blob.slice(offset));
+  return new Blob(parts, { type: 'image/jpeg' });
+}
+
 /**
  * Writes physical DPI into the JPEG JFIF APP0 header (or inserts one immediately
  * after SOI 0xFFD8 if absent) without re-encoding image scan data.

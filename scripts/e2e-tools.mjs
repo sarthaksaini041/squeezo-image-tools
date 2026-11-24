@@ -155,7 +155,57 @@ async function createFixtures() {
   const corruptJpg = path.join(FIXTURE_DIR, 'corrupt.jpg');
   await fs.writeFile(corruptJpg, Buffer.from('THIS_IS_NOT_A_VALID_JPEG_FILE_PAYLOAD'));
 
-  return { largeJpg, smallJpg, alphaPng, alphaWebp, gpsJpg, portraitJpg, sigJpg, corruptJpg };
+  const photoSource = 'public/assets/components/fx-photo/meeting-room.jpg';
+  const realPhoto = path.join(FIXTURE_DIR, 'meeting-room.jpg');
+  const rotatedPhoto = path.join(FIXTURE_DIR, 'camera-rotation.jpg');
+  const avifPhoto = path.join(FIXTURE_DIR, 'meeting-room.avif');
+  const gifPhoto = path.join(FIXTURE_DIR, 'meeting-room.gif');
+  const bmpPhoto = path.join(FIXTURE_DIR, 'meeting-room.bmp');
+  const heicPhoto = path.resolve('scripts/fixtures/meeting-room.heic');
+  const heifPhoto = path.join(FIXTURE_DIR, 'meeting-room.heif');
+
+  await Promise.all([
+    sharp(photoSource).resize(1280).jpeg({ quality: 100, chromaSubsampling: '4:4:4' }).toFile(realPhoto),
+    sharp(photoSource).resize(480).jpeg().withMetadata({ orientation: 6 }).toFile(rotatedPhoto),
+    sharp(photoSource).resize(384).avif({ quality: 63 }).toFile(avifPhoto),
+    sharp(photoSource).resize(384).gif().toFile(gifPhoto),
+  ]);
+  // HEIF with a generic brand still carries the same real HEVC payload.
+  const heif = await fs.readFile(heicPhoto);
+  const boxSize = heif.readUInt32BE(0);
+  for (let i = 8; i + 4 <= boxSize; i += 4) {
+    if (i !== 12 && ['heic', 'heix', 'hevc', 'hevx'].includes(heif.toString('ascii', i, i + 4))) {
+      heif.write('mif1', i, 'ascii');
+    }
+  }
+  await fs.writeFile(heifPhoto, heif);
+
+  const { data: rgb, info } = await sharp(photoSource).resize(384).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const stride = Math.ceil(info.width * 3 / 4) * 4;
+  const bmp = Buffer.alloc(54 + stride * info.height);
+  bmp.write('BM');
+  bmp.writeUInt32LE(bmp.length, 2);
+  bmp.writeUInt32LE(54, 10);
+  bmp.writeUInt32LE(40, 14);
+  bmp.writeInt32LE(info.width, 18);
+  bmp.writeInt32LE(info.height, 22);
+  bmp.writeUInt16LE(1, 26);
+  bmp.writeUInt16LE(24, 28);
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const inPixel = (y * info.width + x) * 3;
+      const outPixel = 54 + (info.height - y - 1) * stride + x * 3;
+      bmp[outPixel] = rgb[inPixel + 2];
+      bmp[outPixel + 1] = rgb[inPixel + 1];
+      bmp[outPixel + 2] = rgb[inPixel];
+    }
+  }
+  await fs.writeFile(bmpPhoto, bmp);
+
+  return {
+    largeJpg, smallJpg, alphaPng, alphaWebp, gpsJpg, portraitJpg, sigJpg, corruptJpg,
+    realPhoto, rotatedPhoto, avifPhoto, gifPhoto, bmpPhoto, heicPhoto, heifPhoto,
+  };
 }
 
 async function readDownloadBuffer(download) {
@@ -237,32 +287,70 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.getByRole('searchbox', { name: 'Search tools' }).fill('compress image to 50 kb');
-    await page.getByRole('link', { name: /Compress to KB Hit/ }).click();
+    await page.getByRole('link', { name: /Compress to KB Compress images/ }).click();
     await page.getByRole('link', { name: 'How to prepare photos for online forms' }).click();
     await page.getByRole('heading', { name: 'How to compress a photo for an online form' }).waitFor();
     console.log('Natural-language tool search and the form-image guide path: OK');
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.getByRole('link', { name: 'Compress to 20 KB', exact: true }).click();
     await page.getByRole('button', { name: '20 KB', pressed: true }).waitFor();
-    await page.getByRole('button', { name: 'Upload images (JPG, JPEG, PNG, WebP)' }).waitFor();
+    await page.getByRole('button', { name: /Upload images.*AVIF.*HEIC/ }).waitFor();
     console.log('Homepage preset and the file picker: OK');
+
+    const mobile = await browser.newContext({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
+    });
+    const mobilePage = await mobile.newPage();
+    await mobilePage.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    const mobileSelect = mobilePage.getByRole('combobox', { name: 'Output format' });
+    assert.ok((await mobileSelect.boundingBox()).height >= 44);
+    await mobileSelect.tap();
+    await mobilePage.getByRole('option', { name: 'WebP', exact: true }).tap();
+    assert.equal(await mobileSelect.inputValue(), 'webp');
+    await mobilePage.getByText('Allow aggressive compression', { exact: true }).tap();
+    assert.equal(await mobilePage.getByRole('checkbox', { name: 'Allow aggressive compression' }).isChecked(), true);
+    assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await mobile.close();
+    console.log('Shared dropdown and checkbox touch controls: OK');
 
     console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
 
     // TOOL 1: Exact KB Image Compressor
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    const keyboardSelect = page.getByRole('combobox', { name: 'Output format' });
+    await keyboardSelect.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    assert.equal(await keyboardSelect.inputValue(), 'png');
+    await keyboardSelect.selectOption('auto');
     await page.getByTestId('preset-kb-50').click();
+    const aggressive = page.getByRole('checkbox', { name: 'Allow aggressive compression' });
+    assert.equal(await aggressive.isChecked(), false);
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
-    await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 25000 });
-    const [dl1] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByTestId('download-single-btn').click(),
-    ]);
-    const res1 = await readDownloadBuffer(dl1);
+    await page.getByText(/size limit would require noticeable quality loss/).waitFor({ timeout: 45000 });
+    const readFirstKbResult = async () => {
+      const button = page.getByTestId('download-single-btn').first();
+      const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+      return readDownloadBuffer(download);
+    };
+    const protectedResult = await readFirstKbResult();
+    assert.ok(protectedResult.buffer.length > 50 * 1024);
+    assert.ok(protectedResult.filename.endsWith('-compressed.jpg'));
+    const protectedMeta = await sharp(protectedResult.buffer).metadata();
+    assert.deepEqual([protectedMeta.width, protectedMeta.height], [1600, 1200]);
+
+    await aggressive.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await aggressive.isChecked(), true);
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0);
+    await page.getByTestId('recompress-btn').click();
+    const res1 = await readFirstKbResult();
     assert.ok(res1.buffer.length <= 50 * 1024, `Tool 1 output ${res1.buffer.length} exceeded 50KB`);
     const meta1 = await sharp(res1.buffer).metadata();
     assert.equal(meta1.format, 'jpeg');
-    console.log(`Tool 1 (Exact KB JPG 50KB): OK (${(res1.buffer.length / 1024).toFixed(1)} KB, ${meta1.width}x${meta1.height})`);
+    assert.ok(Math.abs(meta1.width - meta1.height * 4 / 3) <= 2);
+    console.log(`Tool 1 (protected fallback and aggressive JPG 50 KB): OK (${res1.buffer.length} bytes, ${meta1.width}x${meta1.height})`);
 
     // Tool 1 transparency preservation test
     await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
@@ -292,6 +380,89 @@ async function run() {
     assert.ok(refreshedFile.buffer.length <= 20 * 1024, 'Re-compressed output must meet the new target');
     assert.ok(refreshedFile.filename.endsWith('-20kb.jpg'));
     console.log('Tool 1 (old outputs hidden, new target downloaded): OK');
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('custom-kb-input').fill('220');
+    await page.getByTestId('file-input').setInputFiles([fixtures.realPhoto, fixtures.smallJpg]);
+    const realPhotoItem = page.getByTestId('batch-item').filter({ hasText: 'meeting-room.jpg' });
+    const [photoDownload] = await Promise.all([
+      page.waitForEvent('download'), realPhotoItem.getByTestId('download-single-btn').click(),
+    ]);
+    const photoResult = await readDownloadBuffer(photoDownload);
+    const rawPhoto = await sharp(fixtures.realPhoto).raw().toBuffer({ resolveWithObject: true });
+    const rawResult = await sharp(photoResult.buffer).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([rawResult.info.width, rawResult.info.height], [rawPhoto.info.width, rawPhoto.info.height]);
+    assert.ok(photoResult.buffer.length <= 220 * 1024 && photoResult.buffer.length < (await fs.stat(fixtures.realPhoto)).size);
+    let delta = 0;
+    for (let i = 0; i < rawPhoto.data.length; i++) delta += Math.abs(rawPhoto.data[i] - rawResult.data[i]);
+    assert.ok(delta / rawPhoto.data.length < 4, 'Protected real photo should retain color and detail');
+
+    const alreadySmall = page.getByTestId('batch-item').filter({ hasText: 'small-100x100.jpg' });
+    const [originalDownload] = await Promise.all([
+      page.waitForEvent('download'), alreadySmall.getByTestId('download-single-btn').click(),
+    ]);
+    assert.deepEqual((await readDownloadBuffer(originalDownload)).buffer, await fs.readFile(fixtures.smallJpg));
+    console.log(`Tool 1 (real photo fidelity and original bytes): OK (${photoResult.buffer.length} bytes)`);
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('custom-kb-input').fill('200');
+    await page.getByTestId('kb-format-select').selectOption('webp');
+    await page.getByTestId('file-input').setInputFiles([
+      fixtures.rotatedPhoto, fixtures.avifPhoto, fixtures.heicPhoto, fixtures.heifPhoto, fixtures.gifPhoto, fixtures.bmpPhoto,
+    ]);
+    for (const fixture of [fixtures.rotatedPhoto, fixtures.avifPhoto, fixtures.heicPhoto, fixtures.heifPhoto, fixtures.gifPhoto, fixtures.bmpPhoto]) {
+      const row = page.getByTestId('batch-item').filter({ hasText: path.basename(fixture) });
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 45000 }), row.getByTestId('download-single-btn').click({ timeout: 45000 }),
+      ]);
+      const result = await readDownloadBuffer(download);
+      const metadata = await sharp(result.buffer).metadata();
+      assert.equal(metadata.format, 'webp', fixture);
+      assert.ok(result.buffer.length <= 200 * 1024, fixture);
+      assert.deepEqual([metadata.width, metadata.height], fixture === fixtures.rotatedPhoto ? [320, 480] : [384, 256], fixture);
+    }
+    await page.getByText(/GIF files are exported as a still image/).waitFor();
+    await page.getByTestId('batch-item').filter({ hasText: 'meeting-room.heic' }).getByRole('button', { name: 'Preview' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('img[alt="Original"]')].some((image) => image.complete && image.naturalWidth > 0));
+    console.log('Tool 1 (AVIF, HEIC, HEIF, GIF, BMP, WebP output, and EXIF orientation): OK');
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('kb-format-select').selectOption('webp');
+    await page.getByTestId('allow-resize-toggle').uncheck();
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
+    const transparent = await readFirstKbResult();
+    assert.ok(transparent.buffer.length <= 50 * 1024);
+    const originalAlpha = await sharp(fixtures.alphaPng).extractChannel(3).raw().toBuffer();
+    const compressedAlpha = await sharp(transparent.buffer).extractChannel(3).raw().toBuffer();
+    assert.deepEqual(compressedAlpha, originalAlpha, 'WebP must retain every alpha value at full dimensions');
+
+    await page.getByTestId('kb-format-select').selectOption('jpeg');
+    await page.locator('#kb-flatten-bg').fill('#336699');
+    await page.getByTestId('recompress-btn').click();
+    const flattened = await readFirstKbResult();
+    const corner = await sharp(flattened.buffer).extract({ top: 0, left: 0, width: 1, height: 1 }).raw().toBuffer();
+    for (const [i, channel] of [51, 102, 153].entries()) assert.ok(Math.abs(corner[i] - channel) <= 2);
+    console.log('Tool 1 (pixel-exact WebP alpha and JPEG background fill): OK');
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('custom-kb-input').fill('1');
+    await page.getByRole('checkbox', { name: 'Allow aggressive compression' }).check();
+    await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    const extreme = await readFirstKbResult();
+    assert.ok(extreme.buffer.length <= 1024, 'Aggressive extreme request should reach 1 KB');
+    const tiny = await sharp(extreme.buffer).metadata();
+    assert.ok(Math.abs(tiny.width - tiny.height * 4 / 3) <= 2);
+    console.log(`Tool 1 (1 KB extreme target): OK (${extreme.buffer.length} bytes, ${tiny.width}x${tiny.height})`);
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles([fixtures.largeJpg, fixtures.realPhoto]);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await page.getByText('Cancelled', { exact: true }).count(), 2);
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0);
+    await page.getByTestId('custom-kb-input').fill('2048');
+    await page.getByTestId('recompress-btn').click();
+    await page.getByTestId('download-single-btn').nth(1).waitFor();
+    console.log('Tool 1 (batch cancellation and retry): OK');
 
     // TOOL 2: JPG Compressor (batch + ZIP)
     await page.goto(`${baseUrl}/tools/jpg-compressor/`, { waitUntil: 'networkidle' });
@@ -373,10 +544,7 @@ async function run() {
     await page.goto(`${baseUrl}/tools/heic-to-jpg/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles(fixtures.corruptJpg);
     await page.locator('[role="alert"]:not(#__next-route-announcer__)').waitFor({ state: 'visible', timeout: 5000 });
-    const sampleHeicPath = '/tmp/sample-test.heic';
-    const hasHeic = await fs.stat(sampleHeicPath).then(() => true).catch(() => false);
-    assert.ok(hasHeic, 'Real HEIC sample fixture must exist at /tmp/sample-test.heic');
-    await page.getByTestId('file-input').setInputFiles(sampleHeicPath);
+    await page.getByTestId('file-input').setInputFiles(fixtures.heicPhoto);
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 45000 });
     const [dl7] = await Promise.all([
       page.waitForEvent('download'),
@@ -415,7 +583,7 @@ async function run() {
     const meta9Single = await sharp(res9Single.buffer).metadata();
     assert.equal(meta9Single.width, 630);
     assert.equal(meta9Single.height, 810);
-    assert.ok(res9Single.buffer.length <= 250 * 1024);
+    assert.ok(res9Single.buffer.length >= 10 * 1024 && res9Single.buffer.length <= 250 * 1024);
 
     const [dl9Sheet] = await Promise.all([
       page.waitForEvent('download'),

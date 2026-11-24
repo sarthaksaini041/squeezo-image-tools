@@ -53,7 +53,7 @@ export default function AboutPage() {
                 <h2>Open-source codec attributions</h2>
                 <ul className="space-y-2 pl-5">
                   <li>
-                    <strong>libheif / heic-to (LGPL-3.0):</strong> Dynamically imported WebAssembly decoder used exclusively on the HEIC to JPG tool.
+                    <strong>libheif / heic-to (LGPL-3.0):</strong> Dynamically imported WebAssembly decoder used when converting or compressing HEIC and HEIF images.
                   </li>
                   <li>
                     <strong>UPNG.js (MIT):</strong> Deflate packing and RGBA palette quantization for lossless and lossy PNG compression.

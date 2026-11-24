@@ -58,7 +58,22 @@ export function detectBitmapAlpha(bitmap: ImageBitmap): boolean {
   return false;
 }
 
-export async function decodeImageBlob(blob: Blob): Promise<DecodedImageInfo> {
+export function assertSafeBitmap(bitmap: ImageBitmap) {
+  if (
+    bitmap.width <= 0 ||
+    bitmap.height <= 0 ||
+    bitmap.width > MAX_DIMENSION ||
+    bitmap.height > MAX_DIMENSION ||
+    bitmap.width * bitmap.height > MAX_PIXELS
+  ) {
+    bitmap.close();
+    throw new Error(
+      `Image dimensions (${bitmap.width}x${bitmap.height}) exceed safe browser memory limits (max ${MAX_DIMENSION}px edge, 50MP total).`
+    );
+  }
+}
+
+export async function decodeImageBitmap(blob: Blob): Promise<ImageBitmap> {
   let bitmap: ImageBitmap | null = null;
   try {
     bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
@@ -80,19 +95,12 @@ export async function decodeImageBlob(blob: Blob): Promise<DecodedImageInfo> {
     }
   }
 
-  if (
-    bitmap.width <= 0 ||
-    bitmap.height <= 0 ||
-    bitmap.width > MAX_DIMENSION ||
-    bitmap.height > MAX_DIMENSION ||
-    bitmap.width * bitmap.height > MAX_PIXELS
-  ) {
-    bitmap.close();
-    throw new Error(
-      `Image dimensions (${bitmap.width}x${bitmap.height}) exceed safe browser memory limits (max ${MAX_DIMENSION}px edge, 50MP total).`
-    );
-  }
+  assertSafeBitmap(bitmap);
+  return bitmap;
+}
 
+export async function decodeImageBlob(blob: Blob): Promise<DecodedImageInfo> {
+  const bitmap = await decodeImageBitmap(blob);
   const hasAlpha = detectBitmapAlpha(bitmap);
   return {
     width: bitmap.width,
@@ -173,8 +181,10 @@ export function imageDataToSurface(
 ): OffscreenCanvas | HTMLCanvasElement {
   const surf = createSurface(width, height);
   const ctx = getSurfaceContext(surf);
-  const cloned = new Uint8ClampedArray(rgba);
-  ctx.putImageData(new ImageData(cloned, width, height), 0, 0);
+  const pixels = rgba.buffer instanceof ArrayBuffer
+    ? new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length)
+    : new Uint8ClampedArray(rgba);
+  ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
   return surf;
 }
 

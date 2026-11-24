@@ -43,15 +43,15 @@ export const TOOLS: ToolDefinition[] = [
     route: '/tools/compress-image-to-kb/',
     name: 'Exact KB Image Compressor',
     shortName: 'Compress to KB',
-    cardSummary: 'Hit 20 KB, 50 KB, or any exact KB cap.',
+    cardSummary: 'Compress images to a target size such as 20 KB or 50 KB.',
     category: 'compress',
     categoryLabel: 'Compress',
     seoTitle: 'Compress Image to 20 KB, 50 KB or 100 KB | Squeezo',
     seoDescription:
-      'Reduce JPG, PNG, and WebP images under an exact KB target in your browser. Uses quality binary search, optional resizing, and transparent PNG preservation with zero uploads.',
+      'Compress JPG, PNG, WebP, AVIF, or HEIC to a KB limit. Check image quality and actual file size before downloading. Processing stays in your browser.',
     h1: 'Compress an image to a KB limit',
     intro:
-      'Choose a maximum size such as 20 KB, 50 KB, 100 KB, or 200 KB. Add a JPG, PNG, or WebP to compress it on your device, then check the final size before downloading.',
+      'Choose a maximum size such as 20 KB, 50 KB, 100 KB, or 200 KB. Add an image to compress it on your device, then check the final size before downloading.',
     keywords: [
       'compress image to 20KB',
       'compress image to 50KB',
@@ -63,35 +63,32 @@ export const TOOLS: ToolDefinition[] = [
       'make photo smaller for an online form',
       'resize photo to 50 kb',
     ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP'],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF', 'HEIC', 'HEIF', 'GIF', 'BMP'],
     outputFormats: ['Auto (keeps alpha transparency)', 'JPG', 'WebP', 'PNG'],
     howItWorks: [
-      'Squeezo runs a 10-step binary search across encoder quality settings on OffscreenCanvas inside a background Web Worker.',
-      'For transparent PNG inputs, the engine inspects pixel alpha channels first and preserves transparency using quantized PNG palettes or WebP.',
-      'When your requested target KB cannot be satisfied at full dimensions even at low lossy quality, the optional resize toggle runs a secondary dimension binary search to shrink width and height proportionally until the limit is met.',
+      'Squeezo checks encoded file sizes and compares detail, edges, colors, and transparency with the original.',
+      'The compressor tries the original dimensions first. It can resize proportionally when resizing is enabled.',
+      'Default mode can return a larger file if meeting the limit would visibly degrade the image.',
     ],
     steps: [
-      'Drop one or more JPG, PNG, or WebP files into the workspace.',
-      'Select a preset ceiling (20 KB, 30 KB, 50 KB, 100 KB, 200 KB, 500 KB) or enter any custom KB figure.',
-      'Choose Auto format to preserve transparency, or select JPG/WebP explicitly.',
-      'Keep dimension reduction enabled if you are compressing high-resolution camera photos to small limits like 20 KB or 50 KB.',
-      'Inspect the before-and-after preview slider, check the actual resulting KB, and download individually or as a ZIP archive.',
+      'Choose a preset or enter a maximum file size in KB.',
+      'Choose an output format and add one or more images.',
+      'Check the resulting file size and preview, then download the images individually or together.',
     ],
     technicalNotes: [
-      'Target KB is treated as a strict maximum file-size ceiling. Actual bytes are measured from the encoded Blob before finishing.',
-      'Lossless PNG output is attempted first when targeting PNG; if lossless bytes exceed your ceiling, palette quantization reduces color count while retaining the alpha channel.',
-      'All pixel decoding and binary search loops run locally in your browser memory and revoke object URLs immediately on reset.',
+      'Enable Allow aggressive compression when the file size matters more than preserving fine detail.',
+      'Transparent PNG output uses lossless encoding. GIF files export as a still image from the first frame.',
     ],
     faqs: [
       {
         question: 'Can every 10 MB photo fit into 20 KB without resizing dimensions?',
         answer:
-          'No. A 4000×3000 photograph contains too much pixel entropy to encode under 20 KB at original dimensions without severe blocking artifacts. Enable automatic dimension reduction so the optimizer scales width and height down cleanly alongside quality tuning.',
+          'A detailed 4000×3000 photo usually needs to be resized or compressed aggressively to reach 20 KB. For an upload form, check its minimum pixel dimensions before resizing.',
       },
       {
         question: 'What happens when I upload a transparent PNG?',
         answer:
-          'Squeezo detects alpha channel transparency before encoding. In Auto mode it keeps PNG (or lets you select WebP) so transparent backgrounds never turn solid black or white unless you explicitly pick JPEG.',
+          'Auto keeps transparent PNG files in PNG format. Choose WebP for another format that supports transparency. JPEG fills transparent areas with the background color you choose.',
       },
       {
         question: 'Do my images leave my computer or phone?',

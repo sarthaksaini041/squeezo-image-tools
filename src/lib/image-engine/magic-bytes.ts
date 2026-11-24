@@ -9,6 +9,7 @@ const FORMAT_META: Record<Exclude<DetectedFormat, 'unknown'>, { mime: string; ex
   png: { mime: 'image/png', ext: 'png' },
   webp: { mime: 'image/webp', ext: 'webp' },
   heic: { mime: 'image/heic', ext: 'heic' },
+  avif: { mime: 'image/avif', ext: 'avif' },
   heif: { mime: 'image/heif', ext: 'heif' },
   gif: { mime: 'image/gif', ext: 'gif' },
   bmp: { mime: 'image/bmp', ext: 'bmp' },
@@ -65,18 +66,16 @@ export function detectFormatFromBytes(bytes: Uint8Array): DetectedFormat {
     return 'bmp';
   }
 
-  // ISO BMFF (HEIC/HEIF): [size 4 bytes] 'ftyp' [major brand 4 bytes] ...
-  if (bytes.length >= 12 && ascii(bytes, 4, 4) === 'ftyp') {
-    const major = ascii(bytes, 8, 4).toLowerCase();
-    if (HEIC_BRANDS.has(major)) return 'heic';
-    if (HEIF_BRANDS.has(major)) return 'heif';
-    // Check compatible brands up to box size or 64 bytes
-    const scanLimit = Math.min(bytes.length - 4, 64);
-    for (let i = 16; i <= scanLimit; i += 4) {
-      const brand = ascii(bytes, i, 4).toLowerCase();
-      if (HEIC_BRANDS.has(brand)) return 'heic';
-      if (HEIF_BRANDS.has(brand)) return 'heif';
+  // AVIF and HEIC share the same ISO container and can also advertise generic HEIF brands.
+  if (bytes.length >= 16 && ascii(bytes, 4, 4) === 'ftyp') {
+    const boxSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+    const brands = [ascii(bytes, 8, 4)];
+    for (let i = 16; i + 4 <= Math.min(bytes.length, boxSize); i += 4) {
+      brands.push(ascii(bytes, i, 4));
     }
+    if (brands.some((brand) => brand === 'avif' || brand === 'avis')) return 'avif';
+    if (brands.some((brand) => HEIC_BRANDS.has(brand))) return 'heic';
+    if (brands.some((brand) => HEIF_BRANDS.has(brand))) return 'heif';
   }
 
   // SVG: text starting with optional BOM/whitespace then <svg or <?xml ... <svg
