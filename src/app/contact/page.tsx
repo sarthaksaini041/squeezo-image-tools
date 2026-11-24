@@ -16,8 +16,8 @@ export default function ContactPage() {
     <>
       <SiteHeader currentPath="/contact/" />
       <main id="top" className="subpage-main">
-        <section className="tool-shell">
-          <div className="wrap max-w-2xl">
+        <div className="tool-shell">
+          <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">/</span>
@@ -33,9 +33,9 @@ export default function ContactPage() {
               </p>
             </header>
 
-            <div className="tool-workspace">
+            <div className="tool-panel reading-content">
               {contactEmail ? (
-                <a className="btn btn--primary" href={`mailto:${contactEmail}`}>
+                <a className="link" href={`mailto:${contactEmail}`}>
                   {contactEmail}
                 </a>
               ) : (
@@ -43,7 +43,7 @@ export default function ContactPage() {
               )}
             </div>
           </div>
-        </section>
+        </div>
       </main>
       <SiteFooter />
     </>

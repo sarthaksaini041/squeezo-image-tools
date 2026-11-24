@@ -14,8 +14,8 @@ export default function PrivacyPage() {
     <>
       <SiteHeader currentPath="/privacy/" />
       <main id="top" className="subpage-main">
-        <section className="tool-shell">
-          <div className="wrap max-w-3xl">
+        <div className="tool-shell">
+          <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">/</span>
@@ -31,13 +31,13 @@ export default function PrivacyPage() {
               </p>
             </header>
 
-            <div className="space-y-8">
+            <div className="reading-content">
               <section className="tool-seo-section">
                 <h2>1. Image handling and zero server retention</h2>
                 <p>
                   All twelve Squeezo tools execute pixel decoding, compression, format conversion, metadata inspection, PDF assembly, and ZIP archiving inside your local browser session using Web Workers and Canvas APIs. We do not receive, inspect, store, or retain copies of any images you select.
                 </p>
-                <p className="mt-3">
+                <p>
                   Temporary object URLs created for before-and-after previews are revoked automatically when you switch files, reset a tool, or close the page.
                 </p>
               </section>
@@ -54,13 +54,13 @@ export default function PrivacyPage() {
                 <p>
                   Squeezo uses Vercel Web Analytics and Speed Insights to measure page visits and performance. These tools collect information such as the page path, referrer, browser, device type, and loading timings. We remove URL query parameters and fragments from the page URLs sent with these events.
                 </p>
-                <p className="mt-3">
+                <p>
                   Site analytics do not include the files you select, their filenames, image pixels, or embedded metadata.
                 </p>
               </section>
             </div>
           </div>
-        </section>
+        </div>
       </main>
       <SiteFooter />
     </>

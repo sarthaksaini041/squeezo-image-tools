@@ -51,7 +51,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
       <RecentToolsTracker slug={tool.slug} />
 
       <main id="top" className="subpage-main">
-        <section className="tool-shell">
+        <div className="tool-shell">
           <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
@@ -63,14 +63,11 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
               </span>
             </nav>
 
-            <header className="tool-header" data-enter>
-              <div className="flex items-start sm:items-center gap-4">
-                <div className="brim-icon-well brim-icon-well--lg">
-                  <ToolIcon slug={tool.slug} size={26} />
-                </div>
-                <h1 className="m-0">{tool.h1}</h1>
+            <header className="tool-header tool-header--with-icon" data-enter>
+              <h1>{tool.h1}</h1>
+              <div className="brim-icon-well brim-icon-well--lg" aria-hidden="true">
+                <ToolIcon slug={tool.slug} size={26} />
               </div>
-
               <p className="tool-header__lead">{tool.intro}</p>
             </header>
 
@@ -80,72 +77,51 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
 
             <article className="tool-article">
               <section className="tool-seo-section">
-                <h2>How {tool.shortName} works</h2>
-                <div className="space-y-3 max-w-3xl">
-                  {tool.howItWorks.map((para, i) => (
-                    <p key={i}>{para}</p>
+                <h2>How it works</h2>
+                <div className="tool-section__body">
+                  {tool.howItWorks.map((paragraph) => (
+                    <p key={paragraph}>{paragraph}</p>
                   ))}
                 </div>
               </section>
 
               <section className="tool-seo-section">
-                <h2>Step-by-step usage</h2>
-                <ol className="space-y-2 pl-5 max-w-3xl">
-                  {tool.steps.map((step, i) => (
-                    <li key={i}>{step}</li>
-                  ))}
-                </ol>
-                {tool.guide && (
-                  <p>
+                <h2>How to use it</h2>
+                <div className="tool-section__body">
+                  <ol>
+                    {tool.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  {tool.guide && (
                     <Link className="link" href={tool.guide.href}>{tool.guide.label}</Link>
-                  </p>
-                )}
-              </section>
-
-              <section className="tool-seo-section">
-                <h2>Supported formats and technical notes</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
-                  <div className="tool-panel bg-white">
-                    <h3>Formats</h3>
-                    <p className="text-sm mb-2" style={{ color: 'var(--muted)' }}>
-                      Inputs verified by binary magic-byte headers before decoding:
-                    </p>
-                    <p className="m-0">
-                      <strong>Input:</strong> {tool.supportedInputs.join(', ')}
-                    </p>
-                    <p className="m-0 mt-1">
-                      <strong>Output:</strong> {tool.outputFormats.join(', ')}
-                    </p>
-                  </div>
-                  <div className="tool-panel bg-white">
-                    <h3>Implementation notes</h3>
-                    <ul className="space-y-1.5 pl-4 m-0">
-                      {tool.technicalNotes.map((note, i) => (
-                        <li key={i} className="text-sm">
-                          {note}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  )}
                 </div>
               </section>
 
               <section className="tool-seo-section">
-                <h2>Privacy handling</h2>
-                <p className="max-w-3xl">
-                  All image decoding, pixel transformations, and file packaging execute inside your browser tab via Canvas,
-                  OffscreenCanvas, and WebAssembly codecs. Your original files and exported outputs are not transmitted to
-                  Squeezo servers. Review full details in our{' '}
-                  <Link href="/privacy/" className="link">
-                    Privacy Policy
-                  </Link>
-                  .
-                </p>
+                <h2>File formats</h2>
+                <div className="tool-section__body tool-panel tool-formats">
+                  <dl>
+                    <dt>Input</dt>
+                    <dd>{tool.supportedInputs.join(', ')}</dd>
+                    <dt>Output</dt>
+                    <dd>{tool.outputFormats.join(', ')}</dd>
+                  </dl>
+                  {tool.technicalNotes.length > 0 && (
+                    <div className="tool-formats__notes">
+                      <h3>Good to know</h3>
+                      <ul>
+                        {tool.technicalNotes.map((note) => <li key={note}>{note}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </section>
 
               <section className="tool-seo-section">
-                <h2>Questions about {tool.shortName}</h2>
-                <div className="tool-questions">
+                <h2>Common questions</h2>
+                <div className="tool-section__body tool-questions">
                   {tool.faqs.map((faq) => (
                     <details key={faq.question} className="site-disclosure">
                       <summary>{faq.question}</summary>
@@ -156,16 +132,24 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
               </section>
 
               <section className="tool-seo-section">
+                <h2>File privacy</h2>
+                <div className="tool-section__body">
+                  <p>Your original files and edited images stay in your browser.</p>
+                  <Link href="/privacy/" className="link">Read the privacy policy</Link>
+                </div>
+              </section>
+
+              <section className="tool-seo-section tool-seo-section--wide">
                 <h2>Related image tools</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-                  {relatedTools.map((rel) => (
-                    <ToolCard key={rel.slug} tool={rel} variant="grid" />
+                <div className="tool-related-grid">
+                  {relatedTools.map((relatedTool) => (
+                    <ToolCard key={relatedTool.slug} tool={relatedTool} variant="grid" />
                   ))}
                 </div>
               </section>
             </article>
           </div>
-        </section>
+        </div>
       </main>
 
       <SiteFooter />

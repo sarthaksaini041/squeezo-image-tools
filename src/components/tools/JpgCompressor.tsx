@@ -110,7 +110,7 @@ export function JpgCompressor() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-4 space-y-2">
           <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
             Compression preset
@@ -130,7 +130,7 @@ export function JpgCompressor() {
             <label htmlFor="jpg-quality-slider" style={{ color: 'var(--ink)' }}>
               JPEG quality
             </label>
-            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {autoMode ? 82 : quality}%
             </span>
           </div>

@@ -51,7 +51,7 @@ export const TOOLS: ToolDefinition[] = [
       'Compress JPG, PNG, WebP, AVIF, or HEIC to a KB limit. Check image quality and actual file size before downloading. Processing stays in your browser.',
     h1: 'Compress an image to a KB limit',
     intro:
-      'Choose a maximum size such as 20 KB, 50 KB, 100 KB, or 200 KB. Add an image to compress it on your device, then check the final size before downloading.',
+      'Set a limit such as 20 KB, 50 KB, or 100 KB, add your images, and check the final size before downloading.',
     keywords: [
       'compress image to 20KB',
       'compress image to 50KB',

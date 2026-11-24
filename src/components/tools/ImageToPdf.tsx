@@ -225,7 +225,7 @@ export function ImageToPdf() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+      <div className="tool-panel tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
         <div>
           <label htmlFor="pdf-page-size" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Page size
@@ -295,7 +295,7 @@ export function ImageToPdf() {
             <label htmlFor="pdf-quality" style={{ color: 'var(--ink)' }}>
               {embedMode === 'original' ? 'WebP/rotated quality' : 'Export quality'}
             </label>
-            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%
             </span>
           </div>
@@ -397,7 +397,7 @@ export function ImageToPdf() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {pages.map((p, index) => (
               <div
                 key={p.id}
@@ -418,7 +418,7 @@ export function ImageToPdf() {
                 data-testid="pdf-page-card"
               >
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
-                  <span className="font-mono font-medium" style={{ color: 'var(--accent)' }}>
+                  <span className="font-mono font-medium" style={{ color: 'var(--accent-text)' }}>
                     Page {index + 1}
                   </span>
                   <span>

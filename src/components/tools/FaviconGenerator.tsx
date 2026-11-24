@@ -334,7 +334,7 @@ export function FaviconGenerator() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-4">
           <div className="flex gap-2">
             <button
@@ -366,7 +366,7 @@ export function FaviconGenerator() {
               />
               {logo && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--accent)' }}>
+                  <span style={{ color: 'var(--accent-text)' }}>
                     Loaded logo: {logoName} ({logo.width}×{logo.height}px{logo.svgText ? ' · Vector SVG preserved' : ''})
                   </span>
                   <div className="flex items-center gap-1.5" role="group" aria-label="Logo framing">
@@ -391,7 +391,7 @@ export function FaviconGenerator() {
               )}
             </div>
           ) : (
-            <div className="tool-panel grid grid-cols-2 gap-4">
+            <div className="tool-panel tool-grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="fav-chars" className="text-sm font-medium block mb-1.5">
                   Monogram (1–2 chars)
@@ -435,7 +435,7 @@ export function FaviconGenerator() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
               <div>
                 <label htmlFor="fav-bg-color" className="text-sm font-medium block mb-1.5">
                   Background color
@@ -499,7 +499,7 @@ export function FaviconGenerator() {
               <span>Lanczos-3 · Multi-size ICO + PNG + SVG</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
               <div className="tool-checkerboard rounded-lg p-6 flex items-center justify-center border border-black/10">
                 <canvas ref={previewRef} width={180} height={180} className="w-28 h-28" />
               </div>
@@ -534,7 +534,7 @@ export function FaviconGenerator() {
             </button>
 
             {generatedList.length > 0 && (
-              <p className="text-xs m-0 font-mono" style={{ color: 'var(--accent)' }} data-testid="favicon-generated-list">
+              <p className="text-xs m-0 font-mono" style={{ color: 'var(--accent-text)' }} data-testid="favicon-generated-list">
                 Packaged: {generatedList.join(', ')}
               </p>
             )}

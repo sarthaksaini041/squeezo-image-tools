@@ -112,7 +112,7 @@ export function WebpToJpg() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-5 space-y-2">
           <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
             Background color for transparent WebP inputs
@@ -152,7 +152,7 @@ export function WebpToJpg() {
             <label htmlFor="webp2jpg-q" style={{ color: 'var(--ink)' }}>
               JPEG quality
             </label>
-            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%
             </span>
           </div>

@@ -399,7 +399,7 @@ export function PassportPhotoMaker() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-4">
           <div className="tool-panel space-y-4">
             <div>
@@ -430,7 +430,7 @@ export function PassportPhotoMaker() {
                   <strong className="text-sm">{activePreset.name}</strong>
                   <span
                     className="px-2 py-0.5 rounded font-mono"
-                    style={{ background: '#eef2ff', color: 'var(--accent)' }}
+                    style={{ background: '#eef2ff', color: 'var(--accent-text)' }}
                   >
                     {activePreset.deliveryType === 'online-upload'
                       ? 'Online portal upload'
@@ -439,7 +439,7 @@ export function PassportPhotoMaker() {
                         : 'Online & print'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="tool-grid grid-cols-2 gap-2 pt-1">
                   <div>
                     <span style={{ color: 'var(--muted)' }}>Digital pixels:</span>{' '}
                     <strong className="font-mono">
@@ -477,7 +477,7 @@ export function PassportPhotoMaker() {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 underline"
-                    style={{ color: 'var(--accent)' }}
+                    style={{ color: 'var(--accent-text)' }}
                   >
                     {activePreset.officialSourceName}
                     <ExternalLink size={12} />
@@ -485,7 +485,7 @@ export function PassportPhotoMaker() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-3">
+              <div className="tool-grid grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="pass-mm-w" className="text-xs block mb-1">
                     Width (mm)
@@ -542,7 +542,7 @@ export function PassportPhotoMaker() {
 
           {portrait && (
             <div className="tool-panel space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <label htmlFor="pass-zoom">Zoom</label>
@@ -682,7 +682,7 @@ export function PassportPhotoMaker() {
             </p>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               disabled={!portrait || exporting}
@@ -735,7 +735,7 @@ export function PassportPhotoMaker() {
               <span>
                 {lastOutput.label} · <strong>{formatBytes(lastOutput.blob.size)}</strong>
               </span>
-              <span style={{ color: 'var(--accent)' }}>
+              <span style={{ color: 'var(--accent-text)' }}>
                 {lastOutput.width}×{lastOutput.height} px · {lastOutput.dpi} DPI
               </span>
             </div>

@@ -263,7 +263,7 @@ export function ImageResizer() {
           </div>
         </div>
 
-        <div className="tool-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+        <div className="tool-panel tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           {resizeMode === 'pixels' ? (
             <>
               <div>
@@ -303,7 +303,7 @@ export function ImageResizer() {
                 <label htmlFor="resize-pct" style={{ color: 'var(--ink)' }}>
                   Scale percentage
                 </label>
-                <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
                   {percent}%
                 </span>
               </div>

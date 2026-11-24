@@ -108,13 +108,13 @@ export function JpgToWebp() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-6 space-y-2">
           <div className="flex justify-between text-sm">
             <label htmlFor="jpg2webp-q" style={{ color: 'var(--ink)' }}>
               WebP quality (80% matches web JPEG visually at lower weight)
             </label>
-            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%
             </span>
           </div>

@@ -82,10 +82,6 @@ export default function HomePage() {
               </Link>
             </div>
             <div className="home-help__answers">
-              <div className="home-help__privacy">
-                <LockKeyhole size={21} aria-hidden="true" />
-                <p>Your original and edited files stay in your browser.</p>
-              </div>
               <details className="site-disclosure">
                 <summary>Can I keep a PNG background transparent?</summary>
                 <p>Yes. Use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={compressorPath}>file-size compressor</Link>.</p>

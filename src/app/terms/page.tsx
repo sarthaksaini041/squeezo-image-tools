@@ -14,8 +14,8 @@ export default function TermsPage() {
     <>
       <SiteHeader currentPath="/terms/" />
       <main id="top" className="subpage-main">
-        <section className="tool-shell">
-          <div className="wrap max-w-3xl">
+        <div className="tool-shell">
+          <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">/</span>
@@ -31,7 +31,7 @@ export default function TermsPage() {
               </p>
             </header>
 
-            <div className="space-y-8">
+            <div className="reading-content">
               <section className="tool-seo-section">
                 <h2>1. Use of browser utilities</h2>
                 <p>
@@ -54,7 +54,7 @@ export default function TermsPage() {
               </section>
             </div>
           </div>
-        </section>
+        </div>
       </main>
       <SiteFooter />
     </>

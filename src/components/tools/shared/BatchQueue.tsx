@@ -77,13 +77,13 @@ export function BatchQueue({
                 Original: <strong style={{ color: 'var(--ink)' }}>{formatBytes(totalOriginal)}</strong>
               </span>
               <span style={{ color: 'var(--muted)' }}>
-                Output: <strong style={{ color: 'var(--accent)' }}>{formatBytes(totalOutput)}</strong>
+                Output: <strong style={{ color: 'var(--accent-text)' }}>{formatBytes(totalOutput)}</strong>
               </span>
               <span
                 className="px-2 py-0.5 rounded text-xs font-medium"
                 style={{
                   background: totalSavedPct >= 0 ? '#eef2ff' : '#f1f5f9',
-                  color: totalSavedPct >= 0 ? 'var(--accent)' : 'var(--ink)',
+                  color: totalSavedPct >= 0 ? 'var(--accent-text)' : 'var(--ink)',
                 }}
               >
                 {totalSavedPct >= 0 ? `${totalSavedPct}% smaller` : `+${Math.abs(totalSavedPct)}%`}
@@ -144,10 +144,10 @@ export function BatchQueue({
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
                   {item.status === 'processing' && (
-                    <Loader2 size={16} className="animate-spin shrink-0" style={{ color: 'var(--accent)' }} />
+                    <Loader2 size={16} className="animate-spin shrink-0" style={{ color: 'var(--accent-text)' }} />
                   )}
                   {item.status === 'done' && (
-                    <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--accent)' }} />
+                    <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--accent-text)' }} />
                   )}
                   {item.status === 'error' && (
                     <AlertTriangle size={16} className="shrink-0 text-red-600" />
@@ -179,7 +179,7 @@ export function BatchQueue({
                           · {item.meta.encoder}
                         </span>
                       )}
-                      <span style={{ color: savedPct >= 0 ? 'var(--accent)' : 'var(--muted)', fontWeight: 500 }}>
+                      <span style={{ color: savedPct >= 0 ? 'var(--accent-text)' : 'var(--muted)', fontWeight: 500 }}>
                         ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
                       </span>
                     </>
@@ -197,7 +197,7 @@ export function BatchQueue({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {item.status === 'done' && onSelectCompare && (
                   <button
                     type="button"

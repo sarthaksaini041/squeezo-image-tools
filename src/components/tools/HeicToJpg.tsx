@@ -156,13 +156,13 @@ export function HeicToJpg() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-6 space-y-2">
           <div className="flex justify-between text-sm">
             <label htmlFor="heic-quality" style={{ color: 'var(--ink)' }}>
               Export JPEG quality
             </label>
-            <span className="font-mono" style={{ color: 'var(--accent)' }}>
+            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%
             </span>
           </div>
@@ -179,7 +179,7 @@ export function HeicToJpg() {
 
         <div className="md:col-span-3 text-xs" style={{ color: 'var(--muted)' }}>
           <span>Decoder: libheif WASM / Native</span>
-          <span className="block font-mono mt-0.5" style={{ color: decoderStatus === 'ready' ? 'var(--accent)' : 'var(--muted)' }}>
+          <span className="block font-mono mt-0.5" style={{ color: decoderStatus === 'ready' ? 'var(--accent-text)' : 'var(--muted)' }}>
             {decoderStatus === 'loading' ? 'Decoding HEIC...' : decoderLabel}
           </span>
         </div>

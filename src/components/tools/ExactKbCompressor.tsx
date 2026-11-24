@@ -203,7 +203,7 @@ export function ExactKbCompressor() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 space-y-4">
           <div className="space-y-2">
             <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
@@ -225,7 +225,7 @@ export function ExactKbCompressor() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="custom-kb-input" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
                 Custom target size (KB)
@@ -281,7 +281,7 @@ export function ExactKbCompressor() {
                   Resize large images when needed
                 </strong>
                 <span className="text-xs" style={{ color: 'var(--muted)' }}>
-                  Keeps the same proportions when reducing dimensions to meet the size limit.
+                  Keeps the original proportions.
                 </span>
               </span>
             </label>
@@ -297,7 +297,7 @@ export function ExactKbCompressor() {
               <span>
                 <strong className="block font-medium">Allow aggressive compression</strong>
                 <span id="aggressive-compression-help" className="text-xs" style={{ color: 'var(--muted)' }}>
-                  Try harder to meet the size limit, even if some detail is lost.
+                  May reduce detail to meet the limit.
                 </span>
               </span>
             </label>
@@ -358,7 +358,7 @@ export function ExactKbCompressor() {
 
       {activeItem && activeItem.status === 'done' && activeItem.outputBlob && (
         <div className="tool-panel space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div className="tool-grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
             <div>
               <span className="text-xs block" style={{ color: 'var(--muted)' }}>
                 Target ceiling
@@ -373,7 +373,7 @@ export function ExactKbCompressor() {
               </span>
               <strong
                 className="font-mono"
-                style={{ color: activeItem.meta?.targetReached ? 'var(--accent)' : '#b45309' }}
+                style={{ color: activeItem.meta?.targetReached ? 'var(--accent-text)' : '#b45309' }}
               >
                 {formatBytes(activeItem.outputBytes || 0)}
               </strong>

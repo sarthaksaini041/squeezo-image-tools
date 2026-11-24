@@ -253,7 +253,7 @@ export function MetadataRemover() {
       )}
 
       {current && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-4">
             <div className="tool-panel space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -283,7 +283,7 @@ export function MetadataRemover() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div className="p-3 rounded border border-black/10 bg-white space-y-1">
                   <span className="text-xs block" style={{ color: 'var(--muted)' }}>
                     Camera &amp; lens
@@ -327,7 +327,7 @@ export function MetadataRemover() {
                     <tbody>
                       {current.before.previewTags.map((row) => (
                         <tr key={row.key} className="border-b border-black/5">
-                          <td className="p-2 font-mono font-medium" style={{ color: 'var(--accent)' }}>
+                          <td className="p-2 font-mono font-medium" style={{ color: 'var(--accent-text)' }}>
                             {row.key}
                           </td>
                           <td className="p-2 break-all" style={{ color: 'var(--ink)' }}>
@@ -349,7 +349,7 @@ export function MetadataRemover() {
               <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
                 Select metadata blocks to remove
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox
                     checked={options.stripExifGps}
@@ -432,26 +432,26 @@ export function MetadataRemover() {
                 data-testid="metadata-after-audit"
               >
                 <div className="flex items-center gap-2 font-medium text-sm">
-                  <ShieldCheck size={18} style={{ color: 'var(--accent)' }} />
+                  <ShieldCheck size={18} style={{ color: 'var(--accent-text)' }} />
                   <span>Post-clean verification complete</span>
                 </div>
                 <p className="text-xs m-0" style={{ color: 'var(--muted)' }}>
                   {current.methodUsed}
                 </p>
-                <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                <div className="tool-grid grid-cols-2 gap-2 text-xs font-mono">
                   <div>
                     <span style={{ color: 'var(--muted)' }}>Tags before:</span>{' '}
                     <strong>{current.before.tagCount}</strong>
                   </div>
                   <div>
                     <span style={{ color: 'var(--muted)' }}>Tags after:</span>{' '}
-                    <strong style={{ color: 'var(--accent)' }} data-testid="after-tag-count">
+                    <strong style={{ color: 'var(--accent-text)' }} data-testid="after-tag-count">
                       {current.after.tagCount}
                     </strong>
                   </div>
                   <div>
                     <span style={{ color: 'var(--muted)' }}>GPS after:</span>{' '}
-                    <strong style={{ color: 'var(--accent)' }}>
+                    <strong style={{ color: 'var(--accent-text)' }}>
                       {current.after.hasGps ? 'Present' : 'Removed'}
                     </strong>
                   </div>

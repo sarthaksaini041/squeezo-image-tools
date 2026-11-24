@@ -396,7 +396,7 @@ export function SignatureResizer() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-4">
           <div className="tool-panel space-y-4">
             <div>
@@ -427,7 +427,7 @@ export function SignatureResizer() {
                   <strong className="text-sm">{activePreset.examName}</strong>
                   <span style={{ color: 'var(--muted)' }}>Verified {activePreset.lastVerifiedDate}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="tool-grid grid-cols-2 gap-2 pt-1">
                   <div>
                     <span style={{ color: 'var(--muted)' }}>Dimensions:</span>{' '}
                     <strong className="font-mono">
@@ -436,7 +436,7 @@ export function SignatureResizer() {
                   </div>
                   <div>
                     <span style={{ color: 'var(--muted)' }}>KB limits:</span>{' '}
-                    <strong className="font-mono" style={{ color: 'var(--accent)' }}>
+                    <strong className="font-mono" style={{ color: 'var(--accent-text)' }}>
                       {activePreset.minKb} KB – {activePreset.maxKb} KB
                     </strong>
                   </div>
@@ -457,7 +457,7 @@ export function SignatureResizer() {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 underline"
-                    style={{ color: 'var(--accent)' }}
+                    style={{ color: 'var(--accent-text)' }}
                   >
                     Official portal: {activePreset.officialSourceName}
                     <ExternalLink size={12} />
@@ -465,7 +465,7 @@ export function SignatureResizer() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="tool-grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label htmlFor="sig-w" className="text-xs block mb-1">
                     Width (px)
@@ -550,7 +550,7 @@ export function SignatureResizer() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <label htmlFor="sig-white">White background cleanup</label>
@@ -583,7 +583,7 @@ export function SignatureResizer() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="tool-grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
                   <label htmlFor="crop-l" className="block mb-1" style={{ color: 'var(--muted)' }}>
                     Trim Left ({Math.round(cropBox.left * 100)}%)
@@ -698,7 +698,7 @@ export function SignatureResizer() {
             >
               <div className="flex items-center gap-2 font-medium">
                 {resultInfo.compliant ? (
-                  <CheckCircle2 size={17} style={{ color: 'var(--accent)' }} />
+                  <CheckCircle2 size={17} style={{ color: 'var(--accent-text)' }} />
                 ) : (
                   <AlertTriangle size={17} className="text-amber-700" />
                 )}

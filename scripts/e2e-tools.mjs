@@ -276,13 +276,44 @@ async function run() {
       assert.equal(seo.h1Count, 1, `${r} must have exactly 1 H1`);
       assert.equal(seo.overflowDesktop, false, `${r} horizontal overflow at 1440px`);
 
-      for (const width of [320, 390, 768, 1024]) {
+      for (const width of [1440, 1024, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 844 });
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-        assert.equal(overflow, false, `${r} horizontal overflow at ${width}px`);
+        const layout = await page.evaluate(() => {
+          const left = (selector) => document.querySelector(selector)?.getBoundingClientRect().left;
+          const heading = left('h1');
+          const steps = document.querySelector('.tool-article ol, .reading-content ol');
+          const article = document.querySelector('.tool-article');
+          const sections = article ? [...article.querySelectorAll('.tool-section__body')] : [];
+          const bodyStarts = sections.map((section) => section.getBoundingClientRect().left);
+          const visibleControls = [...document.querySelectorAll('.tool-select')].filter((el) => el.getClientRects().length);
+          const misalignedSelect = visibleControls.some((el) => {
+            const style = getComputedStyle(el);
+            return el.offsetHeight < 44 || (style.appearance === 'base-select' && style.alignItems !== 'center');
+          });
+          return {
+            overflow: document.documentElement.scrollWidth > window.innerWidth,
+            leftEdges: [left('header.site-header .wrap'), heading, left('.site-footer .wrap')],
+            leadLeft: left('.tool-header__lead, .hero__lead'),
+            listStyle: steps && getComputedStyle(steps).listStyleType,
+            bodyStarts,
+            misalignedSelect,
+          };
+        });
+        assert.equal(layout.overflow, false, `${r} horizontal overflow at ${width}px`);
+        const [left, heading, footer] = layout.leftEdges;
+        assert.ok(Math.abs(left - heading) <= 1 && Math.abs(left - footer) <= 1, `${r} inconsistent page edges at ${width}px`);
+        assert.ok(layout.leadLeft == null || Math.abs(layout.leadLeft - heading) <= 1, `${r} intro misaligned at ${width}px`);
+        if (layout.listStyle !== null) assert.equal(layout.listStyle, 'decimal', `${r} missing step markers`);
+        assert.equal(layout.misalignedSelect, false, `${r} misaligned dropdown at ${width}px`);
+        if (layout.bodyStarts.length) {
+          const [first] = layout.bodyStarts;
+          assert.ok(layout.bodyStarts.every((x) => Math.abs(x - first) <= 1), `${r} article bodies start on different columns`);
+          const matched = width >= 896 ? first > heading + 100 : Math.abs(first - heading) <= 1;
+          assert.ok(matched, `${r} incorrect article column layout at ${width}px`);
+        }
       }
     }
-    console.log(`Checked all ${routes.length} routes at 320, 390, 768, 1024, and 1440px.`);
+    console.log(`Checked page edges, text alignment, lists, and controls across all ${routes.length} routes at five widths.`);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -310,13 +341,25 @@ async function run() {
     await mobilePage.getByText('Allow aggressive compression', { exact: true }).tap();
     assert.equal(await mobilePage.getByRole('checkbox', { name: 'Allow aggressive compression' }).isChecked(), true);
     assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await mobilePage.setViewportSize({ width: 320, height: 780 });
+    await mobilePage.getByTestId('file-input').setInputFiles(fixtures.smallJpg);
+    const mobileResult = mobilePage.getByTestId('batch-item');
+    await mobileResult.getByTestId('download-single-btn').waitFor();
+    const row = await mobileResult.boundingBox();
+    for (const action of await mobileResult.getByRole('button').all()) {
+      const box = await action.boundingBox();
+      assert.ok(box.x >= row.x && box.x + box.width <= row.x + row.width, 'Result action overflowed its mobile row');
+    }
     await mobile.close();
-    console.log('Shared dropdown and checkbox touch controls: OK');
+    console.log('Shared dropdown and checkbox touch controls, and narrow result actions: OK');
 
     console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
 
     // TOOL 1: Exact KB Image Compressor
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
+    const primaryFields = await page.locator('.tool-workspace .tool-grid').first().locator(':scope > div').all();
+    const [settings, options] = await Promise.all(primaryFields.map((el) => el.boundingBox()));
+    assert.ok(Math.abs(settings.y - options.y) <= 1 && options.x > settings.x, 'Compressor settings should sit side by side on desktop');
     const keyboardSelect = page.getByRole('combobox', { name: 'Output format' });
     await keyboardSelect.focus();
     await page.keyboard.press('Space');

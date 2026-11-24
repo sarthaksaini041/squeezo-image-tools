@@ -14,8 +14,8 @@ export default function AboutPage() {
     <>
       <SiteHeader currentPath="/about/" />
       <main id="top" className="subpage-main">
-        <section className="tool-shell">
-          <div className="wrap max-w-3xl">
+        <div className="tool-shell">
+          <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">/</span>
@@ -31,13 +31,13 @@ export default function AboutPage() {
               </p>
             </header>
 
-            <div className="space-y-8">
+            <div className="reading-content">
               <section className="tool-seo-section">
                 <h2>Local processing model</h2>
                 <p>
                   Traditional online converters upload your photographs, identity scans, and signatures to cloud queues before returning a link. Squeezo moves decoding, pixel scaling, metadata inspection, and packaging directly onto your device using Web Workers, OffscreenCanvas, and targeted WebAssembly decoders.
                 </p>
-                <p className="mt-3">
+                <p>
                   Heavy codecs such as the libheif HEIC decoder, pdf-lib document builder, exifr metadata parser, and JSZip archiver load dynamically only on the tool pages that require them.
                 </p>
               </section>
@@ -51,7 +51,7 @@ export default function AboutPage() {
 
               <section className="tool-seo-section">
                 <h2>Open-source codec attributions</h2>
-                <ul className="space-y-2 pl-5">
+                <ul>
                   <li>
                     <strong>libheif / heic-to (LGPL-3.0):</strong> Dynamically imported WebAssembly decoder used when converting or compressing HEIC and HEIF images.
                   </li>
@@ -71,7 +71,7 @@ export default function AboutPage() {
               </section>
             </div>
           </div>
-        </section>
+        </div>
       </main>
       <SiteFooter />
     </>

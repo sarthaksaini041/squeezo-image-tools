@@ -68,7 +68,7 @@ export function CompareSlider({
             {beforeLabel}: <strong style={{ color: 'var(--ink)' }}>{formatBytes(originalBytes)}</strong>
           </span>
           <span>
-            {afterLabel}: <strong style={{ color: 'var(--accent)' }}>{formatBytes(afterBlob.size)}</strong>
+            {afterLabel}: <strong style={{ color: 'var(--accent-text)' }}>{formatBytes(afterBlob.size)}</strong>
           </span>
           {naturalDims && (
             <span className="font-mono" style={{ color: 'var(--muted)' }}>
@@ -236,7 +236,7 @@ export function CompareSlider({
         </span>
         <span
           className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded text-xs font-medium pointer-events-none"
-          style={{ background: 'var(--accent)', color: '#ffffff' }}
+          style={{ background: 'var(--accent-text)', color: '#ffffff' }}
         >
           {afterLabel}
         </span>
