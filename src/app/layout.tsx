@@ -1,9 +1,27 @@
 import type { Metadata } from 'next';
+import localFont from 'next/font/local';
 import Script from 'next/script';
 import { SiteMetrics } from '@/components/layout/SiteMetrics';
 import { SITE_NAME } from '@/data/site';
 import { indexable } from '@/lib/seo';
 import './globals.css';
+
+const redditSans = localFont({
+  src: './fonts/reddit-sans-latin.woff2',
+  weight: '400 700',
+  display: 'optional',
+  preload: false,
+  variable: '--squeezo-sans',
+});
+
+const jetBrainsMono = localFont({
+  src: './fonts/jetbrains-mono-latin.woff2',
+  weight: '400 500',
+  display: 'swap',
+  preload: false,
+  adjustFontFallback: false,
+  variable: '--squeezo-mono',
+});
 
 export const metadata: Metadata = {
   applicationName: SITE_NAME,
@@ -19,6 +37,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      className={`${redditSans.variable} ${jetBrainsMono.variable}`}
       data-type="software"
       data-radius="soft"
       data-ground="sand"
@@ -29,12 +48,6 @@ export default function RootLayout({
         <meta name="site-kind" content="software" />
         <meta name="page-type" content="software" />
         <meta name="theme-color" content="#fffdf7" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap"
-          rel="stylesheet"
-        />
         <link rel="stylesheet" href="/assets/ui/cards.css" />
         <link rel="stylesheet" href="/assets/motion/motion.css" />
         <link rel="stylesheet" href="/assets/backgrounds/backgrounds.css" />
@@ -47,9 +60,9 @@ export default function RootLayout({
   --p-accent: #f6cc26; --p-accent-ink: #1e2118; --p-action: #222518; --p-action-ink: #fffdf7;
   --p-inv-bg: #0b0c0e; --p-inv-surface: #17181a; --p-inv-ink: #eef0f3; --p-inv-muted: #8e8f92;
   --p-inv-accent: #eef0f3; --p-inv-accent-ink: #0b0c0e; --p-inv-action: #eef0f3; --p-inv-action-ink: #0b0c0e;
-  --font-display: "Reddit Sans", system-ui, sans-serif;
-  --font-text: "Reddit Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: var(--squeezo-sans), system-ui, sans-serif;
+  --font-text: var(--squeezo-sans), system-ui, sans-serif;
+  --font-mono: var(--squeezo-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 500;
   --display-tracking: -0.03em;
   --display-tracking-xl: -0.04em;

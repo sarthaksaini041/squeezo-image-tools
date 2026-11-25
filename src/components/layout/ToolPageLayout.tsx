@@ -11,40 +11,56 @@ import { siteUrl } from '@/lib/seo';
 interface ToolPageLayoutProps {
   tool: ToolDefinition;
   children: React.ReactNode;
+  parentTool?: ToolDefinition;
+  headings?: { explanation: string; steps: string };
+  contextualLinks?: { href: string; label: string }[];
 }
 
-export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
+export function ToolPageLayout({ tool, children, parentTool, headings, contextualLinks }: ToolPageLayoutProps) {
   const relatedTools = tool.relatedSlugs
     .map((slug) => TOOLS.find((t) => t.slug === slug))
     .filter((t): t is ToolDefinition => Boolean(t));
 
-  const jsonLd = {
+  const url = siteUrl(tool.route);
+  const breadcrumbs = [
+    { name: 'Home', path: '/' },
+    { name: 'Tools', path: '/#tools' },
+    ...(parentTool ? [{ name: parentTool.shortName, path: parentTool.route }] : []),
+    { name: tool.shortName, path: tool.route },
+  ];
+  const jsonLd = url && {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': 'SoftwareApplication',
-        name: `${tool.name} — Squeezo`,
-        applicationCategory: 'MultimediaApplication',
-        operatingSystem: 'Any (Web Browser)',
-        url: siteUrl(tool.route),
+        '@type': 'WebPage',
+        '@id': `${url}#page`,
+        url,
+        name: tool.h1,
         description: tool.seoDescription,
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
+        inLanguage: 'en',
+        breadcrumb: { '@id': `${url}#breadcrumb` },
+        mainEntity: { '@id': `${url}#tool-app` },
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${url}#tool-app`,
+        name: tool.name,
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'Any',
+        browserRequirements: 'Requires JavaScript and a modern web browser.',
+        url: `${url}#tool-app`,
+        description: tool.seoDescription,
+        offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
       },
       {
         '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl('/') },
-          { '@type': 'ListItem', position: 2, name: 'Tools', item: siteUrl('/#tools') },
-          { '@type': 'ListItem', position: 3, name: tool.name, item: siteUrl(tool.route) },
-        ],
+        '@id': `${url}#breadcrumb`,
+        itemListElement: breadcrumbs.map(({ name, path }, index) => ({
+          '@type': 'ListItem', position: index + 1, name, item: siteUrl(path),
+        })),
       },
     ],
   };
-
   return (
     <>
       <SiteHeader currentPath={tool.route} />
@@ -54,13 +70,14 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
         <div className="tool-shell">
           <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <Link href="/#tools">Tools</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page" style={{ color: 'var(--ink)' }}>
-                {tool.shortName}
-              </span>
+              {breadcrumbs.map(({ name, path }, index) => (
+                <React.Fragment key={path}>
+                  {index > 0 && <span aria-hidden="true">/</span>}
+                  {path === tool.route ? (
+                    <span aria-current="page" style={{ color: 'var(--ink)' }}>{name}</span>
+                  ) : <Link href={path}>{name}</Link>}
+                </React.Fragment>
+              ))}
             </nav>
 
             <header className="tool-header tool-header--with-icon" data-enter>
@@ -77,7 +94,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
 
             <article className="tool-article">
               <section className="tool-seo-section">
-                <h2>How it works</h2>
+                <h2>{headings?.explanation ?? 'How it works'}</h2>
                 <div className="tool-section__body">
                   {tool.howItWorks.map((paragraph) => (
                     <p key={paragraph}>{paragraph}</p>
@@ -86,7 +103,7 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
               </section>
 
               <section className="tool-seo-section">
-                <h2>How to use it</h2>
+                <h2>{headings?.steps ?? 'How to use it'}</h2>
                 <div className="tool-section__body">
                   <ol>
                     {tool.steps.map((step) => (
@@ -98,6 +115,17 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
                   )}
                 </div>
               </section>
+
+              {contextualLinks && (
+                <section className="tool-seo-section">
+                  <h2>File size presets</h2>
+                  <ul className="tool-section__body">
+                    {contextualLinks.map(({ href, label }) => (
+                      <li key={href}><Link className="link" href={href} prefetch={false}>{label}</Link></li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <section className="tool-seo-section">
                 <h2>File formats</h2>
@@ -153,10 +181,12 @@ export function ToolPageLayout({ tool, children }: ToolPageLayoutProps) {
       </main>
 
       <SiteFooter />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+        />
+      )}
     </>
   );
 }

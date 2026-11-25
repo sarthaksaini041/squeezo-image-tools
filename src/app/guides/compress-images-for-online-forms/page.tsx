@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
-import { FORM_IMAGE_GUIDE_PATH } from '@/data/site';
+import { kbPresetLinks } from '@/data/kb-compression';
+import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata(
@@ -50,8 +51,13 @@ export default function FormImageGuide() {
                     Use the Cover (crop) option if the source photo and the required dimensions have different proportions.
                   </li>
                   <li>
-                    Open the <Link className="link" href="/tools/compress-image-to-kb/">image compressor</Link>.
-                    Choose a preset such as 20 KB or 50 KB, or enter the form’s stated maximum.
+                    Choose the preset that matches the form’s maximum, or{' '}
+                    <Link className="link" href={KB_COMPRESSOR_PATH}>enter a custom KB limit</Link>.
+                    <ul>
+                      {kbPresetLinks.map(({ href, label }) => (
+                        <li key={href}><Link className="link" href={href} prefetch={false}>{label}</Link></li>
+                      ))}
+                    </ul>
                   </li>
                   <li>
                     Select the form’s required output format. Turn off dimension reduction if the form
@@ -59,7 +65,7 @@ export default function FormImageGuide() {
                   </li>
                   <li>
                     Review the result before downloading. Zoom in on faces and signature strokes, then
-                    check the file size and dimensions shown next to the preview.
+                    check the file size shown with the result. Verify the downloaded file’s dimensions if the form specifies them.
                   </li>
                 </ol>
               </section>

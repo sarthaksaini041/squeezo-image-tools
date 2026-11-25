@@ -1,4 +1,5 @@
 import { pageMetadata } from '@/lib/seo';
+import { kbPresetLinks } from '@/data/kb-compression';
 import { TOOL_MAP } from '@/data/tools';
 import { ToolPageLayout } from '@/components/layout/ToolPageLayout';
 import { ExactKbCompressor } from '@/components/tools/ExactKbCompressor';
@@ -9,7 +10,7 @@ export const metadata = pageMetadata(tool.route, tool.seoTitle, tool.seoDescript
 
 export default function Page() {
   return (
-    <ToolPageLayout tool={tool}>
+    <ToolPageLayout tool={tool} contextualLinks={kbPresetLinks}>
       <ExactKbCompressor />
     </ToolPageLayout>
   );

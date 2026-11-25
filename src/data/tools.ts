@@ -1,4 +1,4 @@
-import { FORM_IMAGE_GUIDE_PATH } from '@/data/site';
+import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
 
 export type ToolCategory = 'compress' | 'convert' | 'documents' | 'privacy';
 
@@ -40,15 +40,15 @@ export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; descripti
 export const TOOLS: ToolDefinition[] = [
   {
     slug: 'compress-image-to-kb',
-    route: '/tools/compress-image-to-kb/',
+    route: KB_COMPRESSOR_PATH,
     name: 'Exact KB Image Compressor',
     shortName: 'Compress to KB',
     cardSummary: 'Compress images to a target size such as 20 KB or 50 KB.',
     category: 'compress',
     categoryLabel: 'Compress',
-    seoTitle: 'Compress Image to 20 KB, 50 KB or 100 KB | Squeezo',
+    seoTitle: 'Compress Image to a Custom KB Limit | Squeezo',
     seoDescription:
-      'Compress JPG, PNG, WebP, AVIF, or HEIC to a KB limit. Check image quality and actual file size before downloading. Processing stays in your browser.',
+      'Set a custom KB limit for JPG, PNG, WebP, AVIF or HEIC files. Compare the result, check the actual file size and download one image or a ZIP.',
     h1: 'Compress an image to a KB limit',
     intro:
       'Set a limit such as 20 KB, 50 KB, or 100 KB, add your images, and check the final size before downloading.',
@@ -73,7 +73,7 @@ export const TOOLS: ToolDefinition[] = [
     steps: [
       'Choose a preset or enter a maximum file size in KB.',
       'Choose an output format and add one or more images.',
-      'Check the resulting file size and preview, then download the images individually or together.',
+      'Check the size next to each filename. Use Preview to compare with the original, then download one image or a ZIP.',
     ],
     technicalNotes: [
       'Enable Allow aggressive compression when the file size matters more than preserving fine detail.',
@@ -93,7 +93,7 @@ export const TOOLS: ToolDefinition[] = [
       {
         question: 'Do my images leave my computer or phone?',
         answer:
-          'No. File decoding, binary search compression, and ZIP packaging execute inside local Web Workers and browser canvas APIs.',
+          'No. Squeezo processes the images on your device. The original files and the results stay in your browser.',
       },
     ],
     relatedSlugs: ['jpg-compressor', 'png-compressor', 'signature-resizer', 'image-resizer'],

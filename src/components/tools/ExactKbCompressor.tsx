@@ -3,22 +3,20 @@
 import { Select, Checkbox } from '@/components/ui';
 
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getSafeConcurrency,
-  replaceFileExtension,
-  runBatchWithConcurrency,
-  runImageTask,
   type BatchItemResult,
   type CompressKbResult,
   type DetectedFormat,
   type OutputFormat,
-} from '@/lib/image-engine';
+} from '@/lib/image-engine/types';
+import { replaceFileExtension } from '@/lib/image-engine/download';
 import { likelyNeedsAggressiveCompression } from '@/lib/image-engine/compression-estimate';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
-import { CompareSlider } from './shared/CompareSlider';
+const CompareSlider = dynamic(() => import('./shared/CompareSlider').then((mod) => mod.CompareSlider), { ssr: false });
 
 const MIN_TARGET_KB = 1;
 const MAX_TARGET_KB = 10240;
@@ -30,9 +28,11 @@ function compressionSettingsKey(kb: number, format: 'auto' | OutputFormat, resiz
   return JSON.stringify([Math.round(kb * 1024), format, resize, aggressive, format === 'jpeg' ? background : null]);
 }
 
-export function ExactKbCompressor() {
-  const [targetKb, setTargetKb] = useState<number>(50);
-  const [outputFormat, setOutputFormat] = useState<'auto' | OutputFormat>('auto');
+export function ExactKbCompressor({ initialSettings }: {
+  initialSettings?: { targetKb: number; outputFormat: 'auto' | OutputFormat };
+}) {
+  const [targetKb, setTargetKb] = useState(initialSettings?.targetKb ?? 50);
+  const [outputFormat, setOutputFormat] = useState<'auto' | OutputFormat>(initialSettings?.outputFormat ?? 'auto');
   const [allowResize, setAllowResize] = useState<boolean>(true);
   const [allowAggressive, setAllowAggressive] = useState(false);
   const [flattenBg, setFlattenBg] = useState<string>('#ffffff');
@@ -52,9 +52,10 @@ export function ExactKbCompressor() {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (initialSettings) return;
     const requestedSize = Number(new URLSearchParams(window.location.search).get('kb'));
     if (KB_PRESETS.includes(requestedSize)) setTargetKb(requestedSize);
-  }, []);
+  }, [initialSettings]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -74,8 +75,20 @@ export function ExactKbCompressor() {
 
       const targetMaxBytes = Math.round(kb * 1024);
       // Per-batch consent does not change the saved form settings or invalidate earlier results.
-    const settingsKey = compressionSettingsKey(kb, fmt, resize, aggressive, bg);
+      const settingsKey = compressionSettingsKey(kb, fmt, resize, aggressive, bg);
 
+      const engine = await import('@/lib/image-engine/worker-pool').catch(() => null);
+      if (ctrl.signal.aborted) return;
+      if (!engine) {
+        const batchIds = new Set(newItems.map(({ id }) => id));
+        setItems((previous) => previous.map((item) => batchIds.has(item.id)
+          ? { ...item, status: 'error', error: 'The compressor could not load. Please try again.' }
+          : item));
+        setIsProcessing(false);
+        return;
+      }
+
+      const { getSafeConcurrency, runBatchWithConcurrency, runImageTask } = engine;
       await runBatchWithConcurrency(
         newItems,
         async (item) => {
@@ -418,9 +431,9 @@ export function ExactKbCompressor() {
         aria-describedby="kb-confirmation-description"
         onClose={handleConfirmationClose}
       >
-        <h1 id="kb-confirmation-title" className="text-xl font-semibold">
+        <h2 id="kb-confirmation-title" className="text-xl font-semibold">
           {confirmation?.multiple ? 'Make these images smaller?' : 'Make this image smaller?'}
-        </h1>
+        </h2>
         <p id="kb-confirmation-description" className="mt-2 text-sm">
           {confirmation?.multiple ? (
             <>Some images may be larger than {confirmation.kb} KB. To get them smaller, they may look a little less sharp.</>

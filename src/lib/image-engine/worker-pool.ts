@@ -1,4 +1,4 @@
-import { executeImageTask, type WorkerTaskPayload } from './worker';
+import type { WorkerTaskPayload } from './worker';
 
 export function getSafeConcurrency(): number {
   if (typeof navigator === 'undefined') return 2;
@@ -131,6 +131,8 @@ export async function runImageTask<T = unknown>(
     }
   }
 
+  const { executeImageTask } = await import('./worker');
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   return (await executeImageTask(payload)) as T;
 }
 

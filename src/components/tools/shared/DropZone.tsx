@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Plus, AlertCircle, X } from 'lucide-react';
-import { validateImageFile, type DetectedFormat, MAX_FILE_BYTES } from '@/lib/image-engine';
+import { validateImageFile, MAX_FILE_BYTES } from '@/lib/image-engine/magic-bytes';
+import type { DetectedFormat } from '@/lib/image-engine/types';
 
 interface DropZoneProps {
   accept: string;

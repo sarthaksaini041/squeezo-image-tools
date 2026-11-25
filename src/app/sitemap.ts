@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { kbPresetLinks } from '@/data/kb-compression';
 import { TOOLS } from '@/data/tools';
 import { FORM_IMAGE_GUIDE_PATH } from '@/data/site';
 import { indexable, siteUrl } from '@/lib/seo';
@@ -10,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const routes = [
     '/', '/about/', '/contact/', '/privacy/', '/terms/', FORM_IMAGE_GUIDE_PATH,
+    ...kbPresetLinks.map(({ href }) => href),
     ...TOOLS.map((tool) => tool.route),
   ];
   return routes.flatMap((route) => {

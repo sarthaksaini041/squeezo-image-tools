@@ -4,13 +4,13 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { HeroToolDirectory } from '@/components/home/HeroToolDirectory';
 import { Button } from '@/components/ui';
-import { FORM_IMAGE_GUIDE_PATH, SITE_NAME } from '@/data/site';
+import { KB_PRESETS_FOR_SEARCH, kbPresetPath } from '@/data/kb-compression';
+import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH, SITE_NAME } from '@/data/site';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 
 const title = 'Free Online Image Tools – Compress, Resize & Convert | Squeezo';
 const description =
   'Compress photos to a KB limit, resize images, convert HEIC and WebP, make passport photos, or remove EXIF data. Free tools that run in your browser.';
-const compressorPath = '/tools/compress-image-to-kb/';
 
 export const metadata = pageMetadata('/', title, description);
 
@@ -33,7 +33,7 @@ export default function HomePage() {
               <h1 id="hero-h">Free online image tools</h1>
               <p className="hero__lead">Compress, resize, and convert photos with 12 browser-based tools.</p>
               <div className="home-hero__actions">
-                <Button href={compressorPath}>Compress an image <ArrowRight size={18} aria-hidden="true" /></Button>
+                <Button href={KB_COMPRESSOR_PATH}>Compress an image <ArrowRight size={18} aria-hidden="true" /></Button>
                 <Link className="site-text-action" href="#tools">Browse all tools <ArrowDown size={17} aria-hidden="true" /></Link>
               </div>
               <p className="home-hero__privacy">
@@ -52,9 +52,9 @@ export default function HomePage() {
                 </div>
                 <p className="home-preset-panel__label" id="hero-file-size">Maximum file size</p>
                 <div className="home-preset-panel__options" role="group" aria-labelledby="hero-file-size">
-                  {[20, 50, 100].map((kb) => (
-                    <Link href={`${compressorPath}?kb=${kb}`} key={kb} aria-label={`Compress to ${kb} KB`}>
-                      {kb} KB
+                  {KB_PRESETS_FOR_SEARCH.map((preset) => (
+                    <Link href={kbPresetPath(preset)} key={preset.targetKb} prefetch={false} aria-label={`Compress to ${preset.targetKb} KB`}>
+                      {preset.targetKb} KB
                     </Link>
                   ))}
                 </div>
@@ -84,7 +84,7 @@ export default function HomePage() {
             <div className="home-help__answers">
               <details className="site-disclosure">
                 <summary>Can I keep a PNG background transparent?</summary>
-                <p>Yes. Use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={compressorPath}>file-size compressor</Link>.</p>
+                <p>Yes. Use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={KB_COMPRESSOR_PATH}>file-size compressor</Link>.</p>
               </details>
               <details className="site-disclosure">
                 <summary>Which tools can prepare application images?</summary>

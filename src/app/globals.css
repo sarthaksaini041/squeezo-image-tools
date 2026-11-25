@@ -1870,8 +1870,8 @@ main.home-main > section > .wrap.home-help__inner {
 }
 
 @media (max-width: 639px) {
-  [data-tool="compress-image-to-kb"] .tool-shell > .wrap {
-    width: calc(100% - 24px);
+  body:has([data-tool="compress-image-to-kb"]) {
+    --gut: 12px;
   }
 
   [data-tool="compress-image-to-kb"] .tool-workspace {

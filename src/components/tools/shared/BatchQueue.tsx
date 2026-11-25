@@ -7,8 +7,8 @@ import {
   downloadFilesAsZip,
   formatBytes,
   triggerBlobDownload,
-  type BatchItemResult,
-} from '@/lib/image-engine';
+} from '@/lib/image-engine/download';
+import type { BatchItemResult } from '@/lib/image-engine/types';
 import { trackEvent } from '@/lib/analytics';
 
 interface BatchQueueProps {
