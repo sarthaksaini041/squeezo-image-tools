@@ -9,6 +9,7 @@ import {
   validateImageFile,
   type BatchItemResult,
 } from '@/lib/image-engine';
+import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
@@ -103,6 +104,7 @@ export function HeicToJpg() {
             setSelectedId((cur) => cur || item.id);
           },
           onItemError: (idx, err) => {
+            if (ctrl.signal.aborted) return;
             const id = batch[idx].id;
             trackEvent({ name: 'process_error', tool: 'heic-to-jpg', errorType: err.message });
             setItems((prev) =>
@@ -120,6 +122,7 @@ export function HeicToJpg() {
         }
       );
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setItems((prev) =>
         prev.map((x) =>
           x.status === 'queued' || x.status === 'processing'
@@ -128,7 +131,7 @@ export function HeicToJpg() {
         )
       );
     } finally {
-      setIsProcessing(false);
+      if (abortRef.current === ctrl) setIsProcessing(false);
     }
   }, []);
 
@@ -151,7 +154,7 @@ export function HeicToJpg() {
     void processBatch(reset, quality);
   };
 
-  const activeItem = items.find((i) => i.id === selectedId) || items.find((i) => i.status === 'done');
+  const activeItem = items.find((i) => i.id === selectedId && i.status === 'done') ?? items.find((i) => i.status === 'done');
   const activeBeforeBlob = activeItem ? previewBlobs[activeItem.id] : undefined;
 
   return (
@@ -212,6 +215,7 @@ export function HeicToJpg() {
         onCancel={() => {
           abortRef.current?.abort();
           setIsProcessing(false);
+          setItems(cancelPendingBatchItems);
         }}
         onRemoveItem={(id) => {
           setItems((prev) => prev.filter((x) => x.id !== id));
@@ -229,7 +233,7 @@ export function HeicToJpg() {
       />
 
       {activeItem && activeItem.status === 'done' && activeItem.outputBlob && activeBeforeBlob && (
-        <div className="tool-panel space-y-2">
+        <div id="tool-comparison" className="tool-panel space-y-2">
           <div className="flex justify-between text-xs" style={{ color: 'var(--muted)' }}>
             <span>Converted JPG preview ({activeItem.outputWidth}×{activeItem.outputHeight} px)</span>
             <span>{formatBytes(activeItem.outputBlob.size)}</span>

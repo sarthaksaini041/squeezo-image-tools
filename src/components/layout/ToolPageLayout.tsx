@@ -22,6 +22,8 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
     .filter((t): t is ToolDefinition => Boolean(t));
 
   const url = siteUrl(tool.route);
+  const example = tool.exampleImages?.[0];
+  const exampleUrl = example && siteUrl(example.path);
   const breadcrumbs = [
     { name: 'Home', path: '/' },
     { name: 'Tools', path: '/#tools' },
@@ -40,6 +42,10 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
         inLanguage: 'en',
         breadcrumb: { '@id': `${url}#breadcrumb` },
         mainEntity: { '@id': `${url}#tool-app` },
+        primaryImageOfPage: exampleUrl && {
+          '@type': 'ImageObject', contentUrl: exampleUrl,
+          width: example.width, height: example.height, caption: example.alt,
+        },
       },
       {
         '@type': 'WebApplication',
@@ -50,6 +56,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
         browserRequirements: 'Requires JavaScript and a modern web browser.',
         url: `${url}#tool-app`,
         description: tool.seoDescription,
+        image: exampleUrl,
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
       },
       {

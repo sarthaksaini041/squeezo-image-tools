@@ -1,4 +1,6 @@
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
+import { backgroundRemovalExamples } from '@/data/background-removal';
+import type { PageImage } from '@/lib/seo';
 
 export type ToolCategory = 'compress' | 'convert' | 'documents' | 'privacy';
 
@@ -27,6 +29,7 @@ export interface ToolDefinition {
   technicalNotes: string[];
   faqs: ToolFaq[];
   relatedSlugs: string[];
+  exampleImages?: readonly PageImage[];
   guide?: { href: string; label: string };
 }
 
@@ -98,6 +101,56 @@ export const TOOLS: ToolDefinition[] = [
     ],
     relatedSlugs: ['jpg-compressor', 'png-compressor', 'signature-resizer', 'image-resizer'],
     guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  {
+    slug: 'remove-image-background',
+    route: '/tools/remove-image-background/',
+    name: 'AI Background Remover',
+    shortName: 'Remove Background',
+    cardSummary: 'Remove a photo background and save a transparent PNG.',
+    category: 'compress',
+    categoryLabel: 'Edit',
+    seoTitle: 'Free Image Background Remover Online | Squeezo',
+    seoDescription: 'Remove image backgrounds online for free. Save a transparent PNG or replace the background with a solid color. Edit up to 8 photos privately in your browser.',
+    h1: 'Remove the background from an image',
+    intro: 'Make a transparent PNG or replace a photo background with a solid color. Free to use, with no account required.',
+    keywords: [
+      'free ai background remover', 'remove image background', 'remove background from photo',
+      'make transparent png', 'remove product photo background', 'change image background color',
+      'bulk background removal', 'erase background', 'remove background from jpg',
+      'white background for product photos',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF'],
+    outputFormats: ['PNG', 'WebP', 'JPG with a solid background', 'ZIP for multiple images'],
+    howItWorks: [
+      'Squeezo detects the main subject and clears the area around it. A photo with good contrast between the subject and background is easier to cut out. Compare Original and Cutout to spot anything the tool missed.',
+      'Keep the background transparent if you plan to place the cutout on a slide, a design, or another photo. For product listings that require a white background, choose White and check the edges against it before exporting as JPG.',
+    ],
+    steps: [
+      'Choose up to eight JPG, PNG, WebP, or AVIF images.',
+      'Open Refine edges to erase leftover background or restore missing parts of the subject.',
+      'Choose Transparent, White, or a custom color. Download the finished image or save multiple cutouts in one ZIP.',
+    ],
+    technicalNotes: [
+      'Each input can be up to 100 MB and 50 megapixels. The first edit downloads the background remover. Your photos stay on your device.',
+      'Exports keep the original proportions, with a maximum of 4,096 pixels on the longest side.',
+    ],
+    faqs: [
+      {
+        question: 'Can I remove a JPG background and save a transparent PNG?',
+        answer: 'Yes. Add the JPG, keep Transparent selected, and choose PNG as the download format. WebP also supports transparency. Choose a solid color if you need a JPG output.',
+      },
+      {
+        question: 'What if the cutout misses hair, fur, or a thin edge?',
+        answer: 'Open Refine edges and use the Restore brush on the missing area. A smaller brush helps around fine edges. Use Erase to remove leftover background.',
+      },
+      {
+        question: 'Can I remove backgrounds from multiple photos at once?',
+        answer: 'Yes. Add up to eight images and review each cutout before downloading a ZIP. For a set of product photos, choose White and JPG once to apply those export settings across the batch.',
+      },
+    ],
+    relatedSlugs: ['png-compressor', 'image-resizer', 'compress-image-to-kb'],
+    exampleImages: [backgroundRemovalExamples.cutout, backgroundRemovalExamples.original],
   },
   {
     slug: 'jpg-compressor',
@@ -202,7 +255,7 @@ export const TOOLS: ToolDefinition[] = [
           'Use Lossy Quantized (128 or 256 colors) for web UI graphics, illustrations, and screenshots where cutting file weight by 50%–75% matters more than keeping millions of subtle shades.',
       },
     ],
-    relatedSlugs: ['compress-image-to-kb', 'favicon-generator', 'image-resizer', 'webp-to-jpg'],
+    relatedSlugs: ['compress-image-to-kb', 'remove-image-background', 'favicon-generator', 'image-resizer'],
   },
   {
     slug: 'image-resizer',
@@ -254,7 +307,7 @@ export const TOOLS: ToolDefinition[] = [
           'Yes. High-quality bicubic smoothing and progressive halving keep downscaled typography and fine edges legible.',
       },
     ],
-    relatedSlugs: ['compress-image-to-kb', 'passport-photo-maker', 'signature-resizer', 'jpg-compressor'],
+    relatedSlugs: ['compress-image-to-kb', 'remove-image-background', 'passport-photo-maker', 'jpg-compressor'],
   },
   {
     slug: 'jpg-to-webp',

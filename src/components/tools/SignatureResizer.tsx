@@ -411,7 +411,7 @@ export function SignatureResizer() {
               >
                 {SIGNATURE_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.examName} ({p.widthPx}×{p.heightPx}px · {p.minKb}–{p.maxKb} KB)
+                    {p.examName}
                   </option>
                 ))}
                 <option value="custom">Custom pixel dimensions &amp; KB limit</option>
@@ -448,21 +448,24 @@ export function SignatureResizer() {
                     <span style={{ color: 'var(--muted)' }}>Print DPI:</span> <strong>{activeDpi} DPI</strong>
                   </div>
                 </div>
-                <p className="m-0 leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  {activePreset.dimensionRuleNote}. {activePreset.inkRuleNote}
-                </p>
-                <div className="pt-1 border-t border-black/10">
-                  <a
-                    href={activePreset.officialSourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 underline"
-                    style={{ color: 'var(--accent-text)' }}
-                  >
-                    Official portal: {activePreset.officialSourceName}
-                    <ExternalLink size={12} />
-                  </a>
-                </div>
+                <details className="border-t border-black/10">
+                  <summary className="py-2 cursor-pointer">Photo and ink requirements</summary>
+                  <p className="m-0 leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {activePreset.dimensionRuleNote}. {activePreset.inkRuleNote}
+                  </p>
+                  <div className="pt-1 border-t border-black/10">
+                    <a
+                      href={activePreset.officialSourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      Official portal: {activePreset.officialSourceName}
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </details>
               </div>
             ) : (
               <div className="tool-grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -11,3 +11,6 @@ playwright-report/
 test-results/
 .DS_Store
 .tmp-e2e/
+
+# Generated ONNX Runtime assets
+/public/models/ort-*/

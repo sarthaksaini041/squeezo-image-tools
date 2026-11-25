@@ -10,6 +10,7 @@ import {
   validateImageFile,
   type BatchItemResult,
 } from '@/lib/image-engine';
+import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
@@ -76,13 +77,14 @@ export function JpgToWebp() {
           setSelectedId((cur) => cur || item.id);
         },
         onItemError: (idx, err) => {
+          if (ctrl.signal.aborted) return;
           const id = batch[idx].id;
           setItems((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'error', error: err.message } : x)));
         },
       }
     );
 
-    setIsProcessing(false);
+    if (abortRef.current === ctrl) setIsProcessing(false);
   }, []);
 
   const handleFilesAccepted = (files: File[]) => {
@@ -104,7 +106,7 @@ export function JpgToWebp() {
     void processBatch(reset, quality, sharpYuv);
   };
 
-  const activeItem = items.find((i) => i.id === selectedId) || items.find((i) => i.status === 'done');
+  const activeItem = items.find((i) => i.id === selectedId && i.status === 'done') ?? items.find((i) => i.status === 'done');
 
   return (
     <div className="space-y-6">
@@ -169,6 +171,7 @@ export function JpgToWebp() {
         onCancel={() => {
           abortRef.current?.abort();
           setIsProcessing(false);
+          setItems(cancelPendingBatchItems);
         }}
         onRemoveItem={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
         onClearAll={() => {
@@ -178,7 +181,7 @@ export function JpgToWebp() {
       />
 
       {activeItem && activeItem.status === 'done' && activeItem.outputBlob && (
-        <div className="tool-panel">
+        <div id="tool-comparison" className="tool-panel">
           <CompareSlider beforeBlob={activeItem.originalFile} afterBlob={activeItem.outputBlob} beforeLabel="JPG" afterLabel="WebP" />
         </div>
       )}

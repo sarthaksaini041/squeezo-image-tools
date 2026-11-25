@@ -1,0 +1,104 @@
+import type { AlphaMask } from './protocol';
+
+const MAX_EXPORT_EDGE = 4096;
+
+export type Point = { x: number; y: number };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; points: Point[] };
+export type ExportFormat = 'png' | 'webp' | 'jpeg';
+export type Background = 'transparent' | string;
+
+export function makeMaskImage(mask: AlphaMask) {
+  const canvas = document.createElement('canvas');
+  canvas.width = mask.width;
+  canvas.height = mask.height;
+  const context = canvas.getContext('2d')!;
+  const image = context.createImageData(mask.width, mask.height);
+  for (let i = 0; i < mask.bytes.length; i++) image.data[i * 4 + 3] = mask.bytes[i];
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+export function fitImage(width: number, height: number, limit: number) {
+  const scale = Math.min(1, limit / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+export function paintCutout(
+  output: HTMLCanvasElement,
+  scratch: HTMLCanvasElement,
+  source: CanvasImageSource,
+  baseMask: HTMLCanvasElement,
+  strokes: Stroke[],
+  background: Background,
+) {
+  const { width, height } = output;
+  if (scratch.width !== width) scratch.width = width;
+  if (scratch.height !== height) scratch.height = height;
+  const mask = scratch.getContext('2d')!;
+  mask.globalCompositeOperation = 'source-over';
+  mask.clearRect(0, 0, width, height);
+  mask.drawImage(baseMask, 0, 0, width, height);
+  mask.lineCap = 'round';
+  mask.lineJoin = 'round';
+  for (const stroke of strokes) {
+    const start = stroke.points[0];
+    if (!start) continue;
+    const diameter = Math.max(1, stroke.size * Math.min(width, height));
+    mask.globalCompositeOperation = stroke.mode === 'erase' ? 'destination-out' : 'source-over';
+    mask.lineWidth = diameter;
+    mask.strokeStyle = '#fff';
+    mask.fillStyle = '#fff';
+    mask.beginPath();
+    if (stroke.points.length > 1) {
+      mask.moveTo(start.x * width, start.y * height);
+      for (let index = 1; index < stroke.points.length; index++) {
+        const point = stroke.points[index];
+        mask.lineTo(point.x * width, point.y * height);
+      }
+      mask.stroke();
+    } else {
+      mask.arc(start.x * width, start.y * height, diameter / 2, 0, Math.PI * 2);
+      mask.fill();
+    }
+  }
+
+  const context = output.getContext('2d')!;
+  context.globalCompositeOperation = 'source-over';
+  context.clearRect(0, 0, width, height);
+  context.drawImage(source, 0, 0, width, height);
+  context.globalCompositeOperation = 'destination-in';
+  context.drawImage(scratch, 0, 0);
+  if (background !== 'transparent') {
+    context.globalCompositeOperation = 'destination-over';
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+  }
+  context.globalCompositeOperation = 'source-over';
+}
+
+export async function exportCutout(
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat,
+) {
+  const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const output = document.createElement('canvas');
+  const scratch = document.createElement('canvas');
+  try {
+    const { width, height } = fitImage(source.width, source.height, MAX_EXPORT_EDGE);
+    output.width = width;
+    output.height = height;
+    paintCutout(output, scratch, source, makeMaskImage(mask), strokes,
+      format === 'jpeg' && background === 'transparent' ? '#ffffff' : background);
+    const type = `image/${format}`;
+    const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, type, 0.92));
+    if (blob?.type === type) return blob;
+    if (format === 'webp') {
+      const { encodeWebpRgba } = await import('../image-engine/codecs');
+      const data = output.getContext('2d')!.getImageData(0, 0, width, height).data;
+      return (await encodeWebpRgba(data, width, height, { quality: 0.92 })).blob;
+    }
+    throw new Error('This image could not be saved. Try PNG or a smaller image.');
+  } finally {
+    source.close();
+    output.width = output.height = scratch.width = scratch.height = 0;
+  }
+}

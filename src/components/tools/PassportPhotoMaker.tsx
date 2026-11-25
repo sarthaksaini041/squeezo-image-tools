@@ -659,7 +659,7 @@ export function PassportPhotoMaker() {
                 setOffsetX(Math.max(-1, Math.min(1, dragState.current.origOx + dx)));
                 setOffsetY(Math.max(-1, Math.min(1, dragState.current.origOy + dy)));
               }}
-              onPointerUp={() => {
+              onLostPointerCapture={() => {
                 dragState.current.active = false;
               }}
               className="max-w-full rounded border border-black/15 cursor-move touch-none shadow-sm"

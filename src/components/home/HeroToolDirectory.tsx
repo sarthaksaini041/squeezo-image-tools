@@ -44,7 +44,7 @@ export function HeroToolDirectory() {
   }, [activeCategory, query]);
 
   return (
-    <div className="brim-hero-dir ui ui-brim-dir" aria-label="All 12 image utilities">
+    <div className="brim-hero-dir ui ui-brim-dir" aria-label={`All ${TOOLS.length} image utilities`}>
       <div className="brim-hero-bar">
         <div className="brim-tabs" role="group" aria-label="Filter tools by category">
           <button
@@ -105,7 +105,7 @@ export function HeroToolDirectory() {
             }}
             className="link"
           >
-            Show all 12 tools
+            Show all {TOOLS.length} tools
           </button>
         </div>
       ) : (

@@ -6,11 +6,12 @@ import { HeroToolDirectory } from '@/components/home/HeroToolDirectory';
 import { Button } from '@/components/ui';
 import { KB_PRESETS_FOR_SEARCH, kbPresetPath } from '@/data/kb-compression';
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH, SITE_NAME } from '@/data/site';
+import { TOOLS } from '@/data/tools';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 
 const title = 'Free Online Image Tools – Compress, Resize & Convert | Squeezo';
 const description =
-  'Compress photos to a KB limit, resize images, convert HEIC and WebP, make passport photos, or remove EXIF data. Free tools that run in your browser.';
+  'Compress photos to a KB limit, resize images, remove photo backgrounds, and convert HEIC and WebP. Free tools that run in your browser.';
 
 export const metadata = pageMetadata('/', title, description);
 
@@ -31,7 +32,7 @@ export default function HomePage() {
           <div className="wrap home-hero__inner">
             <div className="home-hero__copy">
               <h1 id="hero-h">Free online image tools</h1>
-              <p className="hero__lead">Compress, resize, and convert photos with 12 browser-based tools.</p>
+              <p className="hero__lead">Compress, edit, and convert photos with {TOOLS.length} browser-based tools.</p>
               <div className="home-hero__actions">
                 <Button href={KB_COMPRESSOR_PATH}>Compress an image <ArrowRight size={18} aria-hidden="true" /></Button>
                 <Link className="site-text-action" href="#tools">Browse all tools <ArrowDown size={17} aria-hidden="true" /></Link>
@@ -83,8 +84,8 @@ export default function HomePage() {
             </div>
             <div className="home-help__answers">
               <details className="site-disclosure">
-                <summary>Can I keep a PNG background transparent?</summary>
-                <p>Yes. Use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={KB_COMPRESSOR_PATH}>file-size compressor</Link>.</p>
+                <summary>How do I make or keep a PNG background transparent?</summary>
+                <p>Use the <Link href="/tools/remove-image-background/">image background remover</Link> to make a transparent PNG. If your PNG is already transparent, use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={KB_COMPRESSOR_PATH}>file-size compressor</Link> to keep it that way.</p>
               </details>
               <details className="site-disclosure">
                 <summary>Which tools can prepare application images?</summary>

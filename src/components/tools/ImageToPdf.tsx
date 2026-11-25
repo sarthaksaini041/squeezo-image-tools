@@ -2,7 +2,7 @@
 
 import { Select } from '@/components/ui';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Trash2, FileText, Download } from 'lucide-react';
 import {
   bitmapToImageData,
@@ -12,7 +12,6 @@ import {
   formatBytes,
   optimizePngRgba,
   triggerBlobDownload,
-  validateImageFile,
   type DetectedFormat,
 } from '@/lib/image-engine';
 import { trackEvent } from '@/lib/analytics';
@@ -50,45 +49,63 @@ export function ImageToPdf() {
   const [embedMode, setEmbedMode] = useState<EmbedMode>('original');
   const [quality, setQuality] = useState<number>(88);
   const [building, setBuilding] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const busy = building || preparing;
+  const previewUrls = useRef(new Set<string>());
+  const mounted = useRef(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastPdfInfo, setLastPdfInfo] = useState<{ bytes: number; pages: number } | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
+    const urls = previewUrls.current;
     return () => {
-      pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      mounted.current = false;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleFilesAccepted = async (files: File[]) => {
+  const handleFilesAccepted = async (files: File[], formats: DetectedFormat[]) => {
     setErrorMsg(null);
+    setPreparing(true);
     trackEvent({ name: 'files_added', tool: 'image-to-pdf', count: files.length });
     const nextPages: PdfPageItem[] = [];
+    const failures: string[] = [];
 
-    for (const file of files) {
-      const val = await validateImageFile(file, ['jpeg', 'png', 'webp']);
-      if (!val.valid) continue;
-      const decoded = await decodeImageBlob(file);
-      const url = URL.createObjectURL(file);
-      nextPages.push({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        file,
-        format: val.format,
-        previewUrl: url,
-        width: decoded.width,
-        height: decoded.height,
-        hasAlpha: decoded.hasAlpha,
-      });
-      decoded.bitmap.close();
+    for (const [index, file] of files.entries()) {
+      try {
+        const { bitmap, width, height, hasAlpha } = await decodeImageBlob(file);
+        bitmap.close();
+        if (!mounted.current) return;
+        const previewUrl = URL.createObjectURL(file);
+        previewUrls.current.add(previewUrl);
+        nextPages.push({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          format: formats[index],
+          previewUrl,
+          width,
+          height,
+          hasAlpha,
+        });
+      } catch {
+        failures.push(file.name);
+      }
     }
 
-    setPages((prev) => [...prev, ...nextPages]);
+    if (!mounted.current) return;
+    setPages((previous) => [...previous, ...nextPages]);
+    if (nextPages.length) setLastPdfInfo(null);
+    if (failures.length) setErrorMsg(`Could not open ${failures.join(', ')}. ${nextPages.length ? 'The other images were added.' : 'Choose a readable JPG, PNG, or WebP.'}`);
+    setPreparing(false);
   };
 
   const movePage = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
-    if (target < 0 || target >= pages.length) return;
+    if (busy || target < 0 || target >= pages.length) return;
+    setLastPdfInfo(null);
     setPages((prev) => {
       const copy = [...prev];
       const [item] = copy.splice(idx, 1);
@@ -98,22 +115,24 @@ export function ImageToPdf() {
   };
 
   const removePage = (id: string) => {
-    setPages((prev) => {
-      const found = prev.find((p) => p.id === id);
-      if (found) URL.revokeObjectURL(found.previewUrl);
-      return prev.filter((p) => p.id !== id);
-    });
+    const removed = pages.find((page) => page.id === id);
+    if (!removed || busy) return;
+    URL.revokeObjectURL(removed.previewUrl);
+    previewUrls.current.delete(removed.previewUrl);
+    setPages((previous) => previous.filter((page) => page.id !== id));
+    setLastPdfInfo(null);
   };
 
   const clearAll = () => {
-    pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrls.current.clear();
     setPages([]);
     setLastPdfInfo(null);
     setErrorMsg(null);
   };
 
   const generatePdf = async () => {
-    if (pages.length === 0 || building) return;
+    if (pages.length === 0 || busy) return;
     setBuilding(true);
     setErrorMsg(null);
 
@@ -349,30 +368,34 @@ export function ImageToPdf() {
         multiple
         allowedFormats={['jpeg', 'png', 'webp']}
         formatHint="JPG, PNG, WebP (one image per PDF page)"
-        disabled={building}
-        onFilesAccepted={(files) => void handleFilesAccepted(files)}
+        compact={pages.length > 0}
+        disabled={busy}
+        onFilesAccepted={handleFilesAccepted}
       />
 
+      {preparing && <p role="status" className="text-sm">Opening images…</p>}
+
       {errorMsg && (
-        <div role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">
+        <div role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm break-words">
           {errorMsg}
         </div>
       )}
 
       {pages.length > 0 && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="pdf-page-toolbar flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm" style={{ color: 'var(--muted)' }}>
-              {pages.length} {pages.length === 1 ? 'page' : 'pages'} ready · Drag cards or use arrows to reorder
+              {pages.length} {pages.length === 1 ? 'page' : 'pages'} ready
+              <span className="pdf-page-order-hint"> · Drag cards or use arrows to reorder</span>
             </span>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={clearAll} disabled={building} className="tool-btn tool-btn--secondary tool-btn--sm">
+            <div className="pdf-export-actions flex flex-wrap gap-2">
+              <button type="button" onClick={clearAll} disabled={busy} className="tool-btn tool-btn--secondary tool-btn--sm">
                 Clear pages
               </button>
               <button
                 type="button"
                 onClick={() => void generatePdf()}
-                disabled={building}
+                disabled={busy}
                 className="tool-btn tool-btn--primary"
                 data-testid="generate-pdf-btn"
               >
@@ -384,13 +407,13 @@ export function ImageToPdf() {
 
           {lastPdfInfo && (
             <div
-              className="tool-alert-success p-3.5 rounded-lg flex items-center justify-between text-sm"
+              className="tool-alert-success p-3.5 rounded-lg flex flex-wrap gap-2 items-center justify-between text-sm"
               data-testid="pdf-result-banner"
             >
               <span>
                 PDF generated: <strong>{lastPdfInfo.pages} pages</strong> ({formatBytes(lastPdfInfo.bytes)})
               </span>
-              <button type="button" onClick={() => void generatePdf()} className="tool-btn tool-btn--secondary tool-btn--sm">
+              <button type="button" onClick={() => void generatePdf()} disabled={busy} className="tool-btn tool-btn--secondary tool-btn--sm">
                 <Download size={14} aria-hidden="true" />
                 Save again
               </button>
@@ -401,11 +424,12 @@ export function ImageToPdf() {
             {pages.map((p, index) => (
               <div
                 key={p.id}
-                draggable
+                draggable={!busy}
                 onDragStart={() => setDragIndex(index)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => {
-                  if (dragIndex === null || dragIndex === index) return;
+                  if (busy || dragIndex === null || dragIndex === index) return;
+                  setLastPdfInfo(null);
                   setPages((prev) => {
                     const copy = [...prev];
                     const [moved] = copy.splice(dragIndex, 1);
@@ -414,10 +438,11 @@ export function ImageToPdf() {
                   });
                   setDragIndex(null);
                 }}
-                className="tool-panel flex flex-col gap-3 cursor-grab"
+                onDragEnd={() => setDragIndex(null)}
+                className="pdf-page-card tool-panel flex flex-col gap-3 cursor-grab"
                 data-testid="pdf-page-card"
               >
-                <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
+                <div className="pdf-page-caption flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
                   <span className="font-mono font-medium" style={{ color: 'var(--accent-text)' }}>
                     Page {index + 1}
                   </span>
@@ -427,11 +452,8 @@ export function ImageToPdf() {
                 </div>
 
                 <div
-                  className="bg-white rounded border border-black/10 flex items-center justify-center overflow-hidden mx-auto w-full"
-                  style={{
-                    height: '200px',
-                    padding: `${Math.min(20, marginMm * 0.7)}px`,
-                  }}
+                  className="pdf-page-preview bg-white rounded border border-black/10 flex items-center justify-center overflow-hidden mx-auto w-full"
+                  style={{ '--pdf-preview-padding': `${Math.min(20, marginMm * 0.7)}px` } as React.CSSProperties}
                 >
                   <img
                     src={p.previewUrl}
@@ -440,36 +462,37 @@ export function ImageToPdf() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs truncate" style={{ color: 'var(--ink)' }}>
+                <div className="pdf-page-actions flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink)' }}>
                     {p.file.name}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => movePage(index, -1)}
-                      disabled={index === 0}
+                      disabled={busy || index === 0}
                       aria-label={`Move ${p.file.name} earlier`}
                       className="tool-btn tool-btn--secondary tool-btn--sm"
                     >
-                      <ArrowUp size={13} />
+                      <ArrowUp size={13} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => movePage(index, 1)}
-                      disabled={index === pages.length - 1}
+                      disabled={busy || index === pages.length - 1}
                       aria-label={`Move ${p.file.name} later`}
                       className="tool-btn tool-btn--secondary tool-btn--sm"
                     >
-                      <ArrowDown size={13} />
+                      <ArrowDown size={13} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => removePage(p.id)}
+                      disabled={busy}
                       aria-label={`Remove ${p.file.name}`}
                       className="tool-btn tool-btn--secondary tool-btn--sm"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={13} aria-hidden="true" />
                     </button>
                   </div>
                 </div>

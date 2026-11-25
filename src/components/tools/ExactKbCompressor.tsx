@@ -11,6 +11,7 @@ import {
   type DetectedFormat,
   type OutputFormat,
 } from '@/lib/image-engine/types';
+import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { replaceFileExtension } from '@/lib/image-engine/download';
 import { likelyNeedsAggressiveCompression } from '@/lib/image-engine/compression-estimate';
 import { trackEvent } from '@/lib/analytics';
@@ -251,9 +252,7 @@ export function ExactKbCompressor({ initialSettings }: {
   const handleCancel = () => {
     abortRef.current?.abort();
     setIsProcessing(false);
-    setItems((prev) =>
-      prev.map((i) => (i.status === 'queued' || i.status === 'processing' ? { ...i, status: 'cancelled' } : i))
-    );
+    setItems(cancelPendingBatchItems);
   };
 
   const adjustTarget = (delta: number) => {

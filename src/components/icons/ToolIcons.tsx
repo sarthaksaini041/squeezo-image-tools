@@ -1,4 +1,5 @@
 import React from 'react';
+import { ScanLine } from 'lucide-react';
 
 interface ToolIconProps {
   slug: string;
@@ -20,6 +21,8 @@ export function ToolIcon({ slug, size = 24, className }: ToolIconProps) {
   };
 
   switch (slug) {
+    case 'remove-image-background':
+      return <ScanLine size={size} className={className} aria-hidden="true" />;
     case 'compress-image-to-kb':
       return (
         <svg {...common}>

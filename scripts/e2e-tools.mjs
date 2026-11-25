@@ -8,6 +8,7 @@ import JSZip from 'jszip';
 import exifr from 'exifr';
 import { PDFDocument } from 'pdf-lib';
 
+const phoneWidth = Number(process.env.E2E_PHONE_WIDTH) || 0;
 const OUT_DIR = path.resolve(process.cwd(), 'out');
 const FIXTURE_DIR = path.resolve(process.cwd(), '.tmp-e2e');
 const vercelConfig = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
@@ -225,7 +226,11 @@ async function run() {
   });
 
   try {
-    const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      ...(phoneWidth ? { isMobile: true, hasTouch: true } : {}),
+    });
     const page = await context.newPage();
     const consoleErrors = [];
     page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
@@ -255,6 +260,7 @@ async function run() {
       '/tools/passport-photo-maker/',
       '/tools/signature-resizer/',
       '/tools/remove-image-metadata/',
+      '/tools/remove-image-background/',
       '/tools/favicon-generator/',
     ];
 
@@ -318,6 +324,40 @@ async function run() {
     }
     console.log(`Checked page edges, text alignment, lists, and controls across all ${routes.length} routes at five widths.`);
 
+    const crawler = await browser.newPage({ javaScriptEnabled: false });
+    try {
+      const backgroundRoute = '/tools/remove-image-background/';
+      for (const source of ['/', '/tools/png-compressor/', '/tools/image-resizer/']) {
+        await crawler.goto(`${baseUrl}${source}`);
+        assert.ok(await crawler.locator(`a[href="${backgroundRoute}"]`).count(), `${source} must link to the background remover`);
+      }
+      await crawler.goto(`${baseUrl}${backgroundRoute}`);
+      await crawler.getByRole('heading', { name: 'How to remove a photo background' }).waitFor();
+      const canonical = new URL(await crawler.locator('link[rel="canonical"]').getAttribute('href'));
+      assert.equal(canonical.pathname, backgroundRoute);
+      const preview = await crawler.locator('meta[property="og:image"]').getAttribute('content');
+      assert.equal(preview, new URL('/examples/background-cutout.webp', canonical).href);
+      const schema = JSON.parse(await crawler.locator('script[type="application/ld+json"]').textContent())['@graph'];
+      assert.equal(schema.find((node) => node['@type'] === 'WebPage').primaryImageOfPage.contentUrl, preview);
+      assert.equal(schema.find((node) => node['@type'] === 'WebApplication').image, preview);
+
+      const sitemap = await (await crawler.request.get(`${baseUrl}/sitemap.xml`)).text();
+      const images = await crawler.evaluate(({ sitemap, url }) => {
+        const xml = new DOMParser().parseFromString(sitemap, 'application/xml');
+        const page = [...xml.getElementsByTagName('url')].find((entry) => entry.firstElementChild?.textContent === url);
+        const entries = page?.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc') ?? [];
+        return [...entries].map((image) => image.textContent);
+      }, { sitemap, url: canonical.href });
+      assert.deepEqual(images, [preview, new URL('/examples/background-original.webp', canonical).href]);
+      for (const image of images) {
+        const path = new URL(image).pathname;
+        assert.equal((await crawler.request.get(`${baseUrl}${path}`)).status(), 200);
+      }
+    } finally {
+      await crawler.close();
+    }
+    console.log('Background remover crawlable HTML, internal links, preview metadata, schema, and image sitemap: OK');
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.getByRole('searchbox', { name: 'Search tools' }).fill('compress image to 50 kb');
@@ -357,13 +397,15 @@ async function run() {
     await mobile.close();
     console.log('Shared dropdown and checkbox touch controls, and narrow result actions: OK');
 
-    console.log('=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 12 TOOLS) ===');
+    if (phoneWidth) await page.setViewportSize({ width: phoneWidth, height: 780 });
+    console.log(`=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 13 TOOLS${phoneWidth ? ` AT ${phoneWidth}PX` : ''}) ===`);
 
     // TOOL 1: Exact KB Image Compressor
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
     const primaryFields = await page.locator('.tool-workspace .tool-grid').first().locator(':scope > div').all();
     const [settings, options] = await Promise.all(primaryFields.map((el) => el.boundingBox()));
-    assert.ok(Math.abs(settings.y - options.y) <= 1 && options.x > settings.x, 'Compressor settings should sit side by side on desktop');
+    assert.ok(phoneWidth ? options.y > settings.y : Math.abs(settings.y - options.y) <= 1 && options.x > settings.x,
+      'Compressor settings should stack on phones and sit side by side on desktop');
     const keyboardSelect = page.getByRole('combobox', { name: 'Output format' });
     await keyboardSelect.focus();
     await page.keyboard.press('Space');
@@ -539,7 +581,20 @@ async function run() {
     const res2Zip = await readDownloadBuffer(dl2Zip);
     const zip2 = await JSZip.loadAsync(res2Zip.buffer);
     assert.equal(Object.keys(zip2.files).length, 3, 'Tool 2 ZIP must contain 3 JPGs');
-    console.log('Tool 2 (JPG batch ZIP): OK');
+    if (phoneWidth) {
+      await page.getByTestId('batch-item').last().getByRole('button', { name: 'Preview', exact: true }).tap();
+      await page.waitForFunction(() => {
+        const rect = document.getElementById('tool-comparison')?.getBoundingClientRect();
+        return rect && rect.y >= 0 && rect.y < 300;
+      });
+      const fit = await page.getByRole('button', { name: 'Fit', exact: true }).boundingBox();
+      assert.ok(fit.height >= 44 && fit.width >= 44, 'Comparison zoom must have a usable touch target');
+    }
+    await page.getByRole('button', { name: 'Apply to all' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await page.getByText(/Processing\.\.\.|^Queued$/).count(), 0);
+    assert.ok(await page.getByText('Cancelled', { exact: true }).count() > 0);
+    console.log('Tool 2 (JPG batch ZIP and cancellation): OK');
 
     // TOOL 3: PNG Compressor (alpha preserved)
     await page.goto(`${baseUrl}/tools/png-compressor/`, { waitUntil: 'networkidle' });
@@ -622,8 +677,18 @@ async function run() {
 
     // TOOL 8: Image to PDF
     await page.goto(`${baseUrl}/tools/image-to-pdf/`, { waitUntil: 'networkidle' });
-    await page.getByTestId('file-input').setInputFiles([fixtures.portraitJpg, fixtures.alphaPng]);
-    await page.locator('[data-testid="pdf-page-card"]').nth(1).waitFor({ state: 'visible', timeout: 15000 });
+    const brokenJpeg = { name: 'broken-image.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]) };
+    const pdfFiles = await Promise.all([fixtures.portraitJpg, fixtures.alphaPng].map(async (file) => ({
+      name: path.basename(file),
+      mimeType: file.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      buffer: await fs.readFile(file),
+    })));
+    await page.getByTestId('file-input').setInputFiles([pdfFiles[0], brokenJpeg, pdfFiles[1]]);
+    const pdfCards = page.getByTestId('pdf-page-card');
+    await pdfCards.nth(1).waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByText(/Could not open broken-image\.jpg/).waitFor();
+    await pdfCards.nth(1).getByRole('button', { name: /Move .* earlier/ }).click();
+    await pdfCards.first().getByRole('img', { name: 'Page 1: alpha-logo.png', exact: true }).waitFor();
     const [dl8] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId('generate-pdf-btn').click(),
@@ -687,6 +752,10 @@ async function run() {
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);
     await page.getByTestId('gps-warning-banner').waitFor({ state: 'visible', timeout: 10000 });
+    await page.getByText('View detected tags', { exact: true }).click();
+    assert.ok(await page.locator('.metadata-tag-table').evaluate((table) => (
+      table.scrollWidth <= table.parentElement.clientWidth + 1
+    )), 'Metadata values must fit within the table');
     await page.getByTestId('strip-all-btn').click();
     await page.getByTestId('metadata-after-audit').waitFor({ state: 'visible', timeout: 10000 });
     const afterCount = await page.getByTestId('after-tag-count').innerText();
@@ -731,8 +800,82 @@ async function run() {
     assert.equal(manifestJson.icons.length, 3);
     console.log('Tool 12 (Favicon Generator 9-file ZIP + binary ICO + manifest): OK');
 
+    // TOOL 13: Background removal with locally served real model and exported alpha.
+    const modelRequests = [];
+    const trackModelRequest = (request) => {
+      if (/\/models\//.test(request.url())) modelRequests.push(request.url());
+    };
+    page.on('request', trackModelRequest);
+    await page.goto(`${baseUrl}/tools/remove-image-background/`, { waitUntil: 'networkidle' });
+    await page.locator('.cutout-example-photos img').last().waitFor();
+    const examples = await page.locator('.cutout-example-photos img').evaluateAll((images) =>
+      images.map((image) => image.complete && image.naturalWidth > 0)
+    );
+    assert.deepEqual(examples, [true, true], 'Both before and after examples must render on arrival');
+    assert.equal(modelRequests.length, 0, 'The model must stay off the initial request path');
+    await page.getByRole('button', { name: 'Try a sample' }).click();
+    const saveCutout = () => Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download image' }).click({ timeout: 45000 }),
+    ]).then(([download]) => readDownloadBuffer(download));
+    const cutout = await saveCutout();
+    assert.ok(modelRequests.every((url) => new URL(url).origin === baseUrl));
+    assert.ok(modelRequests.some((url) => url.endsWith('/models/u2netp.onnx')));
+    const cutoutPixels = await sharp(cutout.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const alphaAt = (x, y) => cutoutPixels.data[(y * cutoutPixels.info.width + x) * 4 + 3];
+    assert.equal(cutoutPixels.info.width, 432);
+    assert.equal(cutoutPixels.info.height, 400);
+    const bean = { x: 233, y: 191 };
+    assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
+    await page.getByRole('button', { name: 'Original', exact: true }).click();
+    await page.getByRole('img', { name: 'Original image' }).waitFor();
+
+    await page.getByText('Refine edges', { exact: true }).click();
+    const canvas = page.getByRole('img', { name: 'Background removal preview' });
+    await canvas.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const frame = await canvas.boundingBox();
+    const brushX = frame.x + frame.width * bean.x / cutoutPixels.info.width;
+    const brushY = frame.y + frame.height * bean.y / cutoutPixels.info.height;
+    if (phoneWidth) {
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: brushX, y: brushY }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: brushX + 6, y: brushY }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    } else {
+      await page.mouse.move(brushX, brushY);
+      await page.mouse.down();
+      await page.mouse.move(brushX + 6, brushY, { steps: 3 });
+      await page.mouse.up();
+    }
+    const undo = page.getByRole('button', { name: 'Undo brush stroke' });
+    assert.ok(await undo.isEnabled());
+    const refined = await saveCutout();
+    const refinedPixels = await sharp(refined.buffer).ensureAlpha().raw().toBuffer();
+    assert.ok(refinedPixels[(bean.y * cutoutPixels.info.width + bean.x) * 4 + 3] < 30);
+    await undo.click();
+    assert.ok(await page.getByRole('button', { name: 'Redo brush stroke' }).isEnabled());
+
+    const modelPhoto = path.join(process.cwd(), 'public/assets/layout/img/photo-beans-hand.jpg');
+    await page.getByTestId('file-input').setInputFiles(modelPhoto);
+    await page.getByRole('button', { name: 'Download ZIP' }).waitFor({ timeout: 45000 });
+    assert.equal(modelRequests.filter((url) => url.endsWith('/models/u2netp.onnx')).length, 1, 'Reuse the model during batch edits');
+    await page.getByRole('button', { name: 'White', exact: true }).click();
+    await page.getByLabel('Download format').selectOption('jpeg');
+    const [cutoutZipDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download ZIP' }).click(),
+    ]);
+    const cutoutZip = await JSZip.loadAsync((await readDownloadBuffer(cutoutZipDownload)).buffer);
+    assert.equal(Object.keys(cutoutZip.files).length, 2);
+    for (const entry of Object.values(cutoutZip.files)) {
+      assert.equal((await sharp(await entry.async('nodebuffer')).metadata()).format, 'jpeg');
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    console.log('Tool 13 (local background model, alpha, brush undo and JPEG ZIP): OK');
+
     assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);
-    console.log(`\nALL ${routes.length} ROUTES AND 12 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.`);
+    console.log(`\nALL ${routes.length} ROUTES AND 13 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.`);
   } finally {
     await browser.close();
     server.close();

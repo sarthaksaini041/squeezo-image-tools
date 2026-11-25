@@ -132,10 +132,10 @@ async function run() {
   assert.equal(icoBytes[3], 0);
   assert.equal(icoBytes[4], 3); // 3 images
 
-  console.log('4. Validating 12 tools + passport & signature preset schemas...');
-  assert.equal(TOOLS.length, 12, 'Must define all 12 tools');
+  console.log('4. Validating tool routes + passport & signature preset schemas...');
+  assert.ok(TOOLS.some(({ slug }) => slug === 'remove-image-background'));
   const slugs = new Set(TOOLS.map((t) => t.slug));
-  assert.equal(slugs.size, 12);
+  assert.equal(slugs.size, TOOLS.length);
 
   for (const p of PASSPORT_PRESETS) {
     assert.ok(p.digitalPixels.width > 0 && p.digitalPixels.height > 0);
@@ -257,6 +257,30 @@ async function run() {
     .jpeg({ quality: 90 })
     .toBuffer();
   assert.equal(detectColorProfileName(new Uint8Array(p3Jpg)), 'Display P3');
+
+  console.log('6. Testing photo edge guidance for alpha masks...');
+  const { refineMask } = await import('../src/lib/background-removal/refine-mask.ts');
+  const maskSize = 32, guideWidth = 128, guideHeight = 64;
+  for (const invert of [false, true]) {
+    const shade = (right) => (right !== invert ? 0.9 : 0.1);
+    const guide = Float32Array.from({ length: maskSize ** 2 }, (_, i) => shade(i % maskSize >= maskSize / 2));
+    const matte = Float32Array.from({ length: maskSize ** 2 }, (_, i) => Math.max(0, Math.min(1, (i % maskSize - 13.5) / 4)));
+    const detail = Float32Array.from({ length: guideWidth * guideHeight }, (_, i) => shade(i % guideWidth >= guideWidth / 2));
+    const alpha = refineMask(matte, guide, maskSize, detail, guideWidth, guideHeight);
+    let baseError = 0;
+    let guidedError = 0;
+    for (let x = 0; x < guideWidth; x++) {
+      const mapped = Math.max(0, Math.min(maskSize - 1, ((x + 0.5) / guideWidth) * maskSize - 0.5));
+      const left = Math.floor(mapped);
+      const simpleAlpha = 255 * (matte[left] + (mapped - left) * (matte[Math.min(left + 1, maskSize - 1)] - matte[left]));
+      const expected = x < guideWidth / 2 ? 0 : 255;
+      baseError += Math.abs(simpleAlpha - expected);
+      guidedError += Math.abs(alpha[x] - expected);
+    }
+    assert.equal(alpha[0], 0);
+    assert.equal(alpha.at(-1), 255);
+    assert.ok(guidedError < baseError * 0.8, 'Guide must sharpen edges in both directions');
+  }
 
   console.log('ALL ENGINE UNIT CHECKS PASSED.');
 }

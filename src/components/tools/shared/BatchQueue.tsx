@@ -103,7 +103,7 @@ export function BatchQueue({
   };
 
   return (
-    <div className={uploadAction ? (hasItems ? 'kb-image-list' : undefined) : 'space-y-4'}>
+    <div className={uploadAction ? (hasItems ? 'kb-image-list' : undefined) : 'standard-image-list space-y-4'}>
       <div
         className={uploadAction ? (hasItems ? 'kb-image-toolbar' : undefined) : 'flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border'}
         data-working={uploadAction && (isProcessing || isChecking) ? '' : undefined}
@@ -142,7 +142,7 @@ export function BatchQueue({
           </div>
         )}
 
-        <div className={hasItems ? 'kb-image-toolbar-actions flex flex-wrap items-center gap-2' : undefined}>
+        <div className={hasItems ? 'batch-toolbar-actions flex flex-wrap items-center gap-2' : undefined}>
           {uploadAction}
           {hasItems && !isProcessing && !isChecking && retryAction}
           {isProcessing && onCancel && (
@@ -250,7 +250,7 @@ export function BatchQueue({
                           </span>
                         )}
                         {item.meta?.encoder && typeof item.meta.encoder === 'string' && (
-                          <span className="font-mono" style={{ color: 'var(--muted)' }}>
+                          <span className="batch-encoder font-mono" style={{ color: 'var(--muted)' }}>
                             · {item.meta.encoder}
                           </span>
                         )}
@@ -282,7 +282,13 @@ export function BatchQueue({
                 {item.status === 'done' && onSelectCompare && (
                   <button
                     type="button"
-                    onClick={() => onSelectCompare(item.id)}
+                    onClick={() => {
+                      onSelectCompare(item.id);
+                      if (!uploadAction && window.matchMedia('(max-width: 639px)').matches) {
+                        requestAnimationFrame(() => document.getElementById('tool-comparison')?.scrollIntoView({ block: 'start' }));
+                      }
+                    }}
+                    aria-controls={uploadAction ? undefined : 'tool-comparison'}
                     className="tool-btn tool-btn--secondary tool-btn--sm"
                     aria-pressed={isSelected}
                   >

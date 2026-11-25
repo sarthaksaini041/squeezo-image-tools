@@ -316,28 +316,31 @@ export function MetadataRemover() {
               </div>
 
               {current.before.previewTags.length > 0 ? (
-                <div className="max-h-56 overflow-y-auto rounded border border-black/10 bg-white">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-black/10 bg-slate-50" style={{ color: 'var(--muted)' }}>
-                        <th className="p-2 font-medium">Tag</th>
-                        <th className="p-2 font-medium">Value</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {current.before.previewTags.map((row) => (
-                        <tr key={row.key} className="border-b border-black/5">
-                          <td className="p-2 font-mono font-medium" style={{ color: 'var(--accent-text)' }}>
-                            {row.key}
-                          </td>
-                          <td className="p-2 break-all" style={{ color: 'var(--ink)' }}>
-                            {row.value}
-                          </td>
+                <details className="metadata-tag-details rounded border border-black/10 bg-white">
+                  <summary className="p-2.5 text-sm font-medium cursor-pointer">View detected tags</summary>
+                  <div className="max-h-56 overflow-y-auto rounded border border-black/10 bg-white">
+                    <table className="metadata-tag-table w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-black/10 bg-slate-50" style={{ color: 'var(--muted)' }}>
+                          <th className="p-2 font-medium">Tag</th>
+                          <th className="p-2 font-medium">Value</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {current.before.previewTags.map((row) => (
+                          <tr key={row.key} className="border-b border-black/5">
+                            <td className="p-2 font-mono font-medium break-words" style={{ color: 'var(--accent-text)' }}>
+                              {row.key}
+                            </td>
+                            <td className="p-2 break-words" style={{ color: 'var(--ink)' }}>
+                              {row.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
               ) : (
                 <p className="text-sm m-0" style={{ color: 'var(--muted)' }}>
                   No EXIF, GPS, XMP, IPTC, or comment tags detected in this file.

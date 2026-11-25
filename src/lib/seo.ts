@@ -17,9 +17,17 @@ export function siteUrl(path: string) {
   return siteOrigin ? new URL(path, siteOrigin).href : undefined;
 }
 
-export function pageMetadata(path: string, title: string, description: string): Metadata {
+export interface PageImage {
+  path: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export function pageMetadata(path: string, title: string, description: string, socialImage?: PageImage): Metadata {
   const url = siteUrl(path);
-  const image = siteUrl('/share.jpg');
+  const { path: imagePath, ...image } = socialImage ?? { path: '/share.jpg', width: 600, height: 600, alt: SITE_NAME };
+  const imageUrl = siteUrl(imagePath);
 
   return {
     title,
@@ -31,13 +39,13 @@ export function pageMetadata(path: string, title: string, description: string): 
       url,
       title,
       description,
-      images: image ? [{ url: image, width: 600, height: 600, alt: SITE_NAME }] : undefined,
+      images: imageUrl ? [{ url: imageUrl, ...image }] : undefined,
     },
     twitter: {
       card: 'summary',
       title,
       description,
-      images: image ? [{ url: image, alt: SITE_NAME }] : undefined,
+      images: imageUrl ? [{ url: imageUrl, alt: image.alt }] : undefined,
     },
   };
 }
