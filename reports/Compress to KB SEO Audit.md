@@ -45,4 +45,6 @@ The local timings show the effect of the build changes under those test conditio
 
 ## Measure discovery and query fit after release
 
+The production release was verified on November 25, 2026. Each new URL returned HTTP 200 with a matching canonical and appeared in the 21-URL sitemap. Search Console submission remains pending because the browser connection was unavailable. [Production sitemap](https://squeezo.online/sitemap.xml)
+
 Authenticated Search Console property data was unavailable. After release, the updated sitemap and four hub/preset URLs can be checked for discovery, Google-selected canonicals, and indexing with authorized property access. Compare impressions, clicks, CTR, and query-to-page fit by country and device over matched time windows. The useful early signal is whether the intended preset starts receiving the corresponding queries. A high-impression query landing on two pages can indicate overlapping targeting, while a high-impression query with weak CTR at a comparable position is a candidate for inspecting and refining the page title or snippet. [Search Analytics API guide](https://developers.google.com/webmaster-tools/v1/how-tos/search_analytics), [Search Console API access](https://developers.google.com/webmaster-tools/about), [Google title links](https://developers.google.com/search/docs/appearance/title-link)

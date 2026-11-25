@@ -372,7 +372,7 @@ async function run() {
     assert.equal(await keyboardSelect.inputValue(), 'png');
     await keyboardSelect.selectOption('auto');
     await page.getByTestId('preset-kb-50').click();
-    const aggressive = page.getByRole('checkbox', { name: 'Allow aggressive compression' });
+    const aggressive = page.getByLabel('Allow aggressive compression');
     assert.equal(await aggressive.isChecked(), false);
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
     const aggressivePrompt = page.getByRole('dialog', { name: /Make (this image|these images) smaller\?/ });
@@ -509,7 +509,7 @@ async function run() {
     await page.getByTestId('custom-kb-input').fill('1');
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
     await aggressivePrompt.getByRole('button', { name: 'Yes', exact: true }).click();
-    assert.equal(await page.getByRole('checkbox', { name: 'Allow aggressive compression' }).isChecked(), false);
+    assert.equal(await page.getByLabel('Allow aggressive compression').isChecked(), false);
     const extreme = await readFirstKbResult();
     assert.ok(extreme.buffer.length <= 1024, 'Aggressive extreme request should reach 1 KB');
     const tiny = await sharp(extreme.buffer).metadata();
