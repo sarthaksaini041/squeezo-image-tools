@@ -1,68 +1,104 @@
-import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
-import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteFooter } from '@/components/layout/SiteFooter';
+import { ContentPage } from '@/components/layout/ContentPage';
+import { SITE_NAME } from '@/data/site';
+import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata(
   '/privacy/',
-  'Privacy Policy — Squeezo Local Image Utilities',
-  'Squeezo processes image files locally inside your browser without uploading photos, signatures, or metadata to external servers.',
+  'Privacy Policy | Squeezo',
+  'How Squeezo handles your data. Images are processed in your browser and never uploaded. Details on analytics, advertising cookies and your choices.',
 );
+
+const UPDATED = 'November 30, 2026';
 
 export default function PrivacyPage() {
   return (
-    <>
-      <SiteHeader currentPath="/privacy/" />
-      <main id="top" className="subpage-main">
-        <div className="tool-shell">
-          <div className="wrap">
-            <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page" style={{ color: 'var(--ink)' }}>
-                Privacy Policy
-              </span>
-            </nav>
+    <ContentPage
+      path="/privacy/"
+      crumb="Privacy policy"
+      title="Privacy policy"
+      lead={`Last updated ${UPDATED}. The short version: your images never leave your device. This page explains what other data is collected when you visit ${SITE_NAME}, and the choices you have.`}
+    >
+      <h2>Your images and files</h2>
+      <p>
+        Every {SITE_NAME} tool processes images inside your web browser. The images you add, the results you create, file
+        names and any metadata inside the files are not uploaded to {SITE_NAME} or to any third party. We cannot see them,
+        and we do not store them.
+      </p>
+      <p>
+        Temporary previews are held in your browser’s memory and are cleared when you remove a file, reset a tool or close
+        the page.
+      </p>
 
-            <header className="tool-header">
-              <h1>Privacy Policy</h1>
-              <p className="tool-header__lead">
-                Effective November 23, 2026. Images processed through Squeezo remain on your device and are never uploaded to our servers.
-              </p>
-            </header>
+      <h2>Information stored in your browser</h2>
+      <p>
+        {SITE_NAME} saves a short list of the tools you used recently in your browser’s local storage, so they are easy to
+        find again. This list stays on your device. You can clear it at any time by clearing site data in your browser
+        settings.
+      </p>
 
-            <div className="reading-content">
-              <section className="tool-seo-section">
-                <h2>1. Image handling and zero server retention</h2>
-                <p>
-                  All twelve Squeezo tools execute pixel decoding, compression, format conversion, metadata inspection, PDF assembly, and ZIP archiving inside your local browser session using Web Workers and Canvas APIs. We do not receive, inspect, store, or retain copies of any images you select.
-                </p>
-                <p>
-                  Temporary object URLs created for before-and-after previews are revoked automatically when you switch files, reset a tool, or close the page.
-                </p>
-              </section>
+      <h2>Analytics and performance</h2>
+      <p>
+        We use Vercel Web Analytics and Speed Insights to count page visits and measure how fast pages load. They record
+        information such as the page address, the referring site, browser and device type, country, and loading times.
+        They do not use cookies. We remove query strings and fragments from page addresses before they are sent. Analytics
+        never include your images, file names or file contents.
+      </p>
 
-              <section className="tool-seo-section">
-                <h2>2. Local browser storage</h2>
-                <p>
-                  Squeezo stores a list of up to four recently visited tool identifiers inside your browser&rsquo;s <code>localStorage</code> so the homepage quick launcher can display your recent shortcuts. You can clear site data at any time through browser settings.
-                </p>
-              </section>
+      <h2>Advertising</h2>
+      <p>
+        {SITE_NAME} is free because it may show ads served by Google AdSense. Ads appear outside the tool areas. They have
+        no access to the images you process.
+      </p>
+      <ul>
+        <li>
+          Third-party vendors, including Google, use cookies to serve ads based on your previous visits to this website or
+          other websites.
+        </li>
+        <li>
+          Google’s use of advertising cookies enables it and its partners to serve ads to you based on your visits to this
+          site and/or other sites on the internet.
+        </li>
+        <li>
+          You can opt out of personalized advertising by visiting{' '}
+          <a href="https://adssettings.google.com" rel="noopener">Google Ads Settings</a>. You can also opt out of some
+          third-party vendors’ use of cookies for personalized advertising at{' '}
+          <a href="https://www.aboutads.info/choices/" rel="noopener">www.aboutads.info</a>.
+        </li>
+        <li>
+          Learn more in{' '}
+          <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">
+            How Google uses information from sites or apps that use its services
+          </a>.
+        </li>
+      </ul>
+      <p>
+        If you visit from the European Economic Area, the United Kingdom or Switzerland, you are asked for consent before
+        cookies are used for personalized ads. You can change your choice at any time using the privacy settings link shown
+        by the consent message. If you decline, you may still see non-personalized ads.
+      </p>
 
-              <section className="tool-seo-section">
-                <h2>3. Site analytics and performance</h2>
-                <p>
-                  Squeezo uses Vercel Web Analytics and Speed Insights to measure page visits and performance. These tools collect information such as the page path, referrer, browser, device type, and loading timings. We remove URL query parameters and fragments from the page URLs sent with these events.
-                </p>
-                <p>
-                  Site analytics do not include the files you select, their filenames, image pixels, or embedded metadata.
-                </p>
-              </section>
-            </div>
-          </div>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+      <h2>Cookies</h2>
+      <p>
+        {SITE_NAME} itself does not set cookies. Cookies may be set by Google advertising services as described above. You
+        can block or delete cookies in your browser settings. The tools continue to work without them.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        {SITE_NAME} is a general-audience website and is not directed at children under 13. We do not knowingly collect
+        personal information from children.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        Because {SITE_NAME} does not have accounts and does not receive your files, we hold no personal profile about you.
+        For data collected by Google for advertising, use the Google links above. If you have a privacy question, please{' '}
+        <Link href="/contact/">contact us</Link>.
+      </p>
+
+      <h2>Changes to this policy</h2>
+      <p>If this policy changes, the new version will be posted on this page with an updated date.</p>
+    </ContentPage>
   );
 }

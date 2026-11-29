@@ -1,51 +1,43 @@
-import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
-import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteFooter } from '@/components/layout/SiteFooter';
+import { ContentPage } from '@/components/layout/ContentPage';
+import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata(
   '/contact/',
-  'Contact — Squeezo',
-  'Report an issue, suggest an exam preset update, or reach the Squeezo team.',
+  'Contact | Squeezo',
+  'Report a problem, suggest a new image tool, or tell us about an exam or passport requirement that has changed.',
 );
 
 const contactEmail = process.env.SQUEEZO_CONTACT_EMAIL;
 
 export default function ContactPage() {
   return (
-    <>
-      <SiteHeader currentPath="/contact/" />
-      <main id="top" className="subpage-main">
-        <div className="tool-shell">
-          <div className="wrap">
-            <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page" style={{ color: 'var(--ink)' }}>
-                Contact
-              </span>
-            </nav>
+    <ContentPage path="/contact/" crumb="Contact" title="Contact" lead="We read every message. Here is what helps us most.">
+      {contactEmail ? (
+        <p>
+          Email: <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+        </p>
+      ) : (
+        <p>A contact email will be published here soon.</p>
+      )}
 
-            <header className="tool-header">
-              <h1>Contact Squeezo</h1>
-              <p className="tool-header__lead">
-                Send bug reports, browser compatibility feedback, or updated official preset notifications.
-              </p>
-            </header>
+      <h2>Reporting a problem</h2>
+      <ul>
+        <li>The tool you used, and what you expected to happen.</li>
+        <li>Your browser and device, for example Chrome on Android or Safari on iPhone.</li>
+        <li>The file type and approximate size. Please do not send personal photos or documents.</li>
+      </ul>
 
-            <div className="tool-panel reading-content">
-              {contactEmail ? (
-                <a className="link" href={`mailto:${contactEmail}`}>
-                  {contactEmail}
-                </a>
-              ) : (
-                <p>Squeezo’s support email will be published here when it is available.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+      <h2>A requirement has changed</h2>
+      <p>
+        If a passport or exam preset no longer matches the official instructions, send us a link to the current
+        notification and we will update it.
+      </p>
+
+      <h2>Privacy questions</h2>
+      <p>
+        Squeezo never receives your images. For anything else, see the <Link href="/privacy/">privacy policy</Link>.
+      </p>
+    </ContentPage>
   );
 }

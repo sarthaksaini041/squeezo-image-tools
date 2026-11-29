@@ -1,62 +1,58 @@
-import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
-import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteFooter } from '@/components/layout/SiteFooter';
+import { ContentPage } from '@/components/layout/ContentPage';
+import { SITE_NAME } from '@/data/site';
+import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata(
   '/terms/',
-  'Terms of Service — Squeezo',
-  'Terms governing the use of Squeezo local browser image tools, passport specifications, and examination signature presets.',
+  'Terms of Use | Squeezo',
+  'The terms for using Squeezo’s free browser-based image tools, including presets for passport photos and exam signatures.',
 );
 
 export default function TermsPage() {
   return (
-    <>
-      <SiteHeader currentPath="/terms/" />
-      <main id="top" className="subpage-main">
-        <div className="tool-shell">
-          <div className="wrap">
-            <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page" style={{ color: 'var(--ink)' }}>
-                Terms of Service
-              </span>
-            </nav>
+    <ContentPage
+      path="/terms/"
+      crumb="Terms of use"
+      title="Terms of use"
+      lead={`Last updated November 30, 2026. By using ${SITE_NAME}, you agree to these terms.`}
+    >
+      <h2>Using the tools</h2>
+      <p>
+        {SITE_NAME} provides free image tools that run in your browser. You may use them for personal and commercial work.
+        You keep all rights to the files you process, and you are responsible for having the right to use them.
+      </p>
+      <p>Please do not use {SITE_NAME} to create forged documents, to impersonate anyone, or for anything unlawful.</p>
 
-            <header className="tool-header">
-              <h1>Terms of Service</h1>
-              <p className="tool-header__lead">
-                Last updated November 23, 2026. By using Squeezo utilities you agree to the conditions below.
-              </p>
-            </header>
+      <h2>Passport, visa and exam presets</h2>
+      <p>
+        Presets for passport photos, visas and exam signatures are based on published official instructions and show the
+        date they were last checked. Authorities can change their requirements at any time. Before you submit an
+        application, compare your image with the current official instructions. {SITE_NAME} cannot guarantee that a
+        particular authority will accept a file.
+      </p>
 
-            <div className="reading-content">
-              <section className="tool-seo-section">
-                <h2>1. Use of browser utilities</h2>
-                <p>
-                  Squeezo provides client-side image compression, resizing, conversion, metadata removal, PDF assembly, and icon generation free of charge on an as-is basis. You retain full ownership and responsibility for the files you process.
-                </p>
-              </section>
+      <h2>No warranty</h2>
+      <p>
+        The tools are provided “as is”, without warranties of any kind. Results depend on your source images, browser and
+        device. Keep a copy of your original files before you edit them.
+      </p>
 
-              <section className="tool-seo-section">
-                <h2>2. Official passport and examination specifications</h2>
-                <p>
-                  Preset dimensions and KB limits for Passport Seva, UPSC, SSC, IBPS, SBI, RRB, NTA, GATE, and international visas are compiled from published official sources and tagged with a verification date. Government and exam authorities may update requirements without notice; verify your exported image against the current official application bulletin before final submission.
-                </p>
-              </section>
+      <h2>Limitation of liability</h2>
+      <p>
+        To the extent allowed by law, {SITE_NAME} is not liable for any loss arising from use of the tools, including
+        rejected uploads, printing differences caused by printer settings, or lost files.
+      </p>
 
-              <section className="tool-seo-section">
-                <h2>3. Limitation of liability</h2>
-                <p>
-                  Squeezo is not liable for rejected application uploads, print misalignments caused by printer driver scaling, or data loss from unbacked source images. Keep original copies of important photographs before editing or stripping metadata.
-                </p>
-              </section>
-            </div>
-          </div>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+      <h2>Advertising and links</h2>
+      <p>
+        {SITE_NAME} may display ads from third parties and links to other websites. We are not responsible for the content
+        of third-party ads or websites. See the <Link href="/privacy/">privacy policy</Link> for how advertising uses
+        cookies.
+      </p>
+
+      <h2>Changes</h2>
+      <p>We may update these terms. The current version is always on this page.</p>
+    </ContentPage>
   );
 }

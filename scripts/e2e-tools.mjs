@@ -156,7 +156,7 @@ async function createFixtures() {
   const corruptJpg = path.join(FIXTURE_DIR, 'corrupt.jpg');
   await fs.writeFile(corruptJpg, Buffer.from('THIS_IS_NOT_A_VALID_JPEG_FILE_PAYLOAD'));
 
-  const photoSource = 'public/assets/components/fx-photo/meeting-room.jpg';
+  const photoSource = 'scripts/fixtures/meeting-room.jpg';
   const realPhoto = path.join(FIXTURE_DIR, 'meeting-room.jpg');
   const rotatedPhoto = path.join(FIXTURE_DIR, 'camera-rotation.jpg');
   const avifPhoto = path.join(FIXTURE_DIR, 'meeting-room.avif');
@@ -262,6 +262,13 @@ async function run() {
       '/tools/remove-image-metadata/',
       '/tools/remove-image-background/',
       '/tools/favicon-generator/',
+      '/tools/',
+      '/tools/crop-image/',
+      '/tools/increase-image-size-in-kb/',
+      '/tools/change-image-dpi/',
+      '/tools/photo-signature-joiner/',
+      '/tools/png-to-jpg/',
+      '/tools/jpg-to-png/',
     ];
 
     const seenTitles = new Set();
@@ -290,7 +297,7 @@ async function run() {
         const layout = await page.evaluate(() => {
           const left = (selector) => document.querySelector(selector)?.getBoundingClientRect().left;
           const heading = left('h1');
-          const steps = document.querySelector('.tool-article ol, .reading-content ol');
+          const steps = document.querySelector('.tool-article ol, .prose ol');
           const article = document.querySelector('.tool-article');
           const sections = article ? [...article.querySelectorAll('.tool-section__body')] : [];
           const bodyStarts = sections.map((section) => section.getBoundingClientRect().left);
@@ -317,7 +324,7 @@ async function run() {
         if (layout.bodyStarts.length) {
           const [first] = layout.bodyStarts;
           assert.ok(layout.bodyStarts.every((x) => Math.abs(x - first) <= 1), `${r} article bodies start on different columns`);
-          const matched = width >= 896 ? first > heading + 100 : Math.abs(first - heading) <= 1;
+          const matched = Math.abs(first - heading) <= 1;
           assert.ok(matched, `${r} incorrect article column layout at ${width}px`);
         }
       }
@@ -856,7 +863,7 @@ async function run() {
     await undo.click();
     assert.ok(await page.getByRole('button', { name: 'Redo brush stroke' }).isEnabled());
 
-    const modelPhoto = path.join(process.cwd(), 'public/assets/layout/img/photo-beans-hand.jpg');
+    const modelPhoto = path.join(process.cwd(), 'scripts/fixtures/photo-beans-hand.jpg');
     await page.getByTestId('file-input').setInputFiles(modelPhoto);
     await page.getByRole('button', { name: 'Download ZIP' }).waitFor({ timeout: 45000 });
     assert.equal(modelRequests.filter((url) => url.endsWith('/models/u2netp.onnx')).length, 1, 'Reuse the model during batch edits');
@@ -874,8 +881,102 @@ async function run() {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log('Tool 13 (local background model, alpha, brush undo and JPEG ZIP): OK');
 
+    // TOOL 14: PNG to JPG fills transparency with white.
+    await page.goto(`${baseUrl}/tools/png-to-jpg/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
+    await page.getByTestId('download-single-btn').waitFor({ timeout: 30000 });
+    const [dl14] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
+    const res14 = await readDownloadBuffer(dl14);
+    assert.equal((await sharp(res14.buffer).metadata()).format, 'jpeg');
+    const px14 = await sharp(res14.buffer).raw().toBuffer({ resolveWithObject: true });
+    assert.ok(px14.data[0] > 245 && px14.data[1] > 245 && px14.data[2] > 245, 'Transparent corner must become white');
+    assert.ok(dl14.suggestedFilename().endsWith('.jpg'));
+    console.log('Tool 14 (PNG to JPG with white fill): OK');
+
+    // TOOL 15: JPG to PNG keeps dimensions.
+    await page.goto(`${baseUrl}/tools/jpg-to-png/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.portraitJpg);
+    await page.getByTestId('download-single-btn').waitFor({ timeout: 30000 });
+    const [dl15] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
+    const meta15 = await sharp((await readDownloadBuffer(dl15)).buffer).metadata();
+    const src15 = await sharp(fixtures.portraitJpg).metadata();
+    assert.equal(meta15.format, 'png');
+    assert.deepEqual([meta15.width, meta15.height], [src15.width, src15.height]);
+    console.log('Tool 15 (JPG to PNG): OK');
+
+    // TOOL 16: Increase size in KB pads to the exact byte target without changing pixels.
+    await page.goto(`${baseUrl}/tools/increase-image-size-in-kb/`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Target size').fill('30');
+    await page.getByTestId('file-input').setInputFiles(fixtures.sigJpg);
+    await page.getByTestId('download-single-btn').waitFor({ timeout: 30000 });
+    const [dl16] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
+    const res16 = await readDownloadBuffer(dl16);
+    assert.equal(res16.buffer.length, 30 * 1024, 'Output must be exactly 30 KB');
+    const [a16, b16] = await Promise.all([sharp(res16.buffer).raw().toBuffer(), sharp(fixtures.sigJpg).raw().toBuffer()]);
+    assert.ok(a16.equals(b16), 'Padded JPG must decode to identical pixels');
+    console.log(`Tool 16 (Increase KB exact ${res16.buffer.length} bytes, identical pixels): OK`);
+
+    // TOOL 17: DPI changer writes JPEG and PNG density without touching pixels.
+    await page.goto(`${baseUrl}/tools/change-image-dpi/`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: '200', exact: true }).click();
+    await page.getByTestId('file-input').setInputFiles([fixtures.gpsJpg, fixtures.alphaPng]);
+    await page.getByTestId('download-single-btn').nth(1).waitFor({ timeout: 30000 });
+    for (const [index, fixture] of [fixtures.gpsJpg, fixtures.alphaPng].entries()) {
+      const row = page.getByTestId('batch-item').filter({ hasText: path.basename(fixture) });
+      const [dl] = await Promise.all([page.waitForEvent('download'), row.getByTestId('download-single-btn').click()]);
+      const out = await readDownloadBuffer(dl);
+      const meta = await sharp(out.buffer).metadata();
+      assert.equal(meta.density, 200, `${fixture} must report 200 DPI`);
+      const [a, b] = await Promise.all([sharp(out.buffer).raw().toBuffer(), sharp(fixture).raw().toBuffer()]);
+      assert.ok(a.equals(b), `${fixture} pixels must be unchanged`);
+      assert.ok(index === 0 ? meta.format === 'jpeg' : meta.format === 'png');
+    }
+    await page.getByText(/Prints at .* cm/).first().waitFor();
+    console.log('Tool 17 (DPI changer JPEG + PNG at 200 DPI, pixels unchanged): OK');
+
+    // TOOL 18: Crop to 1:1, rotate, and exact output size.
+    await page.goto(`${baseUrl}/tools/crop-image/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(fixtures.realPhoto);
+    await page.getByTestId('crop-box').waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: '1:1', exact: true }).click();
+    const [dl18] = await Promise.all([page.waitForEvent('download'), page.getByTestId('crop-download').click()]);
+    const meta18 = await sharp((await readDownloadBuffer(dl18)).buffer).metadata();
+    assert.equal(meta18.width, meta18.height, 'Square crop must be square');
+    assert.equal(meta18.format, 'jpeg');
+    const box = await page.getByTestId('crop-box').boundingBox();
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height - 1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const shrunk = await page.getByTestId('crop-box').boundingBox();
+    assert.ok(shrunk.width < box.width * 0.75 && Math.abs(shrunk.width - shrunk.height) < 2, 'Corner drag must shrink while keeping 1:1');
+    await page.getByRole('button', { name: 'Free', exact: true }).click();
+    await page.getByRole('button', { name: 'Rotate right' }).click();
+    await page.getByLabel('Output width in pixels').fill('200');
+    await page.getByLabel('Output height in pixels').fill('300');
+    await page.getByLabel('Format').selectOption('png');
+    const [dl18b] = await Promise.all([page.waitForEvent('download'), page.getByTestId('crop-download').click()]);
+    const meta18b = await sharp((await readDownloadBuffer(dl18b)).buffer).metadata();
+    assert.deepEqual([meta18b.format, meta18b.width, meta18b.height], ['png', 200, 300]);
+    console.log('Tool 18 (Crop 1:1, ratio-locked drag, rotate, exact PNG size): OK');
+
+    // TOOL 19: Photo + signature joiner meets width and KB limit.
+    await page.goto(`${baseUrl}/tools/photo-signature-joiner/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles(fixtures.portraitJpg);
+    await page.getByTestId('joiner-signature').getByTestId('file-input').setInputFiles(fixtures.sigJpg);
+    await page.getByLabel('Width (px)').fill('300');
+    await page.getByLabel('Max size (KB)').fill('30');
+    await page.getByText(/^300 × \d+ px/).waitFor({ timeout: 30000 });
+    const [dl19] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joiner-download').click()]);
+    const res19 = await readDownloadBuffer(dl19);
+    const meta19 = await sharp(res19.buffer).metadata();
+    assert.equal(meta19.format, 'jpeg');
+    assert.equal(meta19.width, 300);
+    assert.ok(res19.buffer.length <= 30 * 1024, 'Joined image must fit the KB limit');
+    console.log(`Tool 19 (Photo + signature joiner 300px, ${(res19.buffer.length / 1024).toFixed(1)} KB): OK`);
+
     assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);
-    console.log(`\nALL ${routes.length} ROUTES AND 13 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.`);
+    console.log(`\nALL ${routes.length} ROUTES AND 19 INTERACTIVE TOOLS PASSED E2E VERIFICATION WITH 0 CONSOLE ERRORS.`);
   } finally {
     await browser.close();
     server.close();

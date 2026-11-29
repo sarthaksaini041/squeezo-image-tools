@@ -131,7 +131,7 @@ export function BatchQueue({
                 <span
                   className="px-2 py-0.5 rounded text-xs font-medium"
                   style={{
-                    background: totalSavedPct >= 0 ? '#eef2ff' : '#f1f5f9',
+                    background: '#f1f3f6',
                     color: totalSavedPct >= 0 ? 'var(--accent-text)' : 'var(--ink)',
                   }}
                 >
@@ -197,7 +197,7 @@ export function BatchQueue({
               key={item.id}
               className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${uploadAction ? "kb-image-row" : "rounded-lg border"}`}
               style={{
-                background: uploadAction && isSelected ? '#fffdf4' : '#ffffff',
+                background: uploadAction && isSelected ? '#f7f8fa' : '#ffffff',
                 borderColor: uploadAction ? undefined : isSelected ? 'var(--accent)' : 'rgba(11, 12, 14, 0.12)',
               }}
               data-testid="batch-item"
@@ -269,6 +269,9 @@ export function BatchQueue({
                     <p className={`kb-image-result-note text-xs m-0 ${item.meta?.targetReached === false ? 'text-amber-800' : 'text-[var(--muted)]'}`}>
                       {resultNotes.join(' · ')}
                     </p>
+                  )}
+                  {typeof item.meta?.note === 'string' && (
+                    <p className="text-xs m-0 mt-1" style={{ color: 'var(--muted)' }}>{item.meta.note}</p>
                   )}
                   {!uploadAction && typeof warning === 'string' && (
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 m-0 mt-1">

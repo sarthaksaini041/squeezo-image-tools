@@ -1,95 +1,106 @@
 import Link from 'next/link';
-import { ArrowDown, ArrowRight, FileImage, LockKeyhole } from 'lucide-react';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { HeroToolDirectory } from '@/components/home/HeroToolDirectory';
-import { Button } from '@/components/ui';
 import { KB_PRESETS_FOR_SEARCH, kbPresetPath } from '@/data/kb-compression';
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH, SITE_NAME } from '@/data/site';
 import { TOOLS } from '@/data/tools';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 
-const title = 'Free Online Image Tools – Compress, Resize & Convert | Squeezo';
+const title = 'Free Online Image Tools: Compress, Resize, Crop & Convert | Squeezo';
 const description =
-  'Compress photos to a KB limit, resize images, remove photo backgrounds, and convert HEIC and WebP. Free tools that run in your browser.';
+  'Compress images to 20 KB or 50 KB, resize, crop, remove backgrounds, make passport photos and convert HEIC, PNG and WebP. Free tools that run privately in your browser.';
 
 export const metadata = pageMetadata('/', title, description);
 
 export default function HomePage() {
+  const home = siteUrl('/');
   const siteJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: SITE_NAME,
-    url: siteUrl('/'),
-    description,
+    '@graph': [
+      { '@type': 'WebSite', '@id': `${home}#website`, name: SITE_NAME, url: home, description, inLanguage: 'en' },
+      { '@type': 'Organization', '@id': `${home}#org`, name: SITE_NAME, url: home, logo: siteUrl('/squeezo-logo.png') },
+    ],
   };
 
   return (
     <>
       <SiteHeader currentPath="/" />
       <main id="top" className="home-main">
-        <section className="hero home-hero" id="hero" aria-labelledby="hero-h">
-          <div className="wrap home-hero__inner">
-            <div className="home-hero__copy">
-              <h1 id="hero-h">Free online image tools</h1>
-              <p className="hero__lead">Compress, edit, and convert photos with {TOOLS.length} browser-based tools.</p>
-              <div className="home-hero__actions">
-                <Button href={KB_COMPRESSOR_PATH}>Compress an image <ArrowRight size={18} aria-hidden="true" /></Button>
-                <Link className="site-text-action" href="#tools">Browse all tools <ArrowDown size={17} aria-hidden="true" /></Link>
-              </div>
-              <p className="home-hero__privacy">
-                <LockKeyhole size={16} aria-hidden="true" /> Your files stay on your device.
-              </p>
-            </div>
-
-            <div className="home-preset-stage">
-              <div className="home-preset-panel">
-                <div className="home-preset-panel__file">
-                  <span className="home-preset-panel__icon"><FileImage size={24} aria-hidden="true" /></span>
-                  <div>
-                    <p className="home-preset-panel__title">Image compressor</p>
-                    <p>JPG, PNG, and WebP</p>
-                  </div>
-                </div>
-                <p className="home-preset-panel__label" id="hero-file-size">Maximum file size</p>
-                <div className="home-preset-panel__options" role="group" aria-labelledby="hero-file-size">
-                  {KB_PRESETS_FOR_SEARCH.map((preset) => (
-                    <Link href={kbPresetPath(preset)} key={preset.targetKb} prefetch={false} aria-label={`Compress to ${preset.targetKb} KB`}>
-                      {preset.targetKb} KB
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
+        <section className="home-intro" aria-labelledby="home-h">
+          <div className="wrap">
+            <h1 id="home-h">Free image tools that work in your browser</h1>
+            <p>Compress, resize, crop and convert photos in seconds. Your files are never uploaded.</p>
           </div>
         </section>
 
-        <section className="home-section home-directory" id="tools" aria-labelledby="tools-heading">
+        <section className="home-section" id="tools" aria-label={`All ${TOOLS.length} image tools`}>
           <div className="wrap">
-            <div className="home-section__head">
-              <h2 id="tools-heading">Choose an image tool</h2>
-            </div>
             <HeroToolDirectory />
           </div>
         </section>
 
-        <section className="home-section home-help" aria-labelledby="home-help-heading">
-          <div className="wrap home-help__inner">
-            <div className="home-help__copy">
-              <h2 id="home-help-heading">Photos for online forms</h2>
-              <p>Check the accepted format, dimensions, and file size before submitting a photo or signature.</p>
-              <Link className="site-text-action" href={FORM_IMAGE_GUIDE_PATH}>
-                Read the photo guide <ArrowRight size={17} aria-hidden="true" />
-              </Link>
+        <section className="home-section" aria-labelledby="sizes-h">
+          <div className="wrap">
+            <div className="home-section__head">
+              <h2 id="sizes-h">Compress to a common size limit</h2>
+              <p>Most job, exam and government forms set a maximum file size. Open the compressor with your limit already set.</p>
             </div>
-            <div className="home-help__answers">
+            <div className="home-presets">
+              {KB_PRESETS_FOR_SEARCH.map((preset) => (
+                <Link key={preset.targetKb} href={kbPresetPath(preset)} prefetch={false}
+                  aria-label={preset.outputFormat === 'jpeg' ? `Compress a JPG under ${preset.targetKb} KB` : `Compress to ${preset.targetKb} KB`}>
+                  {preset.outputFormat === 'jpeg' ? `JPG under ${preset.targetKb} KB` : `${preset.targetKb} KB`}
+                </Link>
+              ))}
+              <Link href={KB_COMPRESSOR_PATH} prefetch={false}>Custom size</Link>
+              <Link href="/tools/increase-image-size-in-kb/" prefetch={false}>Increase size in KB</Link>
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section" aria-labelledby="why-h">
+          <div className="wrap">
+            <h2 id="why-h" className="sr-only">Why use Squeezo</h2>
+            <div className="home-points">
+              <div>
+                <h3>Private by design</h3>
+                <p>Every tool runs on your phone or computer. Photos, signatures and documents are never sent to a server.</p>
+              </div>
+              <div>
+                <h3>Made for real upload limits</h3>
+                <p>Hit exact KB ranges, pixel sizes and DPI values that exam, job and passport forms ask for.</p>
+              </div>
+              <div>
+                <h3>Free, with no sign-up</h3>
+                <p>No accounts, watermarks or daily limits. Process one image or a whole batch and download a ZIP.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section" aria-labelledby="help-h">
+          <div className="wrap">
+            <div className="home-section__head">
+              <h2 id="help-h">Preparing a photo for an online form?</h2>
+              <Link className="link" href={FORM_IMAGE_GUIDE_PATH}>Read the step-by-step guide</Link>
+            </div>
+            <div className="tool-questions">
               <details className="site-disclosure">
-                <summary>How do I make or keep a PNG background transparent?</summary>
-                <p>Use the <Link href="/tools/remove-image-background/">image background remover</Link> to make a transparent PNG. If your PNG is already transparent, use the <Link href="/tools/png-compressor/">PNG compressor</Link> or choose Auto in the <Link href={KB_COMPRESSOR_PATH}>file-size compressor</Link> to keep it that way.</p>
+                <summary>My photo is too large for the form. What should I do?</summary>
+                <p>Use <Link href={KB_COMPRESSOR_PATH}>Compress to KB</Link> and enter the form’s limit. If the form also lists pixel dimensions, use the <Link href="/tools/image-resizer/">image resizer</Link> first.</p>
               </details>
               <details className="site-disclosure">
-                <summary>Which tools can prepare application images?</summary>
-                <p>Use the <Link href="/tools/passport-photo-maker/">passport photo maker</Link> or the <Link href="/tools/signature-resizer/">signature resizer</Link> when the preset matches your form.</p>
+                <summary>The form says my file is too small. How do I fix it?</summary>
+                <p>Use <Link href="/tools/increase-image-size-in-kb/">Increase image size in KB</Link> to raise the file above the minimum without changing how it looks.</p>
+              </details>
+              <details className="site-disclosure">
+                <summary>How do I make a transparent PNG?</summary>
+                <p>Use the <Link href="/tools/remove-image-background/">background remover</Link> and download as PNG. To shrink a transparent PNG, use the <Link href="/tools/png-compressor/">PNG compressor</Link>.</p>
+              </details>
+              <details className="site-disclosure">
+                <summary>Which tools help with exam and job applications?</summary>
+                <p>The <Link href="/tools/passport-photo-maker/">passport photo maker</Link>, <Link href="/tools/signature-resizer/">signature resizer</Link>, <Link href="/tools/photo-signature-joiner/">photo and signature joiner</Link> and <Link href="/tools/change-image-dpi/">DPI changer</Link>.</p>
               </details>
             </div>
           </div>

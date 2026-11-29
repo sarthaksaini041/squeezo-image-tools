@@ -45,7 +45,7 @@ export function FaviconGenerator() {
   const [siteName, setSiteName] = useState('Squeezo');
   const [monogram, setMonogram] = useState('B');
   const [textColor, setTextColor] = useState('#ffffff');
-  const [bgColor, setBgColor] = useState('#1f2de6');
+  const [bgColor, setBgColor] = useState('#15171c');
   const [transparentBg, setTransparentBg] = useState(false);
   const [paddingPct, setPaddingPct] = useState(12);
   const [radiusPct, setRadiusPct] = useState(20);

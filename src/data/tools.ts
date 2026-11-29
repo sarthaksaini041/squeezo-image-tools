@@ -2,7 +2,7 @@ import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
-export type ToolCategory = 'compress' | 'convert' | 'documents' | 'privacy';
+export type ToolCategory = 'compress' | 'edit' | 'convert' | 'documents';
 
 export interface ToolFaq {
   question: string;
@@ -16,7 +16,6 @@ export interface ToolDefinition {
   shortName: string;
   cardSummary: string;
   category: ToolCategory;
-  categoryLabel: string;
   seoTitle: string;
   seoDescription: string;
   h1: string;
@@ -24,8 +23,10 @@ export interface ToolDefinition {
   keywords: string[];
   supportedInputs: string[];
   outputFormats: string[];
+  /** "About this tool": what it does and when to use it, in plain language. */
   howItWorks: string[];
   steps: string[];
+  /** Practical tips shown under "Good to know". */
   technicalNotes: string[];
   faqs: ToolFaq[];
   relatedSlugs: string[];
@@ -34,91 +35,316 @@ export interface ToolDefinition {
 }
 
 export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; description: string }> = [
-  { id: 'compress', label: 'Compress & resize', description: 'Exact KB limits, lossy quality tuning, lossless PNG packing, and pixel scaling.' },
-  { id: 'convert', label: 'Convert formats', description: 'Convert JPG, WebP, and iPhone HEIC photos in the browser.' },
-  { id: 'documents', label: 'Forms & documents', description: 'Passport sheets, exam signature sizing, and multi-image PDF export.' },
-  { id: 'privacy', label: 'Privacy & icons', description: 'Verify and strip EXIF/GPS tags or build complete favicon packages.' },
+  { id: 'compress', label: 'Compress', description: 'Make image files smaller or bigger to fit an upload limit.' },
+  { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, remove backgrounds and clean up photos.' },
+  { id: 'convert', label: 'Convert', description: 'Change an image to JPG, PNG, WebP, PDF or ICO.' },
+  { id: 'documents', label: 'Forms & ID photos', description: 'Passport photos and signatures sized for applications.' },
 ];
 
+const PRIVACY_FAQ: ToolFaq = {
+  question: 'Are my images uploaded to a server?',
+  answer: 'No. The tool runs inside your browser, so your images are processed on your own phone or computer and never leave it.',
+};
+
 export const TOOLS: ToolDefinition[] = [
+  // ─────────────────────────────────────────────── Compress
   {
     slug: 'compress-image-to-kb',
     route: KB_COMPRESSOR_PATH,
-    name: 'Exact KB Image Compressor',
+    name: 'Compress Image to KB',
     shortName: 'Compress to KB',
-    cardSummary: 'Compress images to a target size such as 20 KB or 50 KB.',
+    cardSummary: 'Compress images to a target size such as 20 KB, 50 KB or 100 KB.',
     category: 'compress',
-    categoryLabel: 'Compress',
-    seoTitle: 'Compress Image to a Custom KB Limit | Squeezo',
+    seoTitle: 'Compress Image to KB Online (20 KB, 50 KB, 100 KB) | Squeezo',
     seoDescription:
-      'Set a custom KB limit for JPG, PNG, WebP, AVIF or HEIC files. Compare the result, check the actual file size and download one image or a ZIP.',
+      'Reduce an image to an exact KB size such as 20 KB, 50 KB or 100 KB. Works with JPG, PNG, WebP and HEIC, keeps quality where it can, and runs privately in your browser.',
     h1: 'Compress an image to a KB limit',
     intro:
       'Set a limit such as 20 KB, 50 KB, or 100 KB, add your images, and check the final size before downloading.',
     keywords: [
-      'compress image to 20KB',
-      'compress image to 50KB',
-      'compress image to 100KB',
-      'compress image to 200KB',
-      'compress image to a specific KB size',
-      'reduce image file size online',
-      'compress image without losing quality',
-      'make photo smaller for an online form',
-      'resize photo to 50 kb',
+      'compress image to 20KB', 'compress image to 50KB', 'compress image to 100KB', 'compress image to 200KB',
+      'reduce image size in kb', 'compress photo for form', 'resize photo to 50 kb', 'reduce file size',
     ],
     supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF', 'HEIC', 'HEIF', 'GIF', 'BMP'],
-    outputFormats: ['Auto (keeps alpha transparency)', 'JPG', 'WebP', 'PNG'],
+    outputFormats: ['Auto (keeps transparency)', 'JPG', 'WebP', 'PNG'],
     howItWorks: [
-      'Squeezo checks encoded file sizes and compares detail, edges, colors, and transparency with the original.',
-      'The compressor tries the original dimensions first. It can resize proportionally when resizing is enabled.',
-      'Default mode can return a larger file if meeting the limit would visibly degrade the image.',
+      'Online forms, job portals and exam applications often reject photos that are larger than a fixed size, such as 50 KB. This tool finds the highest quality that still fits under your limit, so you do not have to guess a quality setting.',
+      'It first tries to keep the original width and height. If the image cannot fit without looking blocky, it asks before compressing harder, and it can shrink the dimensions slightly when resizing is allowed.',
+      'Each result shows the exact final size next to the file name, and you can compare the result with the original before downloading.',
     ],
     steps: [
-      'Choose a preset or enter a maximum file size in KB.',
-      'Choose an output format and add one or more images.',
-      'Check the size next to each filename. Use Preview to compare with the original, then download one image or a ZIP.',
+      'Choose a preset such as 20 KB or 50 KB, or type your own maximum.',
+      'Pick an output format. Auto keeps PNG transparency and uses JPG for photos.',
+      'Add one or more images. Check the size shown next to each file, preview it, then download one image or a ZIP.',
     ],
     technicalNotes: [
-      'Enable Allow aggressive compression when the file size matters more than preserving fine detail.',
-      'Transparent PNG output uses lossless encoding. GIF files export as a still image from the first frame.',
+      'Some portals count 1 KB as 1,000 bytes instead of 1,024. If a 50 KB file is rejected, try 48 KB.',
+      'If the form also has a minimum size, use the Increase image size tool when the result comes out too small.',
+      'Large phone photos (4000 × 3000 pixels) usually need to be resized to reach 20 KB. Check the form for required pixel dimensions first.',
     ],
     faqs: [
       {
-        question: 'Can every 10 MB photo fit into 20 KB without resizing dimensions?',
-        answer:
-          'A detailed 4000×3000 photo usually needs to be resized or compressed aggressively to reach 20 KB. For an upload form, check its minimum pixel dimensions before resizing.',
+        question: 'Can every photo fit into 20 KB without resizing?',
+        answer: 'Not always. A detailed 12-megapixel photo usually needs smaller dimensions to reach 20 KB without visible blocks. Allow resizing, or resize it to the size the form asks for first.',
       },
       {
-        question: 'What happens when I upload a transparent PNG?',
-        answer:
-          'Auto keeps transparent PNG files in PNG format. Choose WebP for another format that supports transparency. JPEG fills transparent areas with the background color you choose.',
+        question: 'What happens to a transparent PNG?',
+        answer: 'Auto keeps transparent PNG files as PNG. WebP also keeps transparency. If you choose JPG, transparent areas are filled with the background color you pick.',
       },
-      {
-        question: 'Do my images leave my computer or phone?',
-        answer:
-          'No. Squeezo processes the images on your device. The original files and the results stay in your browser.',
-      },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['jpg-compressor', 'png-compressor', 'signature-resizer', 'image-resizer'],
+    relatedSlugs: ['increase-image-size-in-kb', 'image-resizer', 'signature-resizer', 'passport-photo-maker'],
     guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  {
+    slug: 'increase-image-size-in-kb',
+    route: '/tools/increase-image-size-in-kb/',
+    name: 'Increase Image Size in KB',
+    shortName: 'Increase size in KB',
+    cardSummary: 'Make a photo bigger in KB to meet a minimum upload size.',
+    category: 'compress',
+    seoTitle: 'Increase Image Size in KB Online (Without Changing Pixels) | Squeezo',
+    seoDescription:
+      'Increase a photo or signature from 8 KB to 20 KB, 50 KB or more without changing its width and height. Fixes "file too small" errors on exam and job forms.',
+    h1: 'Increase image size in KB',
+    intro:
+      'Raise a JPG to a minimum file size, such as 20 KB or 50 KB, without changing its pixel dimensions.',
+    keywords: [
+      'increase image size in kb', 'increase photo size to 50kb', 'increase image kb without changing pixels',
+      'image size increaser', 'file too small upload', 'increase signature size in kb', 'increase jpg size',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Many application forms set a minimum file size as well as a maximum. A small, clean signature scan is often only 5 to 10 KB, so the upload is rejected for being too small, even though the image itself is fine.',
+      'If your file is a JPG, the tool keeps its image data exactly as it is and adds filler bytes inside the file until it reaches your target size. Filler bytes do not change how the image looks, its width and height, or its DPI. PNG, WebP and HEIC files are first saved as a high-quality JPG.',
+    ],
+    steps: [
+      'Type the minimum size the form asks for, for example 20 KB.',
+      'Add your photo or signature. PNG, WebP and HEIC files are saved as JPG.',
+      'Check the new size next to the file and download it.',
+    ],
+    technicalNotes: [
+      'Aim slightly above the minimum. For a 20 to 50 KB range, 25 KB is a safe target.',
+      'The tool never goes above the target you set, so the result still fits a maximum limit.',
+      'Increasing the size does not make a blurry photo sharper. Start with the clearest photo you have.',
+    ],
+    faqs: [
+      {
+        question: 'Will increasing the KB size change the photo dimensions?',
+        answer: 'No. The width and height stay exactly the same. Only the file size changes.',
+      },
+      {
+        question: 'Is it safe to upload a file that has been padded?',
+        answer: 'Yes. The result is a standard JPG that opens in every browser and image viewer. The extra bytes are stored in a comment section that image viewers ignore.',
+      },
+      {
+        question: 'Why is my photo too small in KB in the first place?',
+        answer: 'Plain images, such as a signature on white paper, compress very well. They contain little detail, so they produce small files.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['compress-image-to-kb', 'signature-resizer', 'change-image-dpi', 'photo-signature-joiner'],
+    guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  {
+    slug: 'jpg-compressor',
+    route: '/tools/jpg-compressor/',
+    name: 'JPG Compressor',
+    shortName: 'JPG Compressor',
+    cardSummary: 'Reduce JPG file size for email, websites and sharing.',
+    category: 'compress',
+    seoTitle: 'JPG Compressor: Reduce JPEG File Size Online | Squeezo',
+    seoDescription:
+      'Compress JPG and JPEG photos in bulk with a quality slider and before-and-after preview. Free, no sign-up, and your photos stay on your device.',
+    h1: 'Compress JPG images',
+    intro: 'Make JPG photos smaller with a quality slider, compare the result with the original, and download them all at once.',
+    keywords: [
+      'jpg compressor', 'compress jpeg', 'reduce jpg file size', 'compress jpg without losing quality',
+      'compress multiple jpg', 'make jpeg smaller for email',
+    ],
+    supportedInputs: ['JPG', 'JPEG'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Phone and camera photos are usually saved at a very high quality that the eye cannot tell apart from a slightly lower one. Saving them again at around 80% quality often makes them half the size or smaller with no visible difference.',
+      'Use this tool when you want smaller photos but have no strict size limit, for example before emailing pictures or adding them to a website. If you need to fit a specific limit, use Compress to KB instead.',
+    ],
+    steps: [
+      'Add one or more JPG files.',
+      'Keep Auto, or move the quality slider. Lower quality makes smaller files.',
+      'Compare a result with the original, then download single files or a ZIP.',
+    ],
+    technicalNotes: [
+      'Quality between 75% and 85% is a good balance for most photos.',
+      'If a result would be larger than the original, the original is kept.',
+    ],
+    faqs: [
+      {
+        question: 'What quality setting should I use?',
+        answer: 'Start with 80%. For photos with fine text, such as scanned documents, use 85% to 90% so the letters stay crisp.',
+      },
+      {
+        question: 'Can I compress many photos at once?',
+        answer: 'Yes. Add as many JPG files as you like and download them together as one ZIP file.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['compress-image-to-kb', 'jpg-to-webp', 'image-resizer', 'remove-image-metadata'],
+  },
+  {
+    slug: 'png-compressor',
+    route: '/tools/png-compressor/',
+    name: 'PNG Compressor',
+    shortName: 'PNG Compressor',
+    cardSummary: 'Shrink PNG files and keep the transparent background.',
+    category: 'compress',
+    seoTitle: 'PNG Compressor: Reduce PNG Size, Keep Transparency | Squeezo',
+    seoDescription:
+      'Compress PNG screenshots, logos and transparent images. Choose lossless or smaller reduced-color output, and keep transparency intact. Free and private.',
+    h1: 'Compress PNG images',
+    intro: 'Make PNG files smaller while keeping transparent backgrounds. Choose lossless, or reduce colors for much smaller files.',
+    keywords: [
+      'png compressor', 'compress png', 'reduce png file size', 'compress png without losing transparency',
+      'lossless png compression', 'optimize png for website',
+    ],
+    supportedInputs: ['PNG'],
+    outputFormats: ['PNG'],
+    howItWorks: [
+      'PNG is great for logos, screenshots and images with transparency, but the files can be large. Lossless mode repacks the file more efficiently without changing a single pixel.',
+      'Reduced-color mode limits the image to a palette of up to 256 colors. Screenshots, icons and illustrations usually look the same and become 50 to 75 percent smaller. Transparent edges stay smooth in both modes.',
+    ],
+    steps: [
+      'Add one or more PNG files.',
+      'Choose Lossless, or Lossy for smaller files, and set the number of colors.',
+      'Check the preview over the checkerboard, then download single files or a ZIP.',
+    ],
+    technicalNotes: [
+      'Photos saved as PNG are often much smaller as JPG or WebP. Use the PNG to JPG converter when you do not need transparency.',
+    ],
+    faqs: [
+      {
+        question: 'Will compression remove my transparent background?',
+        answer: 'No. Both modes keep transparency, so logos and cutouts stay transparent.',
+      },
+      {
+        question: 'When should I use lossy mode?',
+        answer: 'Use it for screenshots, icons and illustrations, where smaller files matter more than millions of subtle shades. Keep lossless for images that must stay pixel-perfect.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['compress-image-to-kb', 'png-to-jpg', 'remove-image-background', 'favicon-generator'],
+  },
+
+  // ─────────────────────────────────────────────── Resize & edit
+  {
+    slug: 'image-resizer',
+    route: '/tools/image-resizer/',
+    name: 'Image Resizer',
+    shortName: 'Image Resizer',
+    cardSummary: 'Resize images to exact pixels or by percentage.',
+    category: 'edit',
+    seoTitle: 'Image Resizer: Resize Images to Exact Pixels Online | Squeezo',
+    seoDescription:
+      'Resize images to exact pixel dimensions such as 200×200, 600×600 or 1080×1080, or by percentage. Batch resize JPG, PNG and WebP for free in your browser.',
+    h1: 'Resize images to exact pixel dimensions',
+    intro: 'Set an exact width and height or a percentage, keep the proportions, and resize one image or a whole batch.',
+    keywords: [
+      'image resizer', 'resize image', 'resize image to 200x200', 'resize photo pixels', 'resize image to 600x600',
+      'bulk image resizer', 'resize image for instagram',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'GIF', 'BMP'],
+    outputFormats: ['Same as original', 'JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Resizing changes the number of pixels in an image. Use it when a form or website asks for exact dimensions, such as 200 × 230 pixels, or to make large photos lighter before sharing.',
+      'Keep the proportions locked to avoid stretching. If you need an exact shape and the photo has different proportions, choose Cover to crop the edges, or use the Crop tool first to choose which part to keep.',
+      'Small images are not enlarged unless you allow it, because enlarging makes photos look soft.',
+    ],
+    steps: [
+      'Choose a preset or type a width and height in pixels. You can also switch to percentage.',
+      'Pick how the image should fit: Contain keeps the whole image, Cover fills the size and crops the edges, and Stretch uses the exact size.',
+      'Add your images and download the resized files.',
+    ],
+    technicalNotes: [
+      'With the proportions locked, each image in a batch keeps its own shape.',
+      'For a file-size limit as well as dimensions, resize first and then use Compress to KB.',
+    ],
+    faqs: [
+      {
+        question: 'How do I resize a photo to 200 × 200 without stretching it?',
+        answer: 'Choose the 200×200 preset and select Cover. The image fills the square and the extra edges are cropped. Use the Crop tool if you want to choose which part to keep.',
+      },
+      {
+        question: 'Does resizing reduce quality?',
+        answer: 'Making an image smaller keeps it sharp. Making a small image larger cannot add detail, so it may look soft.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['crop-image', 'compress-image-to-kb', 'change-image-dpi', 'passport-photo-maker'],
+  },
+  {
+    slug: 'crop-image',
+    route: '/tools/crop-image/',
+    name: 'Crop Image',
+    shortName: 'Crop Image',
+    cardSummary: 'Crop, rotate and flip a photo to any size or ratio.',
+    category: 'edit',
+    seoTitle: 'Crop Image Online: Free Photo Cropper with Ratios | Squeezo',
+    seoDescription:
+      'Crop an image to a square, 4:3, 16:9, passport ratio or exact pixels. Rotate and flip, then download as JPG, PNG or WebP. Free and private, in your browser.',
+    h1: 'Crop an image',
+    intro: 'Drag to choose the area you want to keep, pick a ratio or exact size, rotate or flip, and download.',
+    keywords: [
+      'crop image', 'crop image online', 'photo cropper', 'crop image to square', 'crop image by pixels',
+      'crop image in circle', 'rotate image', 'flip image', 'crop photo for passport',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF', 'GIF', 'BMP', 'HEIC'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Cropping removes the parts of a photo you do not need, such as extra background around a face or the edges of a scanned page. It keeps the original pixels in the area you select, so the crop stays as sharp as the original.',
+      'Pick a ratio to keep the shape fixed while you move and resize the frame. Square works for profile pictures, 4:5 for Instagram portraits, 16:9 for video thumbnails, and 7:9 matches the 35 × 45 mm passport size.',
+      'You can also type an exact output size in pixels, and rotate or flip the photo before saving.',
+    ],
+    steps: [
+      'Add a photo.',
+      'Choose a ratio, or Free for any shape. Drag the frame or its corners to choose the area.',
+      'Rotate or flip if needed, optionally set an exact output size, then download.',
+    ],
+    technicalNotes: [
+      'Use arrow keys to move the frame precisely. Hold Shift to move it faster.',
+      'JPG output fills transparent areas with white. Choose PNG or WebP to keep transparency.',
+    ],
+    faqs: [
+      {
+        question: 'How do I crop a photo to a perfect square?',
+        answer: 'Choose the 1:1 ratio, move the frame over the part you want and download. Profile photos on most sites use a square.',
+      },
+      {
+        question: 'Can I crop to an exact pixel size?',
+        answer: 'Yes. Set the output width and height under Output size. The selected area is scaled to exactly that size.',
+      },
+      {
+        question: 'Does cropping reduce image quality?',
+        answer: 'No. The pixels inside your crop are kept as they are, unless you also set a smaller output size.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['image-resizer', 'passport-photo-maker', 'remove-image-background', 'compress-image-to-kb'],
   },
   {
     slug: 'remove-image-background',
     route: '/tools/remove-image-background/',
-    name: 'AI Background Remover',
+    name: 'Background Remover',
     shortName: 'Remove Background',
     cardSummary: 'Remove a photo background and save a transparent PNG.',
-    category: 'compress',
-    categoryLabel: 'Edit',
-    seoTitle: 'Free Image Background Remover Online | Squeezo',
-    seoDescription: 'Remove image backgrounds online for free. Save a transparent PNG or replace the background with a solid color. Edit up to 8 photos privately in your browser.',
+    category: 'edit',
+    seoTitle: 'Remove Background from Image Free (Transparent PNG) | Squeezo',
+    seoDescription:
+      'Remove the background from a photo automatically and save a transparent PNG, or replace it with white or any color. Free, no sign-up, and private in your browser.',
     h1: 'Remove the background from an image',
     intro: 'Make a transparent PNG or replace a photo background with a solid color. Free to use, with no account required.',
     keywords: [
-      'free ai background remover', 'remove image background', 'remove background from photo',
-      'make transparent png', 'remove product photo background', 'change image background color',
-      'bulk background removal', 'erase background', 'remove background from jpg',
-      'white background for product photos',
+      'remove background', 'background remover', 'remove image background', 'make background transparent',
+      'transparent png maker', 'white background photo', 'remove background from photo free',
     ],
     supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF'],
     outputFormats: ['PNG', 'WebP', 'JPG with a solid background', 'ZIP for multiple images'],
@@ -132,8 +358,8 @@ export const TOOLS: ToolDefinition[] = [
       'Choose Transparent, White, or a custom color. Download the finished image or save multiple cutouts in one ZIP.',
     ],
     technicalNotes: [
-      'Each input can be up to 100 MB and 50 megapixels. The first edit downloads the background remover. Your photos stay on your device.',
-      'Exports keep the original proportions, with a maximum of 4,096 pixels on the longest side.',
+      'The first use downloads the background-removal model, which can take a few seconds on a slow connection. Later photos start right away.',
+      'Exports keep the original proportions, up to 4,096 pixels on the longest side.',
     ],
     faqs: [
       {
@@ -148,584 +374,535 @@ export const TOOLS: ToolDefinition[] = [
         question: 'Can I remove backgrounds from multiple photos at once?',
         answer: 'Yes. Add up to eight images and review each cutout before downloading a ZIP. For a set of product photos, choose White and JPG once to apply those export settings across the batch.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['png-compressor', 'image-resizer', 'compress-image-to-kb'],
+    relatedSlugs: ['crop-image', 'passport-photo-maker', 'png-compressor', 'image-resizer'],
     exampleImages: [backgroundRemovalExamples.cutout, backgroundRemovalExamples.original],
   },
   {
-    slug: 'jpg-compressor',
-    route: '/tools/jpg-compressor/',
-    name: 'JPG Compressor',
-    shortName: 'JPG Compressor',
-    cardSummary: 'Shrink single or batch JPEGs cleanly.',
-    category: 'compress',
-    categoryLabel: 'Compress',
-    seoTitle: 'JPG Compressor – Reduce JPEG File Size | Squeezo',
+    slug: 'change-image-dpi',
+    route: '/tools/change-image-dpi/',
+    name: 'Change Image DPI',
+    shortName: 'Change DPI',
+    cardSummary: 'Set a photo to 200, 300 or any DPI without resizing it.',
+    category: 'edit',
+    seoTitle: 'Change Image DPI Online (300 DPI, 200 DPI) | Squeezo',
     seoDescription:
-      'Compress single or batch JPG and JPEG photographs locally in your browser with quality control, auto optimization, live visual comparison, and ZIP export.',
-    h1: 'Compress JPG and JPEG images in batches',
-    intro:
-      'Shrink camera photos and web JPEGs using tuned encoder quality presets, side-by-side comparison, and one-click ZIP download.',
+      'Change the DPI of a JPG or PNG to 72, 200, 300 or 600 without changing pixels or quality. See the print size in cm and inches. Free and private.',
+    h1: 'Change image DPI',
+    intro: 'Set the DPI of a JPG or PNG for printing or an application form. The pixels and quality stay the same.',
     keywords: [
-      'JPG compressor online',
-      'compress JPEG online',
-      'reduce JPG file size',
-      'compress JPG without losing quality',
-      'compress multiple JPG images',
-      'make JPEG smaller for email',
-      'make JPG smaller',
+      'change image dpi', 'image dpi converter', 'convert image to 300 dpi', 'change dpi to 200',
+      'dpi changer', 'set photo dpi', 'image dpi checker',
     ],
-    supportedInputs: ['JPG', 'JPEG'],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC'],
+    outputFormats: ['JPG', 'PNG'],
+    howItWorks: [
+      'DPI (dots per inch) is a label stored inside an image file. It tells printers how large to print the image. A photo 600 pixels wide prints 2 inches wide at 300 DPI, or 3 inches wide at 200 DPI.',
+      'Some application forms check this label and ask for a specific value, such as 200 DPI. This tool changes only the label, so the image looks exactly the same and keeps its width and height. JPG and PNG files are not re-compressed. Other formats are saved as JPG.',
+    ],
+    steps: [
+      'Choose a DPI, or type your own value.',
+      'Add one or more images. The current DPI and printed size are shown for each file.',
+      'Download the updated files.',
+    ],
+    technicalNotes: [
+      'To print a photo at an exact physical size, such as 35 × 45 mm, it needs enough pixels. At 300 DPI, 35 × 45 mm needs 413 × 531 pixels.',
+      'Screens ignore DPI. Changing it does not make an image sharper on a phone or monitor.',
+    ],
+    faqs: [
+      {
+        question: 'Does changing DPI reduce quality?',
+        answer: 'No. Only the DPI value in the file header changes. The pixels are copied exactly as they are.',
+      },
+      {
+        question: 'How do I convert an image to 300 DPI?',
+        answer: 'Choose 300, add the image and download it. The printed size shown below the file tells you how large it will print at that setting.',
+      },
+      {
+        question: 'Will the file size change?',
+        answer: 'Only by a few bytes, if at all.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['image-resizer', 'passport-photo-maker', 'increase-image-size-in-kb', 'compress-image-to-kb'],
+  },
+  {
+    slug: 'remove-image-metadata',
+    route: '/tools/remove-image-metadata/',
+    name: 'Remove Image Metadata',
+    shortName: 'Remove Metadata',
+    cardSummary: 'See and remove hidden GPS location and camera details.',
+    category: 'edit',
+    seoTitle: 'Remove EXIF & GPS Location Data from Photos | Squeezo',
+    seoDescription:
+      'See the hidden location, date and camera details stored in a photo, then remove them before you share it. Works with JPG, PNG, WebP and HEIC. Free and private.',
+    h1: 'Remove location and metadata from photos',
+    intro: 'See the hidden GPS location, date and camera details stored in a photo, remove them, and check the clean file.',
+    keywords: [
+      'remove exif data', 'remove gps from photo', 'remove image metadata', 'remove location from photo',
+      'exif viewer', 'check photo metadata',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'HEIF'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Phones and cameras store extra information inside every photo, called EXIF metadata. It can include the exact GPS location where the photo was taken, the date and time, and the phone model. Anyone who downloads the original file can read it.',
+      'This tool shows what is stored, removes it, and then reads the new file again to confirm that nothing is left. The image itself is not re-compressed when it does not need to be, so it looks exactly the same.',
+    ],
+    steps: [
+      'Add a photo to see the metadata it contains.',
+      'Choose to remove everything, or only specific groups such as location.',
+      'Check the result shows no remaining tags, then download the clean file.',
+    ],
+    technicalNotes: [
+      'Many social networks remove location data when you post, but messaging apps that send the original file, and email, usually do not.',
+      'Photos that rely on a rotation tag are straightened before the tag is removed, so they stay upright.',
+    ],
+    faqs: [
+      {
+        question: 'Does removing metadata reduce quality?',
+        answer: 'No. For normal JPG, PNG and WebP files, only the metadata is removed, and the image data is copied unchanged.',
+      },
+      {
+        question: 'How do I know the location was really removed?',
+        answer: 'After cleaning, Squeezo reads the new file again and shows the remaining tags, so you can see that the GPS data is gone.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['heic-to-jpg', 'jpg-compressor', 'crop-image', 'compress-image-to-kb'],
+  },
+
+  // ─────────────────────────────────────────────── Convert
+  {
+    slug: 'heic-to-jpg',
+    route: '/tools/heic-to-jpg/',
+    name: 'HEIC to JPG Converter',
+    shortName: 'HEIC to JPG',
+    cardSummary: 'Convert iPhone HEIC photos to JPG.',
+    category: 'convert',
+    seoTitle: 'HEIC to JPG Converter: Convert iPhone Photos Free | Squeezo',
+    seoDescription:
+      'Convert iPhone HEIC and HEIF photos to JPG in bulk. Works on Windows, Android and Mac, with no app to install. Your photos stay on your device.',
+    h1: 'Convert HEIC to JPG',
+    intro: 'Turn iPhone HEIC photos into JPG files that open everywhere. Convert one photo or a whole batch.',
+    keywords: [
+      'heic to jpg', 'heic to jpeg', 'convert iphone photo to jpg', 'heic converter', 'open heic on windows',
+      'convert heic files',
+    ],
+    supportedInputs: ['HEIC', 'HEIF'],
     outputFormats: ['JPG'],
     howItWorks: [
-      'Files are verified against JPEG FF D8 FF magic bytes, decoded with EXIF orientation applied via createImageBitmap, and re-encoded in a Web Worker using OffscreenCanvas.',
-      'Auto optimization picks an 82% perceptual quality baseline and guarantees the output never exceeds the input byte size without alerting you.',
+      'iPhones save photos in HEIC format to save space. Many Windows programs, Android apps and upload forms cannot open HEIC files, so they need to be converted to JPG first.',
+      'This tool converts HEIC to JPG at high quality and keeps portrait photos upright. The converter loads only when you use this page, and it runs on your device.',
     ],
     steps: [
-      'Select or drop one or more JPG/JPEG images.',
-      'Use Auto optimization or drag the quality slider between 10% and 98%.',
-      'Review original versus compressed byte counts and inspect detail using the split comparison slider.',
-      'Download individual compressed files or package the whole batch into a ZIP archive.',
+      'Add one or more HEIC or HEIF photos.',
+      'Keep the default quality of 90%, or change it.',
+      'Download each JPG or all of them as a ZIP.',
     ],
     technicalNotes: [
-      'Browser-native JPEG encoders use platform hardware-accelerated libjpeg-turbo / CoreGraphics pipelines, keeping batch execution fast without heavy WASM downloads.',
-      'Processed outputs strip bloated camera thumbnail blocks and application headers while preserving visual orientation.',
+      'To stop your iPhone saving HEIC, go to Settings > Camera > Formats and choose Most Compatible.',
+      'The first conversion can take a few seconds while the converter loads.',
     ],
     faqs: [
       {
-        question: 'What quality setting works best for email and websites?',
-        answer:
-          'Between 75% and 85% typically reduces camera JPEG sizes by 50% to 75% while keeping text, foliage, and skin tones sharp.',
+        question: 'Why does the first conversion take a moment?',
+        answer: 'The HEIC converter is downloaded only when you need it, so other pages stay fast. Later photos convert immediately.',
       },
       {
-        question: 'Can I compress multiple JPEGs together?',
-        answer:
-          'Yes. Add multiple JPG files at once and Squeezo processes them concurrently with controlled worker limits before bundling a single ZIP download.',
+        question: 'Will converting reduce quality?',
+        answer: 'At 90% quality the difference is not visible in normal viewing. Choose 95% or higher for printing.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['compress-image-to-kb', 'jpg-to-webp', 'image-resizer', 'remove-image-metadata'],
+    relatedSlugs: ['compress-image-to-kb', 'remove-image-metadata', 'image-to-pdf', 'jpg-compressor'],
   },
   {
-    slug: 'png-compressor',
-    route: '/tools/png-compressor/',
-    name: 'PNG Compressor',
-    shortName: 'PNG Compressor',
-    cardSummary: 'Optimize PNGs with lossless alpha.',
-    category: 'compress',
-    categoryLabel: 'Compress',
-    seoTitle: 'PNG Compressor – Keep Transparency | Squeezo',
+    slug: 'png-to-jpg',
+    route: '/tools/png-to-jpg/',
+    name: 'PNG to JPG Converter',
+    shortName: 'PNG to JPG',
+    cardSummary: 'Convert PNG images to smaller JPG files.',
+    category: 'convert',
+    seoTitle: 'PNG to JPG Converter: Convert PNG to JPEG Free | Squeezo',
     seoDescription:
-      'Optimize PNG screenshots, UI assets, and transparent graphics locally with lossless recompression or 256-color quantization while preserving full alpha transparency.',
-    h1: 'Compress PNG images without losing transparency',
-    intro:
-      'Choose strict lossless compression or palette quantization to shrink PNG assets up to 70% while keeping every transparent pixel intact.',
+      'Convert PNG to JPG in bulk with adjustable quality and a background color for transparent areas. Free, fast and private, right in your browser.',
+    h1: 'Convert PNG to JPG',
+    intro: 'Convert PNG images to JPG, choose a background color for transparent areas, and download one file or a ZIP.',
     keywords: [
-      'compress PNG online',
-      'reduce PNG file size',
-      'compress PNG without losing transparency',
-      'lossless PNG compressor',
-      'optimize PNG for websites',
-      'compress transparent PNG',
+      'png to jpg', 'png to jpeg', 'convert png to jpg', 'png to jpg converter', 'png to jpg high quality',
+      'png to jpg without losing quality',
     ],
     supportedInputs: ['PNG'],
-    outputFormats: ['PNG'],
+    outputFormats: ['JPG'],
     howItWorks: [
-      'In Lossless mode, Squeezo evaluates both UPNG deflate packing and native browser PNG encoding, keeps whichever produces fewer bytes, and never discards alpha values or alters pixels.',
-      'In Lossy Quantized mode, UPNG color quantization reduces 24/32-bit RGBA colors into an indexed RGBA palette (16 to 256 colors) while retaining smooth translucent edges.',
+      'PNG files are often much larger than they need to be for photos and screenshots. JPG is accepted by almost every website and upload form, and is usually far smaller.',
+      'JPG cannot store transparency, so transparent areas are filled with a color you choose. White is the usual choice for documents and product photos.',
     ],
     steps: [
-      'Upload one or multiple PNG files.',
-      'Select Lossless mode for bit-exact pixel fidelity, or Lossy Quantized mode for maximum byte savings on UI screenshots and icons.',
-      'Adjust the palette color count if using lossy mode and preview transparency over the checkerboard backdrop.',
-      'Download individual PNG files or grab all optimized assets in one ZIP.',
+      'Choose a background color for any transparent areas.',
+      'Set the JPG quality. 90% keeps photos and text sharp.',
+      'Add your PNG files and download the JPGs.',
     ],
     technicalNotes: [
-      'Full-color photographic PNGs benefit most from lossy palette quantization (128–256 colors) or converting to WebP/JPEG.',
-      'Transparent PNGs keep 8-bit alpha channel fidelity across both lossless and quantized modes.',
+      'Keep PNG for logos and graphics that need a transparent background.',
+      'For text-heavy screenshots, use 90% quality or higher to keep letters crisp.',
     ],
     faqs: [
       {
-        question: 'Does PNG compression remove transparent backgrounds?',
-        answer:
-          'No. Both lossless packing and palette quantization preserve RGBA transparency. Your transparent logos stay transparent.',
+        question: 'Will my transparent background turn black?',
+        answer: 'No. Transparent areas are filled with the background color you choose, which is white by default.',
       },
       {
-        question: 'When should I choose Lossy Quantized instead of Lossless?',
-        answer:
-          'Use Lossy Quantized (128 or 256 colors) for web UI graphics, illustrations, and screenshots where cutting file weight by 50%–75% matters more than keeping millions of subtle shades.',
+        question: 'Does converting PNG to JPG reduce quality?',
+        answer: 'JPG uses lossy compression, but at 90% quality the difference is very hard to see. The file is usually much smaller.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['compress-image-to-kb', 'remove-image-background', 'favicon-generator', 'image-resizer'],
+    relatedSlugs: ['jpg-to-png', 'png-compressor', 'compress-image-to-kb', 'webp-to-jpg'],
   },
   {
-    slug: 'image-resizer',
-    route: '/tools/image-resizer/',
-    name: 'Image Resizer',
-    shortName: 'Image Resizer',
-    cardSummary: 'Resize to exact pixels with Lanczos-3.',
-    category: 'compress',
-    categoryLabel: 'Resize',
-    seoTitle: 'Image Resizer – Resize by Pixels | Squeezo',
-    seoDescription:
-      'Resize images to exact pixel dimensions like 200x200 or 512x512, scale by percentage, lock aspect ratio, prevent upscaling, and export batches in JPG, PNG, or WebP.',
-    h1: 'Resize images to exact pixel dimensions',
-    intro:
-      'Scale single photos or batches by exact width and height, percentage, or platform preset with progressive downsampling and enlargement protection.',
-    keywords: [
-      'resize image online',
-      'resize image to 200x200',
-      'resize image to 512x512',
-      'resize photo to exact dimensions',
-      'resize multiple images',
-      'image resizer in pixels',
-    ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP', 'GIF', 'BMP'],
-    outputFormats: ['Keep Original', 'JPG', 'PNG', 'WebP'],
-    howItWorks: [
-      'When shrinking images by more than 50%, Squeezo performs progressive half-step canvas resampling instead of a single abrupt scale pass, avoiding jagged edges and moire patterns.',
-      'Enlargement prevention stops small source images from accidentally getting stretched past their original dimensions unless you explicitly uncheck the guard.',
-    ],
-    steps: [
-      'Add one or more images into the resizer.',
-      'Choose Pixel mode, Percentage mode (10%–200%), or click a preset such as 200×200, 512×512, 1080×1080, or 1920×1080.',
-      'Keep Aspect Ratio checked for distortion-free proportional scaling, or clear it for exact independent width and height.',
-      'Select output format and quality, then process and download.',
-    ],
-    technicalNotes: [
-      'Batch mode resizes heterogeneous images accurately: with Aspect Ratio locked and Width set, each image calculates its proportional height independently.',
-      'Prevent Enlargement is enabled by default so low-resolution inputs keep crisp pixel edges.',
-    ],
-    faqs: [
-      {
-        question: 'How do I resize an image to 200×200 or 512×512 without stretching?',
-        answer:
-          'Select the 200×200 or 512×512 preset. Square photos scale cleanly with aspect lock enabled; for non-square photos, clear Maintain aspect ratio or crop first in Passport Photo Maker.',
-      },
-      {
-        question: 'Does batch resizing maintain quality?',
-        answer:
-          'Yes. High-quality bicubic smoothing and progressive halving keep downscaled typography and fine edges legible.',
-      },
-    ],
-    relatedSlugs: ['compress-image-to-kb', 'remove-image-background', 'passport-photo-maker', 'jpg-compressor'],
-  },
-  {
-    slug: 'jpg-to-webp',
-    route: '/tools/jpg-to-webp/',
-    name: 'JPG to WebP Converter',
-    shortName: 'JPG to WebP',
-    cardSummary: 'Convert JPG batches to light WebP.',
+    slug: 'jpg-to-png',
+    route: '/tools/jpg-to-png/',
+    name: 'JPG to PNG Converter',
+    shortName: 'JPG to PNG',
+    cardSummary: 'Convert JPG photos to lossless PNG.',
     category: 'convert',
-    categoryLabel: 'Convert',
-    seoTitle: 'Convert JPG to WebP Online | Squeezo',
+    seoTitle: 'JPG to PNG Converter: Convert JPEG to PNG Free | Squeezo',
     seoDescription:
-      'Convert JPG and JPEG files to lighter WebP images locally in your browser. Supports quality selection, batch conversion, percentage savings tracking, and ZIP export.',
-    h1: 'Convert JPG images to WebP locally',
-    intro:
-      'Turn heavy JPEG batches into smaller WebP files ready for faster page loads and Core Web Vitals optimization.',
+      'Convert JPG and JPEG images to PNG in bulk, without further quality loss. Free and private in your browser. Need a transparent background? Remove it in one click.',
+    h1: 'Convert JPG to PNG',
+    intro: 'Convert JPG images to PNG for editing or for forms that require PNG. Convert one image or a batch.',
     keywords: [
-      'JPG to WebP',
-      'convert JPG to WebP online',
-      'JPEG to WebP converter',
-      'bulk JPG to WebP',
-      'convert JPG to WebP without losing quality',
+      'jpg to png', 'jpeg to png', 'convert jpg to png', 'jpg to png converter', 'jpg to png high quality',
+      'jpg to png transparent',
     ],
     supportedInputs: ['JPG', 'JPEG'],
-    outputFormats: ['WebP'],
+    outputFormats: ['PNG'],
     howItWorks: [
-      'Your browser decodes each JPEG with its EXIF orientation applied and encodes directly into WebP using native libwebp canvas encoding inside a Web Worker.',
-      'You get side-by-side size comparisons showing exact byte reductions per image.',
+      'PNG stores every pixel without lossy compression, so a PNG does not lose more quality when you edit and save it again. Some forms and design tools also require PNG.',
+      'Converting does not add a transparent background by itself. To make the background transparent, use the background remover, which saves a transparent PNG.',
     ],
     steps: [
-      'Drop one or more JPG/JPEG files.',
-      'Adjust the WebP quality slider (80% is recommended for web delivery).',
-      'Click Convert to WebP and review byte savings for every file.',
-      'Download individual .webp files or click Download all as ZIP.',
+      'Add one or more JPG files.',
+      'Wait for the conversion. It takes a moment for large photos.',
+      'Download the PNG files individually or as a ZIP.',
     ],
     technicalNotes: [
-      'WebP typically cuts JPEG file size by 25% to 45% at equivalent visual sharpness.',
-      'Zero server transfer: suitable for private product photography and confidential layouts.',
+      'A PNG of a photo is usually 3 to 5 times larger than the JPG. Keep JPG when file size matters.',
     ],
     faqs: [
       {
-        question: 'Will my converted WebP photos work in modern browsers?',
-        answer:
-          'Yes. Chrome, Safari, Edge, Firefox, Android, and iOS all support WebP natively.',
+        question: 'Does JPG to PNG make the background transparent?',
+        answer: 'No. A JPG has no transparency to keep. Use the background remover to cut out the subject and download a transparent PNG.',
       },
       {
-        question: 'What quality value matches a standard web JPEG?',
-        answer:
-          'Setting WebP quality to 80%–85% usually retains crisp visual edges while delivering noticeably smaller files than JPEG.',
+        question: 'Why is the PNG larger than my JPG?',
+        answer: 'PNG keeps every pixel exactly, while JPG throws away detail the eye barely notices. That makes PNG files of photos larger.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['webp-to-jpg', 'compress-image-to-kb', 'jpg-compressor', 'image-resizer'],
+    relatedSlugs: ['png-to-jpg', 'remove-image-background', 'png-compressor', 'image-resizer'],
   },
   {
     slug: 'webp-to-jpg',
     route: '/tools/webp-to-jpg/',
     name: 'WebP to JPG Converter',
     shortName: 'WebP to JPG',
-    cardSummary: 'Convert WebP to universal JPG files.',
+    cardSummary: 'Convert WebP images to JPG that opens everywhere.',
     category: 'convert',
-    categoryLabel: 'Convert',
-    seoTitle: 'Convert WebP to JPG Online | Squeezo',
+    seoTitle: 'WebP to JPG Converter: Convert WebP Free | Squeezo',
     seoDescription:
-      'Convert single or batch WebP images to standard JPG/JPEG files locally. Choose a background color for transparent WebP graphics and download as ZIP.',
-    h1: 'Convert WebP files to standard JPG',
-    intro:
-      'Turn WebP downloads into universally compatible JPG files with explicit background color fill for transparent stickers and logos.',
-    keywords: [
-      'WebP to JPG',
-      'WebP to JPEG',
-      'convert WebP to JPG online',
-      'open WebP as JPG',
-      'bulk WebP to JPG',
-    ],
+      'Convert WebP images downloaded from websites to JPG in bulk. Choose quality and a background color for transparent areas. Free and private.',
+    h1: 'Convert WebP to JPG',
+    intro: 'Turn WebP images saved from websites into JPG files that work in every app and upload form.',
+    keywords: ['webp to jpg', 'webp to jpeg', 'convert webp to jpg', 'webp converter', 'open webp file', 'save webp as jpg'],
     supportedInputs: ['WebP'],
     outputFormats: ['JPG'],
     howItWorks: [
-      'JPEG does not support alpha transparency. When a WebP contains transparent areas, Squeezo composites the decoded bitmap over your chosen solid background color before JPEG encoding.',
-      'Batch processing converts multiple WebP images concurrently inside Web Workers.',
+      'Many websites serve images as WebP. When you save one, older programs and some forms will not accept it. Converting to JPG fixes that.',
+      'If the WebP has transparent areas, they are filled with the background color you choose, because JPG cannot store transparency.',
     ],
     steps: [
-      'Upload one or more .webp images.',
-      'Pick a background fill color (White, Black, Light Gray, or custom hex) in case any input has transparent pixels.',
-      'Set your desired JPEG output quality (default 90%).',
-      'Convert and download individual JPGs or one ZIP archive.',
+      'Pick a background color in case any image has transparent areas.',
+      'Set the JPG quality (90% by default).',
+      'Add your WebP files and download the JPGs.',
     ],
-    technicalNotes: [
-      'Animated WebP files render their first frame when exported to static JPEG.',
-      'Because JPEG lacks an alpha channel, selecting a clean background color avoids black transparency artifacts.',
-    ],
+    technicalNotes: ['Animated WebP files are saved as a still image from the first frame.'],
     faqs: [
       {
-        question: 'Why does a WebP to JPG converter need a background color?',
-        answer:
-          'The JPEG format cannot store transparent pixels. Without a background color fill, transparent areas turn solid black. Choosing white or a matching tint keeps icons and product cutouts clean.',
+        question: 'Why do I need a background color?',
+        answer: 'JPG cannot store transparent pixels. Without a fill color they would turn black, so the tool fills them with white or the color you choose.',
       },
       {
-        question: 'Can I convert dozens of WebP files at once?',
-        answer:
-          'Yes. Drop all your WebP files together and export the finished JPGs inside a single ZIP file.',
+        question: 'Can I convert many WebP files at once?',
+        answer: 'Yes. Add them all together and download the JPGs in a single ZIP file.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['jpg-to-webp', 'png-compressor', 'heic-to-jpg', 'image-to-pdf'],
+    relatedSlugs: ['jpg-to-webp', 'png-to-jpg', 'heic-to-jpg', 'compress-image-to-kb'],
   },
   {
-    slug: 'heic-to-jpg',
-    route: '/tools/heic-to-jpg/',
-    name: 'HEIC to JPG Converter',
-    shortName: 'HEIC to JPG',
-    cardSummary: 'Decode iPhone HEIC photos to JPG.',
+    slug: 'jpg-to-webp',
+    route: '/tools/jpg-to-webp/',
+    name: 'JPG to WebP Converter',
+    shortName: 'JPG to WebP',
+    cardSummary: 'Convert JPG to WebP for faster websites.',
     category: 'convert',
-    categoryLabel: 'Convert',
-    seoTitle: 'Convert HEIC to JPG Online | Squeezo',
+    seoTitle: 'JPG to WebP Converter: Smaller Images for the Web | Squeezo',
     seoDescription:
-      'Convert iPhone HEIC and HEIF photos to universal JPG format directly in your browser via WebAssembly libheif decoding. Batch convert with zero server uploads.',
-    h1: 'Convert iPhone HEIC photos to JPG',
-    intro:
-      'Decode Apple HEIC and HEIF captures locally using WebAssembly libheif and export standard JPEGs with orientation preserved.',
-    keywords: [
-      'HEIC to JPG',
-      'HEIC to JPEG',
-      'convert iPhone photos to JPG',
-      'HEIC converter online',
-      'convert multiple HEIC files',
-      'open HEIC images on Windows',
-    ],
-    supportedInputs: ['HEIC', 'HEIF'],
-    outputFormats: ['JPG'],
+      'Convert JPG photos to WebP to make web pages load faster. WebP files are typically 25 to 35 percent smaller at the same quality. Batch convert free and privately.',
+    h1: 'Convert JPG to WebP',
+    intro: 'Convert JPG photos to WebP, which is usually 25 to 35 percent smaller at the same visual quality.',
+    keywords: ['jpg to webp', 'jpeg to webp', 'convert jpg to webp', 'webp converter', 'bulk jpg to webp'],
+    supportedInputs: ['JPG', 'JPEG'],
+    outputFormats: ['WebP'],
     howItWorks: [
-      'Most desktop and Android browsers cannot decode HEIC natively. This tool dynamically loads a WebAssembly build of libheif only when you open the HEIC converter.',
-      'Each HEIC container is validated by its ISO BMFF ftyp header, decoded into RGBA pixels in memory, and encoded to JPEG at your chosen quality.',
+      'WebP is an image format designed for websites. It gives smaller files than JPG at the same quality, which makes pages load faster and can improve your Core Web Vitals scores.',
+      'Every current browser supports WebP, including Chrome, Safari, Edge and Firefox. Each result shows how much smaller it is than the original.',
     ],
     steps: [
-      'Drop one or more .heic or .heif photos taken on iPhone or iPad.',
-      'Select your JPEG quality level (90% preserves high photographic fidelity).',
-      'Wait for local WASM decoding and inspect the rendered preview.',
-      'Save each converted JPG or download the full batch as a ZIP file.',
+      'Add one or more JPG files.',
+      'Adjust the quality. 80% is a good default for websites.',
+      'Download each WebP file or a ZIP of all of them.',
     ],
-    technicalNotes: [
-      'Powered client-side by libheif via heic-to (LGPL-3.0). The WASM decoder is lazy-loaded only on this page so other tools stay lightweight.',
-      'Orientation transforms stored in HEIC metadata are applied during decoding so portrait iPhone shots stay upright.',
-    ],
+    technicalNotes: ['Keep a JPG copy if you also need to send the image to people using older software.'],
     faqs: [
       {
-        question: 'Why does the first HEIC conversion take a second to start?',
-        answer:
-          'Squeezo loads the WebAssembly HEIC decoder on demand when you visit this tool instead of shipping it on every page. Once cached in memory, subsequent photos decode immediately.',
+        question: 'Do all browsers support WebP?',
+        answer: 'Yes. All current versions of Chrome, Safari, Edge and Firefox on desktop and mobile display WebP.',
       },
       {
-        question: 'Are my personal iPhone photos sent to a server for conversion?',
-        answer:
-          'No. The libheif WASM decoder runs strictly inside your browser tab.',
+        question: 'What quality should I use?',
+        answer: 'Between 75% and 85% keeps photos looking sharp while giving much smaller files than JPG.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['jpg-compressor', 'remove-image-metadata', 'image-to-pdf', 'compress-image-to-kb'],
+    relatedSlugs: ['webp-to-jpg', 'jpg-compressor', 'image-resizer', 'compress-image-to-kb'],
   },
   {
     slug: 'image-to-pdf',
     route: '/tools/image-to-pdf/',
     name: 'Image to PDF Converter',
     shortName: 'Image to PDF',
-    cardSummary: 'Combine images into A4 or Letter PDF.',
-    category: 'documents',
-    categoryLabel: 'Documents',
-    seoTitle: 'Image to PDF – Combine JPG & PNG | Squeezo',
+    cardSummary: 'Combine JPG and PNG images into one PDF.',
+    category: 'convert',
+    seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
     seoDescription:
-      'Combine multiple JPG, PNG, and WebP photos into a clean PDF document in your browser. Reorder pages, pick A4, A3, Letter or custom sizes, adjust margins, and download.',
-    h1: 'Combine multiple images into one PDF',
-    intro:
-      'Arrange photos in order, choose A4, A3, Letter, or custom page dimensions with margins, preview every sheet, and build one PDF locally.',
+      'Convert JPG, PNG and WebP images to a single PDF. Reorder pages, choose A4 or Letter, set margins, and download. No watermark, no sign-up, private.',
+    h1: 'Convert images to PDF',
+    intro: 'Put your photos or scans in order, choose a page size, and save them as one PDF.',
     keywords: [
-      'JPG to PDF',
-      'PNG to PDF',
-      'multiple images to PDF',
-      'combine pictures into one PDF',
-      'convert photos to PDF',
-      'images to PDF online',
+      'jpg to pdf', 'image to pdf', 'png to pdf', 'combine images into one pdf', 'photos to pdf', 'multiple images to pdf',
     ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP'],
+    supportedInputs: ['JPG', 'PNG', 'WebP'],
     outputFormats: ['PDF'],
     howItWorks: [
-      'You arrange pages using drag-and-drop or keyboard reorder buttons, choose page format and margins, and adjust JPEG embedding quality.',
-      'When you click Generate PDF, pdf-lib creates each PDF page directly in browser memory—one image per page, scaled cleanly inside margins without cropping.',
+      'Use this tool to send several photos or scanned pages as a single document, for example certificates, receipts or ID scans for an application.',
+      'Each image becomes one page and is scaled to fit inside the margins without being cropped. With Auto orientation, landscape images get landscape pages.',
     ],
     steps: [
-      'Upload one or multiple JPG, PNG, or WebP files.',
-      'Reorder pages by dragging cards or clicking the move arrows, and remove unwanted frames.',
-      'Pick Page Size (A4, A3, Letter, or Custom mm), Orientation (Auto, Portrait, Landscape), Margins, and Quality.',
-      'Review the live page layout preview and click Create & Download PDF.',
+      'Add your images.',
+      'Drag them into the right order, or use the arrow buttons.',
+      'Choose a page size, orientation and margins, then create the PDF.',
     ],
     technicalNotes: [
-      'Auto orientation inspects each image’s aspect ratio and matches Portrait or Landscape per page automatically.',
-      'WebP and re-compressed images are normalized cleanly before embedding with pdf-lib.',
+      'If the PDF must be under a size limit, lower the image quality before creating it.',
+      'No watermark is added and there is no page limit.',
     ],
     faqs: [
       {
-        question: 'Can I mix portrait and landscape images in one PDF?',
-        answer:
-          'Yes. Set Page Orientation to Auto so vertical scans stay Portrait and horizontal certificates or slides automatically become Landscape.',
+        question: 'Can I mix portrait and landscape images?',
+        answer: 'Yes. With Auto orientation, each page turns to match its image.',
       },
       {
-        question: 'Is there any watermark or page limit?',
-        answer:
-          'No watermarks are added. Because PDF construction happens locally in memory, batch size is bounded only by your device RAM.',
+        question: 'Is there a watermark or page limit?',
+        answer: 'No. The PDF is created on your device, with no watermark and no page limit.',
       },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['compress-image-to-kb', 'heic-to-jpg', 'passport-photo-maker', 'signature-resizer'],
-  },
-  {
-    slug: 'passport-photo-maker',
-    route: '/tools/passport-photo-maker/',
-    name: 'Passport Photo Maker',
-    shortName: 'Passport Photo',
-    cardSummary: 'Create 300 DPI passport photo sheets.',
-    category: 'documents',
-    categoryLabel: 'Documents',
-    seoTitle: 'Passport Photo Maker for India | Squeezo',
-    seoDescription:
-      'Create compliant passport and visa photos locally with official Indian Passport Seva (630x810 px & 35x45mm), US, UK, Schengen, Canada, and printable 4x6 or A4 sheets.',
-    h1: 'Prepare passport and visa photos to official sizes',
-    intro:
-      'Crop to official country presets including updated Indian Passport Seva 630×810 digital specs, US 2×2, UK, and Schengen 35×45 mm, or export a 4×6 and A4 print sheet.',
-    keywords: [
-      'passport photo maker online',
-      'Indian passport photo maker',
-      '35x45 mm photo maker',
-      'passport photo resize online',
-      'passport photo 4x6 sheet',
-      'passport photo with white background',
-    ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP'],
-    outputFormats: ['JPG (Single Photo)', 'JPG (4×6 Print Sheet)', 'JPG (A4 Print Sheet)'],
-    howItWorks: [
-      'Choose a verified government specification first so aspect ratio, digital pixel size, KB limits, and face-positioning guides adjust automatically.',
-      'Align eye level, crown, and chin inside the overlay using touch drag, zoom slider, and fine tilt rotation, and apply optional background fill or edge lightening.',
-    ],
-    steps: [
-      'Upload a front-facing portrait taken in even lighting.',
-      'Select your target document preset (such as Indian Passport Seva Digital 630×810 px, 35×45 mm Print, or US 2×2 inch).',
-      'Zoom, pan, and straighten your portrait so your eyes and chin sit within the ICAO guide bands.',
-      'Download a single digital JPEG (auto-sized within any KB limit) or export a 300 DPI 4×6 / A4 sheet to print at actual size.',
-    ],
-    technicalNotes: [
-      'Not every application uses printed sheets: Indian Passport Seva online uploads require a single 630×810 px JPEG between 10 KB and 250 KB, whereas physical counters and Schengen centers often request printed 35×45 mm photos.',
-      'Canada paper applications require commercial photographer details stamped on the back; check IRCC rules before self-printing.',
-    ],
-    faqs: [
-      {
-        question: 'Does Indian Passport Seva still use 2×2 inch photos online?',
-        answer:
-          'No. Standard Indian Passport Seva online submissions follow updated ICAO 630×810 px (7:9 ratio, 35×45 mm print proportion) rules between 10 KB and 250 KB. Separate OCI and certain visa forms still use 2×2 inches, which is included as a separate preset.',
-      },
-      {
-        question: 'How do I print my 4×6 or A4 sheet at true physical size?',
-        answer:
-          'Set your printer scale to 100% / Actual Size (disable Fit to Page) on 4×6 inch or A4 photo paper, or use the Print at Actual Size button.',
-      },
-    ],
-    relatedSlugs: ['signature-resizer', 'compress-image-to-kb', 'image-resizer', 'remove-image-metadata'],
-  },
-  {
-    slug: 'signature-resizer',
-    route: '/tools/signature-resizer/',
-    name: 'Signature Resizer',
-    shortName: 'Signature Resizer',
-    cardSummary: 'Clean and size IBPS, SSC, UPSC scans.',
-    category: 'documents',
-    categoryLabel: 'Documents',
-    seoTitle: 'Signature Resizer for SSC, UPSC & IBPS | Squeezo',
-    seoDescription:
-      'Crop, clean paper shadows, enhance black ink contrast, and resize signatures to verified UPSC, SSC, IBPS, SBI, RRB, JEE, NEET, CUET, and GATE pixel and KB limits.',
-    h1: 'Crop, clean, and resize exam signatures to KB limits',
-    intro:
-      'Pick a verified Indian exam preset or custom size, strip grey paper shadows, darken ink strokes, and export within exact min–max KB bounds.',
-    keywords: [
-      'signature resizer online',
-      'resize signature to 20KB',
-      'signature resizer 140x60',
-      'resize signature for UPSC',
-      'signature resize for SSC',
-      'signature resize for IBPS',
-    ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP'],
-    outputFormats: ['JPG'],
-    howItWorks: [
-      'Squeezo scans pixel luminance to automatically detect ink bounds and trim blank white margins around your signature.',
-      'Background cleanup pushes off-white paper greys to pure #FFFFFF while contrast and ink-darkening sliders preserve crisp black pen strokes before exact pixel and min–max KB encoding.',
-    ],
-    steps: [
-      'Take a well-lit photo of your signature written in black ink on plain white paper and drop it here.',
-      'Pick your target examination (such as IBPS 140×60 10–20 KB, RRB 30–49 KB, SSC 10–20 KB, UPSC OTR, or JEE/NEET) or choose Custom.',
-      'Click Auto-Detect Signature Area or drag crop boundaries, then tune White Cleanup and Ink Contrast.',
-      'Download the verified JPEG and confirm the dimension and KB compliance badges are green.',
-    ],
-    technicalNotes: [
-      'Strict lower-bound exams like RRB (30–49 KB) and IBPS/SSC (10–20 KB) fail uploads if files are either too large OR too small. Our optimizer respects both minimum and maximum KB limits.',
-      'Each preset records its official portal URL and last verification date; always double-check your latest official exam bulletin.',
-    ],
-    faqs: [
-      {
-        question: 'Why did my signature upload fail for being too small in KB?',
-        answer:
-          'Portals like RRB (30–49 KB) and IBPS (10–20 KB) enforce both minimum and maximum KB limits. Clean tiny 140×60 JPEGs often fall under 10 KB unless quality and encoder padding stay within the target band.',
-      },
-      {
-        question: 'Does white background cleanup turn paper pure white?',
-        answer:
-          'Yes. The paper-shadow cleanup threshold lifts dull camera grey paper toward clean white while darkening pen strokes so signatures stay legible.',
-      },
-    ],
-    relatedSlugs: ['passport-photo-maker', 'compress-image-to-kb', 'image-resizer', 'image-to-pdf'],
-  },
-  {
-    slug: 'remove-image-metadata',
-    route: '/tools/remove-image-metadata/',
-    name: 'Image Metadata Remover',
-    shortName: 'Remove Metadata',
-    cardSummary: 'Strip GPS, EXIF, and XMP metadata.',
-    category: 'privacy',
-    categoryLabel: 'Privacy',
-    seoTitle: 'Remove EXIF & GPS Data from Photos | Squeezo',
-    seoDescription:
-      'Inspect EXIF, GPS location coordinates, camera make, and timestamps inside images, strip selected or all metadata cleanly, and verify the cleaned file in your browser.',
-    h1: 'Inspect and remove EXIF, GPS, and image metadata',
-    intro:
-      'View hidden GPS coordinates, camera serial tags, and creation dates stored inside photos, remove them at the binary level, and verify zero tags remain.',
-    keywords: [
-      'remove EXIF data online',
-      'remove GPS location from photo',
-      'remove image metadata',
-      'remove location information from JPG',
-      'EXIF viewer online',
-      'check photo metadata',
-    ],
-    supportedInputs: ['JPG', 'JPEG', 'PNG', 'WebP', 'HEIC', 'HEIF'],
-    outputFormats: ['JPG', 'PNG', 'WebP'],
-    howItWorks: [
-      'Squeezo parses EXIF, GPS, XMP, and IPTC blocks using exifr before processing.',
-      'When orientation is standard (1), JPEG APP1/APP13/COM segments, PNG eXIf/tEXt/iTXt/tIME chunks, and WebP EXIF/XMP RIFF chunks are removed directly from binary bytes without re-compressing image pixels. If an image relies on EXIF rotation, Squeezo bakes upright orientation cleanly before saving without metadata.',
-      'After stripping, Squeezo immediately re-parses the output Blob with exifr so you can inspect the verified clean metadata report.',
-    ],
-    steps: [
-      'Upload a photo to inspect all embedded EXIF, GPS coordinates, camera model, lens, and software metadata.',
-      'Choose whether to strip all supported metadata or target specific blocks (EXIF/GPS, XMP, IPTC, Comments).',
-      'Click Clean Image Metadata and review the post-clean verification table confirming zero remaining tags.',
-      'Download your cleaned image safely.',
-    ],
-    technicalNotes: [
-      'Supported binary metadata removal covers JPEG (EXIF, XMP, IPTC, COM, optional ICC), PNG (eXIf, tEXt, zTXt, iTXt, tIME), and WebP (EXIF, XMP chunks and VP8X flags).',
-      'All inspection and byte stripping happen inside your browser; your original GPS location never touches any remote server.',
-    ],
-    faqs: [
-      {
-        question: 'Does removing EXIF data reduce image visual quality?',
-        answer:
-          'When your photo has normal upright orientation, Squeezo performs lossless segment/chunk removal on JPEG, PNG, and WebP bytes—zero pixel re-encoding occurs.',
-      },
-      {
-        question: 'How can I be sure GPS coordinates were actually removed?',
-        answer:
-          'Every cleaned file is automatically re-parsed through the exifr binary reader right after stripping so you see a live Before vs After verification count before downloading.',
-      },
-    ],
-    relatedSlugs: ['heic-to-jpg', 'compress-image-to-kb', 'jpg-compressor', 'passport-photo-maker'],
+    relatedSlugs: ['heic-to-jpg', 'compress-image-to-kb', 'crop-image', 'passport-photo-maker'],
   },
   {
     slug: 'favicon-generator',
     route: '/tools/favicon-generator/',
     name: 'Favicon Generator',
     shortName: 'Favicon Generator',
-    cardSummary: 'Build ICO, PNG, and Apple Touch icons.',
-    category: 'privacy',
-    categoryLabel: 'Icons',
-    seoTitle: 'Favicon Generator – Convert PNG to ICO | Squeezo',
+    cardSummary: 'Make favicon.ico and app icons from a logo or letter.',
+    category: 'convert',
+    seoTitle: 'Favicon Generator: Create favicon.ico from PNG | Squeezo',
     seoDescription:
-      'Generate a complete website favicon package from a logo or custom text monogram: multi-size favicon.ico, 16x16, 32x32, SVG, Apple Touch Icon, Android icons, and HTML code.',
-    h1: 'Generate favicons, ICO files, and web manifests',
-    intro:
-      'Turn any uploaded logo or custom monogram into a complete icon bundle with multi-resolution favicon.ico, Apple Touch, Android maskable PNGs, SVG, and HTML snippet.',
-    keywords: [
-      'favicon generator',
-      'create favicon online',
-      'PNG to ICO converter',
-      'favicon from logo',
-      'website favicon maker',
-      'generate favicon HTML code',
-    ],
-    supportedInputs: ['PNG', 'JPG', 'WebP', 'SVG (sanitized)', 'Text Monogram'],
-    outputFormats: ['ZIP Bundle (ICO + PNG + SVG + site.webmanifest)'],
+      'Create a complete favicon set from a logo or letter: favicon.ico, PNG sizes, Apple touch icon, Android icons, a web manifest and the HTML code to add them.',
+    h1: 'Create a favicon for your website',
+    intro: 'Turn a logo or a letter into favicon.ico and every icon size a website needs, with the HTML code to add them.',
+    keywords: ['favicon generator', 'png to ico', 'create favicon', 'favicon from logo', 'favicon maker', 'apple touch icon'],
+    supportedInputs: ['PNG', 'JPG', 'WebP', 'SVG', 'Text'],
+    outputFormats: ['ZIP with ICO, PNG, SVG and site.webmanifest'],
     howItWorks: [
-      'Upload a logo or design a crisp monogram badge with configurable background fill, padding, and corner radius.',
-      'Squeezo renders square canvas sizes (16, 32, 48, 180, 192, and 512 px), packs the 16/32/48 PNG buffers into a valid binary Windows ICONDIR/ICONDIRENTRY favicon.ico file, generates a maskable Android icon with safe-zone padding, builds site.webmanifest, and zips everything together.',
+      'A favicon is the small icon shown in browser tabs, bookmarks and on phone home screens. Each place needs a different size, so you need several files.',
+      'Add a square logo, or type a letter and pick colors. The tool makes all the sizes, a multi-size favicon.ico, and an Android icon with safe padding so round masks do not cut it off.',
     ],
     steps: [
-      'Upload a square or transparent logo (PNG, SVG, JPG, WebP) or switch to Text Icon mode to craft a letter mark.',
-      'Set background color or transparency, inner padding percentage, and corner rounding.',
-      'Preview the output in simulated browser tab and mobile home-screen mockups.',
-      'Download the complete ZIP package and copy the HTML <head> installation snippet.',
+      'Add a square logo, or switch to Text and type one or two letters.',
+      'Adjust the background, padding and corner rounding while watching the preview.',
+      'Download the ZIP, upload the files to your website and paste the HTML code into the head section.',
+    ],
+    technicalNotes: ['SVG uploads are checked for scripts before they are used.'],
+    faqs: [
+      {
+        question: 'Which files are included?',
+        answer: 'favicon.ico (16, 32 and 48 pixels), favicon-16x16.png, favicon-32x32.png, favicon.svg, apple-touch-icon.png, Android icons at 192 and 512 pixels, a maskable icon, and site.webmanifest.',
+      },
+      {
+        question: 'What size should my logo be?',
+        answer: 'Use a square image at least 512 × 512 pixels. Simple shapes and bold letters stay readable at 16 pixels.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['png-compressor', 'image-resizer', 'crop-image', 'remove-image-background'],
+  },
+
+  // ─────────────────────────────────────────────── Forms & ID photos
+  {
+    slug: 'passport-photo-maker',
+    route: '/tools/passport-photo-maker/',
+    name: 'Passport Photo Maker',
+    shortName: 'Passport Photo',
+    cardSummary: 'Make passport and visa photos, and print sheets.',
+    category: 'documents',
+    seoTitle: 'Passport Photo Maker Online: India, US, UK & Visa Sizes | Squeezo',
+    seoDescription:
+      'Make a passport or visa photo at the correct size: India 630×810 px, 35×45 mm, US 2×2 inch and more. Download a digital photo or a printable 4×6 or A4 sheet.',
+    h1: 'Make a passport size photo',
+    intro: 'Choose your country or document, line up your face with the guides, and download a digital photo or a printable sheet.',
+    keywords: [
+      'passport photo maker', 'passport size photo', 'indian passport photo', '35x45 mm photo', '2x2 photo',
+      'passport photo 4x6 sheet', 'visa photo maker',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP'],
+    outputFormats: ['JPG digital photo', 'JPG 4×6 print sheet', 'JPG A4 print sheet'],
+    howItWorks: [
+      'Passport and visa photos have strict rules for size, head position and background. Pick a preset and the frame, face guides and file-size limit are set for you.',
+      'Line up your eyes and chin with the guides by dragging, zooming and straightening the photo. Then download a single photo for an online application, or a sheet of photos to print at a photo shop or at home.',
+    ],
+    steps: [
+      'Add a front-facing photo taken in even light against a plain, light background.',
+      'Choose your document, such as Indian passport (630 × 810 px), 35 × 45 mm or US 2 × 2 inch.',
+      'Drag and zoom until your face fits the guides, then download the photo or a print sheet.',
     ],
     technicalNotes: [
-      'The generated favicon.ico contains three embedded PNG frames (16×16, 32×32, 48×48) readable by Windows, desktop browsers, and legacy crawlers.',
-      'Android maskable icons keep artwork inside the central 80% safe zone so circular and squircle launcher masks never clip edges.',
+      'Indian Passport Seva online uploads use a 630 × 810 pixel JPG between 10 KB and 250 KB. Printed photos are 35 × 45 mm.',
+      'When printing a sheet, set the printer to Actual size or 100%, not Fit to page.',
+      'Rules change. Check the latest official instructions for your application.',
     ],
     faqs: [
       {
-        question: 'Which files are included inside the downloaded ZIP?',
-        answer:
-          'You receive favicon.ico (16/32/48), favicon-16x16.png, favicon-32x32.png, favicon.svg, apple-touch-icon.png (180×180), android-chrome-192x192.png, android-chrome-512x512.png, android-chrome-maskable-512x512.png, and site.webmanifest.',
+        question: 'What size is an Indian passport photo?',
+        answer: 'For online applications, 630 × 810 pixels, between 10 KB and 250 KB. For printing, 35 × 45 mm with a white background.',
       },
       {
-        question: 'Can I upload an SVG logo safely?',
-        answer:
-          'Yes. SVG uploads are scanned to reject scripts or event handlers before browser rendering and rasterization.',
+        question: 'How do I print the sheet at the right size?',
+        answer: 'Print on 4 × 6 inch or A4 photo paper with scaling set to Actual size or 100%. Turn off Fit to page.',
       },
+      {
+        question: 'Can I change the background to white?',
+        answer: 'Use the background remover first to replace the background with white, then make the passport photo from that image.',
+      },
+      PRIVACY_FAQ,
     ],
-    relatedSlugs: ['png-compressor', 'image-resizer', 'webp-to-jpg', 'compress-image-to-kb'],
+    relatedSlugs: ['signature-resizer', 'photo-signature-joiner', 'remove-image-background', 'crop-image'],
+    guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  {
+    slug: 'signature-resizer',
+    route: '/tools/signature-resizer/',
+    name: 'Signature Resizer',
+    shortName: 'Signature Resizer',
+    cardSummary: 'Crop, clean and resize a signature for exam forms.',
+    category: 'documents',
+    seoTitle: 'Signature Resizer: 20 KB Signature for SSC, IBPS, UPSC | Squeezo',
+    seoDescription:
+      'Resize a signature for SSC, UPSC, IBPS, RRB, NEET and other forms. Auto-crop, whiten the paper, darken the ink, and meet exact pixel and KB limits.',
+    h1: 'Resize a signature for online forms',
+    intro: 'Choose your exam or form, and the tool crops, cleans and resizes your signature to the required pixels and KB.',
+    keywords: [
+      'signature resizer', 'resize signature to 20kb', 'signature 140x60', 'signature resize for ssc',
+      'signature resize for ibps', 'signature resize for upsc', 'signature size for neet',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Exam and job forms usually ask for a signature with exact dimensions, such as 140 × 60 pixels, and a size between a minimum and maximum, such as 10 to 20 KB. Files outside either limit are rejected.',
+      'Take a photo of your signature on white paper. The tool finds the signature, trims the empty space, turns grey paper white and darkens the ink. It then saves a JPG that meets both the pixel size and the KB range.',
+    ],
+    steps: [
+      'Sign in black or dark blue ink on plain white paper, and take a well-lit photo.',
+      'Add the photo and choose your exam or form, or enter a custom size.',
+      'Adjust the crop and cleanup if needed, then download the JPG.',
+    ],
+    technicalNotes: [
+      'Each preset lists the official source and the date it was last checked. Always confirm with the latest notification.',
+      'Avoid shadows on the paper. Daylight near a window works well.',
+    ],
+    faqs: [
+      {
+        question: 'Why was my signature rejected for being too small in KB?',
+        answer: 'Forms such as RRB (30 to 49 KB) and IBPS (10 to 20 KB) also have a minimum. This tool keeps the file inside both limits.',
+      },
+      {
+        question: 'Can I use blue ink?',
+        answer: 'Yes, unless your form asks for black ink. The ink darkening keeps blue strokes clear.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['photo-signature-joiner', 'passport-photo-maker', 'increase-image-size-in-kb', 'compress-image-to-kb'],
+    guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  {
+    slug: 'photo-signature-joiner',
+    route: '/tools/photo-signature-joiner/',
+    name: 'Photo and Signature Joiner',
+    shortName: 'Photo + Signature Joiner',
+    cardSummary: 'Join a photo and signature into one image for forms.',
+    category: 'documents',
+    seoTitle: 'Photo and Signature Joiner Online (Merge into One JPG) | Squeezo',
+    seoDescription:
+      'Combine your passport photo and signature into one JPG for exam and job application forms. Set the size and a KB limit. Free and private, in your browser.',
+    h1: 'Join a photo and signature into one image',
+    intro: 'Put your photo above your signature in a single JPG, set the size, and keep it under the KB limit.',
+    keywords: [
+      'photo and signature joiner', 'merge photo and signature', 'combine photo and signature',
+      'photo signature joiner online', 'passport photo and signature joiner',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Some application forms ask for the photo and signature in one image, with the signature below the photo. Arranging this in a photo editor is fiddly. This tool does it in a few clicks.',
+      'Both images are scaled to the same width and placed on a white background, the photo on top and the signature below. You can choose the output width and a maximum file size, and the result is saved as a JPG that meets the limit.',
+    ],
+    steps: [
+      'Add your photo and your signature.',
+      'Choose the output width and the maximum size in KB from your form.',
+      'Check the preview and download the combined JPG.',
+    ],
+    technicalNotes: [
+      'Crop the photo and the signature first if they have extra space around them. The Signature resizer can trim and clean a signature.',
+      'If your form gives exact dimensions for the combined image, enter its width here and then use the Image resizer if the height must also match.',
+    ],
+    faqs: [
+      {
+        question: 'Can I put the signature next to the photo instead of below it?',
+        answer: 'Yes. Choose Side by side under Layout.',
+      },
+      {
+        question: 'What if the combined image is over the KB limit?',
+        answer: 'The tool lowers the JPG quality step by step until it fits your limit. If that is not enough, reduce the output width.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['signature-resizer', 'passport-photo-maker', 'compress-image-to-kb', 'crop-image'],
+    guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
   },
 ];
 
-export const TOOL_MAP: Record<string, ToolDefinition> = Object.fromEntries(
-  TOOLS.map((t) => [t.slug, t])
-);
+export const TOOL_MAP: Record<string, ToolDefinition> = Object.fromEntries(TOOLS.map((t) => [t.slug, t]));

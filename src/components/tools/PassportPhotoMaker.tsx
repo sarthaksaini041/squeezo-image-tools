@@ -430,7 +430,7 @@ export function PassportPhotoMaker() {
                   <strong className="text-sm">{activePreset.name}</strong>
                   <span
                     className="px-2 py-0.5 rounded font-mono"
-                    style={{ background: '#eef2ff', color: 'var(--accent-text)' }}
+                    style={{ background: '#f1f3f6', color: 'var(--accent-text)' }}
                   >
                     {activePreset.deliveryType === 'online-upload'
                       ? 'Online portal upload'

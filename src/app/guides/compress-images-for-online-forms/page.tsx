@@ -1,99 +1,125 @@
 import Link from 'next/link';
-import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteFooter } from '@/components/layout/SiteFooter';
+import { ContentPage } from '@/components/layout/ContentPage';
+import { AdSlot } from '@/components/ads/AdSlot';
+import { AD_SLOTS } from '@/data/site';
 import { kbPresetLinks } from '@/data/kb-compression';
+import { SIGNATURE_PRESETS } from '@/data/signature-presets';
+import { PASSPORT_PRESETS } from '@/data/passport-presets';
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
-import { pageMetadata } from '@/lib/seo';
+import { pageMetadata, siteUrl } from '@/lib/seo';
 
-export const metadata = pageMetadata(
-  FORM_IMAGE_GUIDE_PATH,
-  'How to Compress a Photo for an Online Form | Squeezo',
-  'Prepare a photo or signature for an online form. Check the accepted format and pixel dimensions, compress to 20 KB or 50 KB, and fix common upload errors.',
-);
+const title = 'How to Compress a Photo for an Online Form';
+const description =
+  'Prepare a photo or signature for an online application: check the format, pixel size and KB limits, compress to 20 KB or 50 KB, and fix "file too large" or "too small" errors.';
+
+export const metadata = pageMetadata(FORM_IMAGE_GUIDE_PATH, `${title} | Squeezo`, description);
+
+const signatureRows = SIGNATURE_PRESETS.filter((p) => p.category !== 'Custom');
+const passportRows = PASSPORT_PRESETS;
+
+function formatDate(iso: string) {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
 
 export default function FormImageGuide() {
+  const url = siteUrl(FORM_IMAGE_GUIDE_PATH);
+  const jsonLd = url && {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: title,
+    description,
+    mainEntityOfPage: url,
+    dateModified: '2026-11-30',
+    publisher: { '@type': 'Organization', name: 'Squeezo', logo: { '@type': 'ImageObject', url: siteUrl('/squeezo-logo.png') } },
+  };
+
   return (
-    <>
-      <SiteHeader currentPath={FORM_IMAGE_GUIDE_PATH} />
-      <main id="top" className="subpage-main">
-        <div className="tool-shell">
-          <article className="wrap">
-            <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page">Photos for online forms</span>
-            </nav>
-            <header className="tool-header">
-              <h1>How to compress a photo for an online form</h1>
-              <p className="tool-header__lead">
-                When a form asks for a photo or signature under 20 KB or 50 KB, check the file type and
-                pixel dimensions before you compress. A file can meet the size limit and still be
-                rejected if the format or dimensions differ from what the form accepts.
-              </p>
-            </header>
+    <ContentPage
+      path={FORM_IMAGE_GUIDE_PATH}
+      crumb="Photo upload guide"
+      title="How to compress a photo for an online form"
+      lead="A file can be under the size limit and still be rejected if its format or dimensions are wrong. Check these three things, in this order, before you upload."
+      after={jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
+    >
+      <h2>1. Read the form’s requirements</h2>
+      <ul>
+        <li><strong>File type.</strong> Most forms ask for JPG (also written JPEG). Renaming a PNG to .jpg does not change its format. Convert it with the <Link href="/tools/png-to-jpg/">PNG to JPG converter</Link>.</li>
+        <li><strong>Pixel dimensions.</strong> For example 200 × 230 pixels for a photo or 140 × 60 for a signature. Some forms give a size in cm instead, which depends on DPI.</li>
+        <li><strong>File size range.</strong> Look for a minimum as well as a maximum. A 16 KB file is rejected by a form that asks for 20 to 50 KB.</li>
+      </ul>
 
-            <div className="reading-content">
-              <section className="tool-seo-section">
-                <h2>Check the form’s upload requirements</h2>
-                <ul>
-                  <li><strong>File type.</strong> If the instructions say JPG or JPEG, choose JPG as the output format.</li>
-                  <li><strong>Pixel dimensions.</strong> If the form specifies exact width and height, crop to the required shape before resizing.</li>
-                  <li><strong>File size.</strong> Check for a minimum as well as a maximum. For a 20–50 KB requirement, a 16 KB image is too small.</li>
-                </ul>
-              </section>
+      <h2>2. Crop and resize first</h2>
+      <ol>
+        <li>Use <Link href="/tools/crop-image/">Crop image</Link> to remove extra background and match the required shape.</li>
+        <li>Set the exact width and height in the <Link href="/tools/image-resizer/">image resizer</Link>.</li>
+        <li>If the form asks for a DPI value, such as 200 DPI, set it with the <Link href="/tools/change-image-dpi/">DPI changer</Link>. It does not change the pixels.</li>
+      </ol>
 
-              <section className="tool-seo-section">
-                <h2>Resize first, then compress</h2>
-                <ol>
-                  <li>
-                    Set the required width and height in the{' '}
-                    <Link className="link" href="/tools/image-resizer/">image resizer</Link>.
-                    Use the Cover (crop) option if the source photo and the required dimensions have different proportions.
-                  </li>
-                  <li>
-                    Choose the preset that matches the form’s maximum, or{' '}
-                    <Link className="link" href={KB_COMPRESSOR_PATH}>enter a custom KB limit</Link>.
-                    <ul>
-                      {kbPresetLinks.map(({ href, label }) => (
-                        <li key={href}><Link className="link" href={href} prefetch={false}>{label}</Link></li>
-                      ))}
-                    </ul>
-                  </li>
-                  <li>
-                    Select the form’s required output format. Turn off dimension reduction if the form
-                    requires exact pixels. Then add the resized file.
-                  </li>
-                  <li>
-                    Review the result before downloading. Zoom in on faces and signature strokes, then
-                    check the file size shown with the result. Verify the downloaded file’s dimensions if the form specifies them.
-                  </li>
-                </ol>
-              </section>
+      <h2>3. Compress to the size limit</h2>
+      <ol>
+        <li>Open <Link href={KB_COMPRESSOR_PATH}>Compress to KB</Link> and enter the maximum from the form, or use a preset:
+          <ul>
+            {kbPresetLinks.map(({ href, label }) => <li key={href}><Link href={href} prefetch={false}>{label}</Link></li>)}
+          </ul>
+        </li>
+        <li>Choose JPG as the output format if the form requires it, and turn off resizing if the form requires exact pixels.</li>
+        <li>Zoom in on the face or signature strokes in the preview and check the final size before downloading.</li>
+      </ol>
 
-              <section className="tool-seo-section">
-                <h2>Fix a rejected photo or signature</h2>
-                <p>
-                  If a file is just under the stated maximum and the form still calls it too large, try
-                  a slightly lower target. Some uploaders interpret KB differently. For a 50 KB ceiling,
-                  try 48 KB, provided the output still meets the portal’s minimum size.
-                </p>
-                <p>
-                  If a file falls below the minimum or looks too blurry, go back to the original and
-                  export again. Cropping away empty background before resizing can make a signature or
-                  face easier to read at small sizes.
-                </p>
-                <p>
-                  For a dedicated application, check the form’s current instructions and use the{' '}
-                  <Link className="link" href="/tools/signature-resizer/">signature resizer</Link> or{' '}
-                  <Link className="link" href="/tools/passport-photo-maker/">passport photo maker</Link>
-                  {' '}when a matching preset is available.
-                </p>
-              </section>
-            </div>
-          </article>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+      <h2>Fixing common upload errors</h2>
+      <h3>“File size exceeds the limit” even though it is under</h3>
+      <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. For a 50 KB limit, compress to 48 KB. For 20 KB, use 19.5 KB.</p>
+      <h3>“File is too small”</h3>
+      <p>Clean signatures and small photos often compress below the minimum. Use <Link href="/tools/increase-image-size-in-kb/">Increase image size in KB</Link> to raise the file above the minimum without changing how it looks.</p>
+      <h3>“Invalid dimensions”</h3>
+      <p>Check the width and height of the downloaded file. If the form gives a size in cm, multiply by the DPI and divide by 2.54. For example, 3.5 cm at 200 DPI is 276 pixels.</p>
+      <h3>The photo and signature must be one image</h3>
+      <p>Use the <Link href="/tools/photo-signature-joiner/">photo and signature joiner</Link> to place them in one JPG under the limit.</p>
+
+      <AdSlot slot={AD_SLOTS.content} />
+
+      <h2>Common signature requirements</h2>
+      <p>Taken from the official notifications listed. Always check the notification for your exam, because requirements change between years.</p>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col">Exam</th><th scope="col">Pixels</th><th scope="col">File size</th><th scope="col">Checked</th></tr>
+          </thead>
+          <tbody>
+            {signatureRows.map((p) => (
+              <tr key={p.id}>
+                <td><a href={p.officialSourceUrl} rel="noopener nofollow">{p.examName.replace(/ Signature$/, '')}</a></td>
+                <td className="tabular">{p.widthPx} × {p.heightPx}</td>
+                <td className="tabular">{p.minKb}–{p.maxKb} KB</td>
+                <td>{formatDate(p.lastVerifiedDate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>The <Link href="/tools/signature-resizer/">signature resizer</Link> has these presets built in.</p>
+
+      <h2>Common passport photo sizes</h2>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col">Document</th><th scope="col">Print size</th><th scope="col">Digital size</th><th scope="col">File size</th></tr>
+          </thead>
+          <tbody>
+            {passportRows.map((p) => (
+              <tr key={p.id}>
+                <td><a href={p.officialSourceUrl} rel="noopener nofollow">{p.name}</a></td>
+                <td className="tabular">
+                  {p.physicalMm ? `${p.physicalMm.width} × ${p.physicalMm.height} mm` : p.physicalInches ? `${p.physicalInches.width} × ${p.physicalInches.height} in` : '–'}
+                </td>
+                <td className="tabular">{p.digitalPixels.width} × {p.digitalPixels.height} px</td>
+                <td className="tabular">{p.maxKb ? (p.minKb ? `${p.minKb}–${p.maxKb} KB` : `Up to ${p.maxKb} KB`) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>Make one with the <Link href="/tools/passport-photo-maker/">passport photo maker</Link>.</p>
+    </ContentPage>
   );
 }

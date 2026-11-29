@@ -135,7 +135,7 @@ export function JpgToWebp() {
             <Checkbox
               checked={sharpYuv}
               onChange={(e) => setSharpYuv(e.target.checked)}
-              className="mt-0.5 rounded border-black/30 text-[#1f2de6] focus:ring-[#1f2de6]"
+              className="mt-0.5 rounded border-black/30 text-[var(--ink)] focus:ring-[var(--focus)]"
             />
             <span>
               <strong className="block font-medium">Sharp chroma (text &amp; UI)</strong>

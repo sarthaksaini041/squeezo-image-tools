@@ -1,11 +1,13 @@
 import React from 'react';
 import Link from 'next/link';
-import { TOOLS, type ToolDefinition } from '@/data/tools';
+import { TOOLS, TOOL_CATEGORIES, type ToolDefinition } from '@/data/tools';
+import { TOOLS_PATH } from '@/data/site';
 import { SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
 import { RecentToolsTracker } from '@/components/tools/shared/RecentToolsTracker';
-import { ToolIcon } from '@/components/icons/ToolIcons';
 import { ToolCard } from '@/components/ui';
+import { AdSlot } from '@/components/ads/AdSlot';
+import { AD_SLOTS } from '@/data/site';
 import { siteUrl } from '@/lib/seo';
 
 interface ToolPageLayoutProps {
@@ -20,13 +22,14 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
   const relatedTools = tool.relatedSlugs
     .map((slug) => TOOLS.find((t) => t.slug === slug))
     .filter((t): t is ToolDefinition => Boolean(t));
+  const category = TOOL_CATEGORIES.find((c) => c.id === tool.category);
 
   const url = siteUrl(tool.route);
   const example = tool.exampleImages?.[0];
   const exampleUrl = example && siteUrl(example.path);
   const breadcrumbs = [
     { name: 'Home', path: '/' },
-    { name: 'Tools', path: '/#tools' },
+    { name: 'Tools', path: TOOLS_PATH },
     ...(parentTool ? [{ name: parentTool.shortName, path: parentTool.route }] : []),
     { name: tool.shortName, path: tool.route },
   ];
@@ -40,6 +43,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
         name: tool.h1,
         description: tool.seoDescription,
         inLanguage: 'en',
+        isPartOf: { '@id': `${siteUrl('/')}#website` },
         breadcrumb: { '@id': `${url}#breadcrumb` },
         mainEntity: { '@id': `${url}#tool-app` },
         primaryImageOfPage: exampleUrl && {
@@ -68,6 +72,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
       },
     ],
   };
+
   return (
     <>
       <SiteHeader currentPath={tool.route} />
@@ -80,18 +85,13 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
               {breadcrumbs.map(({ name, path }, index) => (
                 <React.Fragment key={path}>
                   {index > 0 && <span aria-hidden="true">/</span>}
-                  {path === tool.route ? (
-                    <span aria-current="page" style={{ color: 'var(--ink)' }}>{name}</span>
-                  ) : <Link href={path}>{name}</Link>}
+                  {path === tool.route ? <span aria-current="page">{name}</span> : <Link href={path}>{name}</Link>}
                 </React.Fragment>
               ))}
             </nav>
 
-            <header className="tool-header tool-header--with-icon" data-enter>
+            <header className="tool-header">
               <h1>{tool.h1}</h1>
-              <div className="brim-icon-well brim-icon-well--lg" aria-hidden="true">
-                <ToolIcon slug={tool.slug} size={26} />
-              </div>
               {tool.slug !== 'compress-image-to-kb' && <p className="tool-header__lead">{tool.intro}</p>}
             </header>
 
@@ -99,34 +99,45 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
               {children}
             </div>
 
+            <AdSlot slot={AD_SLOTS.toolAfterWorkspace} />
+
             <article className="tool-article">
               <section className="tool-seo-section">
-                <h2>{headings?.explanation ?? 'How it works'}</h2>
+                <h2>{headings?.explanation ?? 'What this tool does'}</h2>
                 <div className="tool-section__body">
-                  {tool.howItWorks.map((paragraph) => (
-                    <p key={paragraph}>{paragraph}</p>
-                  ))}
+                  {tool.howItWorks.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
                 </div>
               </section>
 
               <section className="tool-seo-section">
                 <h2>{headings?.steps ?? 'How to use it'}</h2>
                 <div className="tool-section__body">
-                  <ol>
-                    {tool.steps.map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
+                  <ol className="tool-steps">
+                    {tool.steps.map((step) => <li key={step}>{step}</li>)}
                   </ol>
-                  {tool.guide && (
-                    <Link className="link" href={tool.guide.href}>{tool.guide.label}</Link>
+                  {tool.guide && <Link className="link" href={tool.guide.href}>{tool.guide.label}</Link>}
+                </div>
+              </section>
+
+              <section className="tool-seo-section">
+                <h2>Good to know</h2>
+                <div className="tool-section__body">
+                  {tool.technicalNotes.length > 0 && (
+                    <ul className="tool-tips">
+                      {tool.technicalNotes.map((note) => <li key={note}>{note}</li>)}
+                    </ul>
                   )}
+                  <dl className="tool-formats">
+                    <div><dt>Accepts</dt><dd>{tool.supportedInputs.join(', ')}</dd></div>
+                    <div><dt>Saves as</dt><dd>{tool.outputFormats.join(', ')}</dd></div>
+                  </dl>
                 </div>
               </section>
 
               {contextualLinks && (
                 <section className="tool-seo-section">
-                  <h2>File size presets</h2>
-                  <ul className="tool-section__body">
+                  <h2>Common size limits</h2>
+                  <ul className="tool-section__body tool-link-list">
                     {contextualLinks.map(({ href, label }) => (
                       <li key={href}><Link className="link" href={href} prefetch={false}>{label}</Link></li>
                     ))}
@@ -134,29 +145,11 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
                 </section>
               )}
 
-              <section className="tool-seo-section">
-                <h2>File formats</h2>
-                <div className="tool-section__body tool-panel tool-formats">
-                  <dl>
-                    <dt>Input</dt>
-                    <dd>{tool.supportedInputs.join(', ')}</dd>
-                    <dt>Output</dt>
-                    <dd>{tool.outputFormats.join(', ')}</dd>
-                  </dl>
-                  {tool.technicalNotes.length > 0 && (
-                    <div className="tool-formats__notes">
-                      <h3>Good to know</h3>
-                      <ul>
-                        {tool.technicalNotes.map((note) => <li key={note}>{note}</li>)}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              </section>
+              <AdSlot slot={AD_SLOTS.toolInArticle} />
 
               <section className="tool-seo-section">
                 <h2>Common questions</h2>
-                <div className="tool-section__body tool-questions">
+                <div className="tool-questions">
                   {tool.faqs.map((faq) => (
                     <details key={faq.question} className="site-disclosure">
                       <summary>{faq.question}</summary>
@@ -167,20 +160,15 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
               </section>
 
               <section className="tool-seo-section">
-                <h2>File privacy</h2>
-                <div className="tool-section__body">
-                  <p>Your original files and edited images stay in your browser.</p>
-                  <Link href="/privacy/" className="link">Read the privacy policy</Link>
-                </div>
-              </section>
-
-              <section className="tool-seo-section tool-seo-section--wide">
-                <h2>Related image tools</h2>
+                <h2>Related tools</h2>
                 <div className="tool-related-grid">
-                  {relatedTools.map((relatedTool) => (
-                    <ToolCard key={relatedTool.slug} tool={relatedTool} variant="grid" />
-                  ))}
+                  {relatedTools.map((relatedTool) => <ToolCard key={relatedTool.slug} tool={relatedTool} />)}
                 </div>
+                {category && (
+                  <p className="tool-more">
+                    <Link className="link" href={TOOLS_PATH}>See all {TOOLS.length} image tools</Link>
+                  </p>
+                )}
               </section>
             </article>
           </div>

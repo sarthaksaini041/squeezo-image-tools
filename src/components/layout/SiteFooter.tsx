@@ -1,26 +1,43 @@
 import Link from 'next/link';
-import { FORM_IMAGE_GUIDE_PATH, SITE_NAME } from '@/data/site';
+import { FORM_IMAGE_GUIDE_PATH, SITE_NAME, TOOLS_PATH } from '@/data/site';
+import { TOOL_CATEGORIES, TOOLS } from '@/data/tools';
 
 export function SiteFooter() {
   return (
     <footer className="site-footer no-print">
-      <div className="wrap site-footer__inner">
-        <div className="site-footer__identity">
-          <Link className="site-brand" href="/">
-            <img className="site-logo" src="/squeezo-logo.png" width={32} height={32} alt="" />
-            {SITE_NAME}
-          </Link>
-          <p>Image tools that run on your device.</p>
+      <div className="wrap">
+        <div className="site-footer__grid">
+          <div className="site-footer__identity">
+            <Link className="site-brand" href="/">
+              <img className="site-logo" src="/squeezo-logo.png" width={32} height={32} alt="" />
+              {SITE_NAME}
+            </Link>
+            <p>Free image tools that work in your browser. Your files are never uploaded.</p>
+          </div>
+          {TOOL_CATEGORIES.map((category) => (
+            <nav className="site-footer__col" key={category.id} aria-labelledby={`footer-${category.id}`}>
+              <h2 id={`footer-${category.id}`}>{category.label}</h2>
+              <ul>
+                {TOOLS.filter((tool) => tool.category === category.id).map((tool) => (
+                  <li key={tool.slug}>
+                    <Link href={tool.route} prefetch={false}>{tool.shortName}</Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </div>
-        <nav aria-label="Footer" className="site-footer__links">
-          <Link href="/#tools">All tools</Link>
-          <Link href={FORM_IMAGE_GUIDE_PATH}>Photo guide</Link>
-          <Link href="/about/">About</Link>
-          <Link href="/contact/">Contact</Link>
-          <Link href="/privacy/">Privacy</Link>
-          <Link href="/terms/">Terms</Link>
-        </nav>
-        <small className="site-footer__copyright">© 2026 {SITE_NAME}</small>
+        <div className="site-footer__base">
+          <small>© {new Date().getFullYear()} {SITE_NAME}</small>
+          <nav aria-label="Site">
+            <Link href={TOOLS_PATH}>All tools</Link>
+            <Link href={FORM_IMAGE_GUIDE_PATH}>Photo upload guide</Link>
+            <Link href="/about/">About</Link>
+            <Link href="/contact/">Contact</Link>
+            <Link href="/privacy/">Privacy</Link>
+            <Link href="/terms/">Terms</Link>
+          </nav>
+        </div>
       </div>
     </footer>
   );
