@@ -29,6 +29,12 @@ export default function PrivacyPage() {
         Temporary previews are held in your browser’s memory and are cleared when you remove a file, reset a tool or close
         the page.
       </p>
+      <p>
+        If you choose High edge detail in the background remover, your browser downloads an open-source model file once
+        from Hugging Face (huggingface.co). Like any download, that request shows Hugging Face your IP address and browser
+        type. Your images are not sent. The model is then kept in your browser’s cache so later visits do not download it
+        again.
+      </p>
 
       <h2>Information stored in your browser</h2>
       <p>

@@ -359,6 +359,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     technicalNotes: [
       'The first use downloads the background-removal model, which can take a few seconds on a slow connection. Later photos start right away.',
+      'On computers and phones with a recent graphics chip, High edge detail uses a larger AI model that handles hair, fur and thin edges much better. It downloads once (115 MB) and is then stored by your browser. Choose Standard to save data.',
       'Exports keep the original proportions, up to 4,096 pixels on the longest side.',
     ],
     faqs: [
@@ -368,7 +369,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'What if the cutout misses hair, fur, or a thin edge?',
-        answer: 'Open Refine edges and use the Restore brush on the missing area. A smaller brush helps around fine edges. Use Erase to remove leftover background.',
+        answer: 'If Edge detail is shown above the upload area, choose High: it keeps fine hair and fur far better. You can also open Refine edges and use the Restore brush on the missing area, or Erase to remove leftover background.',
       },
       {
         question: 'Can I remove backgrounds from multiple photos at once?',

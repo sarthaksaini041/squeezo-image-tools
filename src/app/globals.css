@@ -1742,3 +1742,7 @@ label:hover > .tool-checkbox:not(:disabled) {
 :root { --font-mono: var(--squeezo-sans), system-ui, sans-serif; }
 .font-mono { font-family: var(--font-text); font-variant-numeric: tabular-nums; }
 .prose td.tabular { white-space: nowrap; }
+
+.cutout-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
+.cutout-quality legend { float: left; margin-inline-end: 4px; font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+.cutout-quality p { flex: 1 1 260px; margin: 0; font-size: var(--text-sm); color: var(--muted); }

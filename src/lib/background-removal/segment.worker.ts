@@ -1,13 +1,15 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import { MAX_DIMENSION, MAX_PIXELS } from '../image-engine/magic-bytes';
 
+import { getHighQualitySession, HQ_SIZE, resetHighQuality } from './high-quality';
 import { imageLuminance, refineMask } from './refine-mask';
-import { MASK_SIZE, type WorkerResponse } from './protocol';
+import { MASK_SIZE, type Quality, type WorkerRequest, type WorkerResponse } from './protocol';
+import { hasSubject, IMAGENET, sigmoidMatte, stretchMatte, toPlanarTensor } from './tensor';
 
-const mean = [0.485, 0.456, 0.406];
-const deviation = [0.229, 0.224, 0.225];
 const MAX_GUIDE_EDGE = 1024;
+const NO_SUBJECT = 'No clear subject was found. Try a photo where the subject stands out from the background.';
 let session: InferenceSession | undefined;
+let highQualityFailed = false;
 
 env.logLevel = 'error';
 env.wasm.numThreads = 1;
@@ -17,42 +19,89 @@ function post(message: WorkerResponse, transfer: Transferable[] = []) {
   self.postMessage(message, { transfer });
 }
 
-async function removeBackground(file: File) {
+/** Draws the image onto a white square and returns its RGBA pixels. */
+function squarePixels(bitmap: ImageBitmap, size: number) {
+  const canvas = new OffscreenCanvas(size, size);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('This browser could not open the image editor.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, size, size);
+  context.drawImage(bitmap, 0, 0, size, size);
+  return context.getImageData(0, 0, size, size).data;
+}
+
+async function standardMatte(rgba: Uint8ClampedArray) {
+  if (!session) {
+    post({ type: 'status', message: 'Loading the background remover…' });
+    const response = await fetch('/models/u2netp.onnx');
+    if (!response.ok) throw new Error('Model unavailable');
+    session = await InferenceSession.create(await response.arrayBuffer(), {
+      executionProviders: ['wasm'],
+      logSeverityLevel: 3,
+    });
+  }
+  post({ type: 'status', message: 'Finding the subject…' });
+  const tensor = new Tensor('float32', toPlanarTensor(rgba, MASK_SIZE, { ...IMAGENET, divideByMax: true }), [1, 3, MASK_SIZE, MASK_SIZE]);
+  try {
+    const outputName = session.outputNames[0];
+    const result = await session.run({ [session.inputNames[0]]: tensor }, [outputName]);
+    const prediction = result[outputName];
+    try {
+      const scores = prediction.data as Float32Array;
+      return scores.length === MASK_SIZE ** 2 ? stretchMatte(scores) : null;
+    } finally {
+      prediction.dispose();
+    }
+  } finally {
+    tensor.dispose();
+  }
+}
+
+async function highQualityMatte(rgba: Uint8ClampedArray) {
+  post({ type: 'status', message: 'Loading the high-detail model…' });
+  const { ort, session: hq } = await getHighQualitySession((percent) => {
+    post({ type: 'status', message: `Downloading the high-detail model (one time)… ${percent}%` });
+  });
+  post({ type: 'status', message: 'Finding the subject in high detail…' });
+  const tensor = new ort.Tensor('float32', toPlanarTensor(rgba, HQ_SIZE, IMAGENET), [1, 3, HQ_SIZE, HQ_SIZE]);
+  try {
+    const outputName = hq.outputNames[0];
+    const result = await hq.run({ [hq.inputNames[0]]: tensor }, [outputName]);
+    const prediction = result[outputName];
+    try {
+      const logits = await prediction.getData() as Float32Array;
+      if (logits.length !== HQ_SIZE ** 2) return null;
+      const matte = sigmoidMatte(logits);
+      return hasSubject(matte) ? matte : null;
+    } finally {
+      prediction.dispose();
+    }
+  } finally {
+    tensor.dispose();
+  }
+}
+
+async function removeBackground({ file, quality }: WorkerRequest) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
     throw new Error('This image could not be opened. Choose a readable JPG, PNG, WebP, or AVIF.');
   });
   const { width, height } = bitmap;
-  const pixels = MASK_SIZE ** 2;
-  const input = new Float32Array(pixels * 3);
   const guideScale = Math.min(1, MAX_GUIDE_EDGE / Math.max(width, height));
   const maskWidth = Math.max(1, Math.round(width * guideScale));
   const maskHeight = Math.max(1, Math.round(height * guideScale));
-  let guide: Float32Array;
+  let standardInput: Uint8ClampedArray;
+  let highInput: Uint8ClampedArray | undefined;
   let detail: Float32Array;
 
   try {
     if (width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
       throw new Error('This image is too large to edit. Resize it to under 50 megapixels and try again.');
     }
-    const canvas = new OffscreenCanvas(MASK_SIZE, MASK_SIZE);
+    standardInput = squarePixels(bitmap, MASK_SIZE);
+    if (quality === 'high' && !highQualityFailed) highInput = squarePixels(bitmap, HQ_SIZE);
+    const canvas = new OffscreenCanvas(maskWidth, maskHeight);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('This browser could not open the image editor.');
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, MASK_SIZE, MASK_SIZE);
-    context.drawImage(bitmap, 0, 0, MASK_SIZE, MASK_SIZE);
-    const { data } = context.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
-    guide = imageLuminance(data);
-    let brightest = 1;
-    for (let offset = 0; offset < data.length; offset += 4) {
-      brightest = Math.max(brightest, data[offset], data[offset + 1], data[offset + 2]);
-    }
-    for (let channel = 0; channel < 3; channel++) {
-      for (let pixel = 0; pixel < pixels; pixel++) {
-        input[channel * pixels + pixel] = (data[pixel * 4 + channel] / brightest - mean[channel]) / deviation[channel];
-      }
-    }
-    canvas.width = maskWidth;
-    canvas.height = maskHeight;
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, maskWidth, maskHeight);
     context.drawImage(bitmap, 0, 0, maskWidth, maskHeight);
@@ -61,15 +110,30 @@ async function removeBackground(file: File) {
     bitmap.close();
   }
 
-  if (!session) {
-    post({ type: 'status', message: 'Loading the background remover…' });
+  let matte: Float32Array | null = null;
+  let size = MASK_SIZE;
+  let guideSource = standardInput;
+  let used: Quality = 'standard';
+
+  if (highInput) {
     try {
-      const response = await fetch('/models/u2netp.onnx');
-      if (!response.ok) throw new Error('Model unavailable');
-      session = await InferenceSession.create(await response.arrayBuffer(), {
-        executionProviders: ['wasm'],
-        logSeverityLevel: 3,
-      });
+      matte = await highQualityMatte(highInput);
+      if (matte) {
+        size = HQ_SIZE;
+        guideSource = highInput;
+        used = 'high';
+      }
+    } catch {
+      // Unsupported GPU, blocked download or a driver error: fall back to the standard model.
+      highQualityFailed = true;
+      resetHighQuality();
+    }
+    if (!matte) post({ type: 'status', message: 'High detail is not available here. Using the standard model…' });
+  }
+
+  if (!matte) {
+    try {
+      matte = await standardMatte(standardInput);
     } catch {
       post({
         type: 'error',
@@ -79,39 +143,14 @@ async function removeBackground(file: File) {
       return;
     }
   }
+  if (!matte) throw new Error(NO_SUBJECT);
 
-  post({ type: 'status', message: 'Finding the subject…' });
-  const tensor = new Tensor('float32', input, [1, 3, MASK_SIZE, MASK_SIZE]);
-  const outputName = session.outputNames[0];
-  try {
-    const result = await session.run({ [session.inputNames[0]]: tensor }, [outputName]);
-    const prediction = result[outputName];
-    try {
-      const scores = prediction.data as Float32Array;
-      let low = Infinity;
-      let high = -Infinity;
-      for (const score of scores) {
-        low = Math.min(low, score);
-        high = Math.max(high, score);
-      }
-      if (!Number.isFinite(high - low) || high - low < 0.02 || scores.length !== pixels) {
-        throw new Error('No clear subject was found. Try a photo where the subject stands out from the background.');
-      }
-      const matte = scores.map((score) => (
-        Math.max(0, Math.min(1, ((score - low) / (high - low) - 0.05) / 0.90))
-      ));
-      post({ type: 'status', message: 'Refining the edges…' });
-      const bytes = refineMask(matte, guide, MASK_SIZE, detail, maskWidth, maskHeight);
-      post({ type: 'result', mask: { bytes, width: maskWidth, height: maskHeight }, width, height }, [bytes.buffer]);
-    } finally {
-      prediction.dispose();
-    }
-  } finally {
-    tensor.dispose();
-  }
+  post({ type: 'status', message: 'Refining the edges…' });
+  const bytes = refineMask(matte, imageLuminance(guideSource), size, detail, maskWidth, maskHeight);
+  post({ type: 'result', mask: { bytes, width: maskWidth, height: maskHeight }, width, height, quality: used }, [bytes.buffer]);
 }
 
-self.addEventListener('message', (event: MessageEvent<File>) => {
+self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   void removeBackground(event.data).catch((error: unknown) => {
     post({ type: 'error', message: error instanceof Error ? error.message : 'Background removal failed.' });
   });

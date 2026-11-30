@@ -7,7 +7,8 @@ import { backgroundRemovalExamples } from '@/data/background-removal';
 import { downloadFilesAsZip, replaceFileExtension, triggerBlobDownload } from '@/lib/image-engine/download';
 import type { DetectedFormat } from '@/lib/image-engine/types';
 import { exportCutout, type Background, type ExportFormat, type Stroke } from '@/lib/background-removal/cutout';
-import type { MaskResult, WorkerResponse } from '@/lib/background-removal/protocol';
+import type { MaskResult, Quality, WorkerRequest, WorkerResponse } from '@/lib/background-removal/protocol';
+import { HQ_MODEL, supportsHighQuality } from '@/lib/background-removal/high-quality';
 import { DropZone } from './shared/DropZone';
 import { CutoutEditor } from './shared/CutoutEditor';
 
@@ -26,6 +27,8 @@ const maxBatch = 8;
 const { original, cutout } = backgroundRemovalExamples;
 const initialColor = '#ffffff';
 const supportedFormats = 'image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif';
+const QUALITY_KEY = 'squeezo:cutout-quality';
+const hqMegabytes = Math.round(HQ_MODEL.bytes / 1_000_000);
 let nextId = 0;
 
 export function BackgroundRemover() {
@@ -38,6 +41,9 @@ export function BackgroundRemover() {
   const [loadingSample, setLoadingSample] = useState(false);
   const [background, setBackground] = useState<Background>('transparent');
   const [format, setFormat] = useState<ExportFormat>('png');
+  const [hqSupported, setHqSupported] = useState(false);
+  const [quality, setQuality] = useState<Quality>('standard');
+  const [hqFellBack, setHqFellBack] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const batchRef = useRef<AbortController | null>(null);
@@ -54,6 +60,24 @@ export function BackgroundRemover() {
     batchRef.current?.abort();
     workerRef.current?.terminate();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void supportsHighQuality().then((supported) => {
+      if (!active || !supported) return;
+      setHqSupported(true);
+      let saved: string | null = null;
+      try { saved = localStorage.getItem(QUALITY_KEY); } catch { /* storage blocked */ }
+      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+      setQuality(saved === 'standard' || saved === 'high' ? saved : saveData ? 'standard' : 'high');
+    });
+    return () => { active = false; };
+  }, []);
+
+  function chooseQuality(next: Quality) {
+    setQuality(next);
+    try { localStorage.setItem(QUALITY_KEY, next); } catch { /* storage blocked */ }
+  }
 
   function runWorker(file: File, signal: AbortSignal) {
     return new Promise<MaskResult>((resolve, reject) => {
@@ -77,16 +101,20 @@ export function BackgroundRemover() {
         terminateWorker();
         reject(new DOMException('Cancelled', 'AbortError'));
       };
-      const timeout = window.setTimeout(() => {
+      const expire = () => {
         finish();
         terminateWorker();
         reject(new Error('Background removal took too long. Try again or choose a smaller image.'));
-      }, 120_000);
+      };
+      // Restarted on every progress message, so a slow one-time model download is not cut off.
+      let timeout = window.setTimeout(expire, 120_000);
       signal.addEventListener('abort', abort, { once: true });
       worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
         const message = event.data;
         if (message.type === 'status') {
           setStatus(message.message);
+          window.clearTimeout(timeout);
+          timeout = window.setTimeout(expire, 120_000);
           return;
         }
         finish();
@@ -102,7 +130,7 @@ export function BackgroundRemover() {
         terminateWorker();
         reject(new Error('This browser could not start the background remover. Try a current browser.'));
       };
-      worker.postMessage(file);
+      worker.postMessage({ file, quality: hqSupported ? quality : 'standard' } satisfies WorkerRequest);
     });
   }
 
@@ -125,6 +153,7 @@ export function BackgroundRemover() {
           const result = await runWorker(image.file, controller.signal);
           if (controller.signal.aborted) break;
           updateImage(image.id, (previous) => ({ ...previous, status: 'ready', result }));
+          setHqFellBack(hqSupported && quality === 'high' && result.quality === 'standard');
           setSelectedId((previous) => previous ?? image.id);
         } catch (reason) {
           if (controller.signal.aborted) break;
@@ -215,6 +244,22 @@ export function BackgroundRemover() {
 
   return (
     <div className="cutout-workspace">
+      {hqSupported && (
+        <fieldset className="cutout-quality">
+          <legend>Edge detail</legend>
+          <div className="segmented">
+            <button type="button" aria-pressed={quality === 'standard'} disabled={running}
+              onClick={() => chooseQuality('standard')}>Standard</button>
+            <button type="button" aria-pressed={quality === 'high'} disabled={running}
+              onClick={() => chooseQuality('high')}>High</button>
+          </div>
+          <p>{hqFellBack && quality === 'high'
+            ? 'High detail could not load on this device, so the standard model was used.'
+            : quality === 'high'
+              ? `Sharper hair and fine edges. Downloads a ${hqMegabytes} MB model once, then works offline.`
+              : 'Fast and light. Good for simple subjects on plain backgrounds.'}</p>
+        </fieldset>
+      )}
       <div className={images.length === 0 ? 'cutout-start' : 'cutout-add'}>
         <DropZone
           accept={supportedFormats}
@@ -261,7 +306,9 @@ export function BackgroundRemover() {
           <CutoutEditor
             key={activeImage.id}
             file={activeImage.file}
-            {...activeImage.result}
+            mask={activeImage.result.mask}
+            width={activeImage.result.width}
+            height={activeImage.result.height}
             background={background}
             strokes={activeImage.strokes}
             redo={activeImage.redo}

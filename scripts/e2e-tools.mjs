@@ -820,6 +820,8 @@ async function run() {
     );
     assert.deepEqual(examples, [true, true], 'Both before and after examples must render on arrival');
     assert.equal(modelRequests.length, 0, 'The model must stay off the initial request path');
+    const hasF16 = await page.evaluate(async () => Boolean((await navigator.gpu?.requestAdapter())?.features.has('shader-f16')));
+    assert.equal(await page.locator('.cutout-quality').count(), hasF16 ? 1 : 0, 'Edge detail choice only appears on capable GPUs');
     await page.getByRole('button', { name: 'Try a sample' }).click();
     const saveCutout = () => Promise.all([
       page.waitForEvent('download'),
@@ -880,6 +882,38 @@ async function run() {
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log('Tool 13 (local background model, alpha, brush undo and JPEG ZIP): OK');
+
+    // High-detail path: fake a shader-f16 GPU, block the Hugging Face download, and require a clean fallback.
+    const hqContext = await browser.newContext({ acceptDownloads: true });
+    await hqContext.addInitScript(() => {
+      const fake = { requestAdapter: async () => ({ features: new Set(['shader-f16']) }) };
+      Object.defineProperty(Navigator.prototype, 'gpu', { get: () => fake, configurable: true });
+    });
+    const hfRequests = [];
+    await hqContext.route(/huggingface\.co|\.hf\.co/, (route) => { hfRequests.push(route.request().url()); return route.abort(); });
+    const hqPage = await hqContext.newPage();
+    const hqErrors = [];
+    hqPage.on('pageerror', (error) => hqErrors.push(error.message));
+    await hqPage.goto(`${baseUrl}/tools/remove-image-background/`, { waitUntil: 'networkidle' });
+    const quality = hqPage.locator('.cutout-quality');
+    await quality.waitFor();
+    assert.equal(await quality.getByRole('button', { name: 'High' }).getAttribute('aria-pressed'), 'true', 'High detail is the default on capable GPUs');
+    assert.match(await quality.textContent(), /Downloads a 115 MB model once/);
+    await hqPage.getByRole('button', { name: 'Try a sample' }).click();
+    const [hqDownload] = await Promise.all([
+      hqPage.waitForEvent('download'),
+      hqPage.getByRole('button', { name: 'Download image' }).click({ timeout: 45000 }),
+    ]);
+    const fallback = await sharp((await readDownloadBuffer(hqDownload)).buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const fallbackAlpha = (x, y) => fallback.data[(y * fallback.info.width + x) * 4 + 3];
+    assert.ok(fallbackAlpha(12, 12) < 15 && fallbackAlpha(233, 191) > 180, 'Fallback must still remove the background');
+    assert.ok(hfRequests.length > 0, 'High detail must try the pinned model download');
+    await quality.getByText('High detail could not load on this device, so the standard model was used.').waitFor();
+    assert.deepEqual(hqErrors, []);
+    await quality.getByRole('button', { name: 'Standard' }).click();
+    assert.equal(await hqPage.evaluate(() => localStorage.getItem('squeezo:cutout-quality')), 'standard');
+    await hqContext.close();
+    console.log('Tool 13b (high-detail option, blocked download falls back to the standard model): OK');
 
     // TOOL 14: PNG to JPG fills transparency with white.
     await page.goto(`${baseUrl}/tools/png-to-jpg/`, { waitUntil: 'networkidle' });
