@@ -376,7 +376,33 @@ async function run() {
     await page.getByRole('link', { name: 'Compress to 20 KB', exact: true }).click();
     await page.getByRole('button', { name: '20 KB', pressed: true }).waitFor();
     await page.getByRole('button', { name: /Upload images.*AVIF.*HEIC/ }).waitFor();
-    console.log('Homepage preset and the file picker: OK');
+    await page.getByText('Form limit: 20,000 bytes', { exact: true }).waitFor();
+    await page.locator('summary').filter({ hasText: 'Compression options' }).click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Use strict form limit' }).isChecked(), true);
+
+    // A valid JPEG between 20,000 and 20,480 bytes exercises the previously ambiguous case.
+    const photo = await fs.readFile(fixtures.smallJpg);
+    const size = 20_200;
+    const comment = Buffer.alloc(size - photo.length);
+    assert.ok(comment.length > 4);
+    comment[0] = 0xff;
+    comment[1] = 0xfe;
+    comment.writeUInt16BE(comment.length - 2, 2);
+    const borderCase = Buffer.concat([photo.subarray(0, 2), comment, photo.subarray(2)]);
+    assert.equal(borderCase.length, size);
+    await page.getByTestId('file-input').setInputFiles({ name: 'form-photo.jpg', mimeType: 'image/jpeg', buffer: borderCase });
+    const strictPrompt = page.getByRole('dialog', { name: 'Make this image smaller?' });
+    const strictDownloadButton = page.getByTestId('download-single-btn');
+    await Promise.race([strictPrompt.waitFor(), strictDownloadButton.waitFor()]);
+    if (await strictPrompt.isVisible()) await strictPrompt.getByRole('button', { name: 'Yes', exact: true }).click();
+    await strictDownloadButton.waitFor();
+    const [strictDownload] = await Promise.all([page.waitForEvent('download'), strictDownloadButton.click()]);
+    const { buffer: strictBytes } = await readDownloadBuffer(strictDownload);
+    assert.ok(strictBytes.length <= 20_000, 'Form download must fit the exact decimal byte ceiling');
+    assert.equal(await page.getByTestId('output-exact-bytes').textContent(), `${strictBytes.length.toLocaleString('en-US')} bytes`);
+    await page.getByRole('checkbox', { name: 'Use strict form limit' }).uncheck();
+    assert.equal(await strictDownloadButton.count(), 0, 'Changing size units invalidates prior downloads');
+    console.log('Homepage preset, exact form limit, and file picker: OK');
 
     const mobile = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,

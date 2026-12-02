@@ -15,7 +15,14 @@ import {
 } from '../src/lib/image-engine/metadata';
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
+import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
+
+// The 20 KB form preset must not accept a file between 20,000 and 20,480 bytes.
+assert.deepEqual([20, 50, 100].map((kb) => kbTargetBytes(kb, true)), [20_000, 50_000, 100_000]);
+assert.equal(kbTargetBytes(20, false), 20_480);
+assert.equal(kbTargetBytes(1.001, true), 1001);
+assert.equal(kbTargetBytes(19.9999, true), 19_999);
 
 async function run() {
   console.log('1. Testing magic-byte format detection & SVG sanitizer...');

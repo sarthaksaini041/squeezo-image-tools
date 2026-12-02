@@ -31,7 +31,7 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'Add your photo or signature and check the size shown beside the filename.',
         'Open Preview and zoom in on signature strokes or facial detail before downloading.',
       ],
-      technicalNotes: ['20 KB is a maximum. If the form requires fewer than 20,000 bytes, try 19.5 KB and check that the file still meets any minimum.'],
+      technicalNotes: ['This preset uses a 20,000-byte maximum by default. If the form says strictly below the limit rather than at or below, enter a slightly smaller maximum and check any minimum.'],
       faqs: [
         {
           question: 'What if my signature must be between 10 KB and 20 KB?',
@@ -65,11 +65,11 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'Add the image and check the size next to its filename. Select Preview to compare it with the original.',
         'Download the result and submit that downloaded file. Keep the original if you need to export again.',
       ],
-      technicalNotes: ['If a portal rejects a file near the ceiling, try a target such as 48 KB, provided the result still meets any minimum.'],
+      technicalNotes: ['This preset uses a 50,000-byte maximum by default. Check the exact bytes and pixel dimensions beside the result before submitting.'],
       faqs: [
         {
           question: 'Why is an image under 50 KB still rejected?',
-          answer: 'Check the file type, pixel dimensions, and any minimum size. An uploader may count 50 KB as 50,000 bytes. A 48 KB target leaves a small margin when the reported size sits right at the ceiling.',
+          answer: 'Check the file type, pixel dimensions, and any minimum size. This preset uses a 50,000-byte maximum. If a form requires strictly less, use a slightly smaller target and check the exact bytes in the result.',
         },
         {
           question: 'Does 50 KB mean 250 pixels?',
@@ -99,7 +99,7 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'Add one photo or scan, or choose several files at once. The 100 KB target applies to each file.',
         'Check the size and legibility of each result. Save a single JPG or download the completed images together as a ZIP.',
       ],
-      technicalNotes: ['If the uploader counts a 100 KB limit as 100,000 bytes, try 97.5 KB to leave room below that ceiling.'],
+      technicalNotes: ['This preset uses a 100,000-byte maximum by default. Check the exact bytes beside each output rather than the size of the ZIP.'],
       faqs: [
         {
           question: 'Is the 100 KB limit per JPG or for the full ZIP?',

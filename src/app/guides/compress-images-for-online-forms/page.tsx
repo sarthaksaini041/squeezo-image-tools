@@ -68,7 +68,7 @@ export default function FormImageGuide() {
 
       <h2>Fixing common upload errors</h2>
       <h3>“File size exceeds the limit” even though it is under</h3>
-      <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. For a 50 KB limit, compress to 48 KB. For 20 KB, use 19.5 KB.</p>
+      <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. Squeezo’s 20 KB, 50 KB and 100 KB presets use that stricter count by default. For a custom limit, turn on “Use strict form limit” in Compression options, then check the exact bytes next to the result. If the portal rejects a file exactly at the limit, try a slightly smaller target.</p>
       <h3>“File is too small”</h3>
       <p>Clean signatures and small photos often compress below the minimum. Use <Link href="/tools/increase-image-size-in-kb/">Increase image size in KB</Link> to raise the file above the minimum without changing how it looks.</p>
       <h3>“Invalid dimensions”</h3>
