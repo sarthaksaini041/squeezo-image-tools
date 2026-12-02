@@ -120,7 +120,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
               </section>
 
               <section className="tool-seo-section">
-                <h2>Good to know</h2>
+                <h2>{parentTool ? 'File formats and limits' : 'Good to know'}</h2>
                 <div className="tool-section__body">
                   {tool.technicalNotes.length > 0 && (
                     <ul className="tool-tips">
