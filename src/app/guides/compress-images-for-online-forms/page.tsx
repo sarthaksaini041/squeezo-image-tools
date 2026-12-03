@@ -89,7 +89,7 @@ export default function FormImageGuide() {
             {signatureRows.map((p) => (
               <tr key={p.id}>
                 <td><a href={p.officialSourceUrl} rel="noopener nofollow">{p.examName.replace(/ Signature$/, '')}</a></td>
-                <td className="tabular">{p.widthPx} × {p.heightPx}</td>
+                <td className="tabular">{p.dimensionIsEditorDefaultOnly ? 'Not specified in the upload rule' : `${p.widthPx} × ${p.heightPx}`}</td>
                 <td className="tabular">{p.minKb}–{p.maxKb} KB</td>
                 <td>{formatDate(p.lastVerifiedDate)}</td>
               </tr>

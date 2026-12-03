@@ -769,7 +769,7 @@ async function run() {
     const meta10Ibps = await sharp(res10Ibps.buffer).metadata();
     assert.equal(meta10Ibps.width, 140);
     assert.equal(meta10Ibps.height, 60);
-    assert.ok(res10Ibps.buffer.length >= 10 * 1024 && res10Ibps.buffer.length <= 20 * 1024, `IBPS byte size ${res10Ibps.buffer.length} out of 10-20KB band`);
+    assert.ok(res10Ibps.buffer.length >= 10_000 && res10Ibps.buffer.length <= 20_000, `IBPS byte size ${res10Ibps.buffer.length} out of 10-20KB band`);
 
     // Test RRB strict 30-49 KB band
     await page.getByTestId('sig-preset-select').selectOption('rrb-signature');
@@ -778,8 +778,85 @@ async function run() {
       page.getByTestId('sig-download-btn').click(),
     ]);
     const res10Rrb = await readDownloadBuffer(dl10Rrb);
-    assert.ok(res10Rrb.buffer.length >= 30 * 1024 && res10Rrb.buffer.length <= 49 * 1024, `RRB byte size ${res10Rrb.buffer.length} out of 30-49KB band`);
+    assert.ok(res10Rrb.buffer.length >= 30_000 && res10Rrb.buffer.length <= 49_000, `RRB byte size ${res10Rrb.buffer.length} out of 30-49KB band`);
     console.log(`Tool 10 (Signature IBPS ${(res10Ibps.buffer.length / 1024).toFixed(1)}KB & RRB ${(res10Rrb.buffer.length / 1024).toFixed(1)}KB): OK`);
+
+    // The original-file view uses the actual bytes, including the portal's decimal boundaries.
+    const padJpegFixture = (jpeg, target) => {
+      const segments = [];
+      let missing = target - jpeg.length;
+      assert.ok(missing >= 4);
+      while (missing > 0) {
+        let size = Math.min(missing, 65_537);
+        if (missing > size && missing - size < 4) size -= 4;
+        const comment = Buffer.alloc(size);
+        comment[0] = 0xff;
+        comment[1] = 0xfe;
+        comment.writeUInt16BE(size - 2, 2);
+        segments.push(comment);
+        missing -= size;
+      }
+      return Buffer.concat([jpeg.subarray(0, 2), ...segments, jpeg.subarray(2)]);
+    };
+    const tinyJpeg = await fs.readFile(fixtures.smallJpg);
+    await page.getByTestId('sig-preset-select').selectOption('nta-jee-signature');
+    await page.getByText('The export dimensions are an editor default, not an NTA upload rule.', { exact: true }).waitFor();
+    await page.locator('summary').filter({ hasText: 'Photo and ink requirements' }).click();
+    assert.equal(await page.getByRole('link', { name: /NTA JEE Main 2027 bulletin/ }).getAttribute('href'), 'https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf#page=9');
+    async function checkSignatureBoundary(size, message) {
+      const image = padJpegFixture(tinyJpeg, size);
+      assert.equal(image.length, size);
+      await page.getByTestId('file-input').setInputFiles({ name: `signature-${size}.jpg`, mimeType: 'image/jpeg', buffer: image });
+      await page.getByText(`JPG · ${size.toLocaleString('en-US')} bytes · 100 × 100 px`, { exact: true }).waitFor();
+      const fileCheck = page.getByTestId('sig-input-check');
+      await fileCheck.getByText(message, { exact: true }).waitFor();
+    }
+    for (const [size, message] of [
+      [9_999, 'The file is smaller than the minimum.'],
+      [10_000, 'Matches the selected file type and byte range.'],
+      [100_000, 'Matches the selected file type and byte range.'],
+      [100_001, 'The file is larger than the maximum.'],
+    ]) await checkSignatureBoundary(size, message);
+    const disguisedPng = await sharp(tinyJpeg).png().toBuffer();
+    await page.getByTestId('file-input').setInputFiles({ name: 'not-a-jpeg.jpg', mimeType: 'image/jpeg', buffer: disguisedPng });
+    await page.getByText('The file is not a JPG/JPEG.', { exact: true }).waitFor();
+    await page.getByTestId('sig-preset-select').selectOption('ssc-signature');
+    await checkSignatureBoundary(20_000, 'Matches the selected file type and byte range.');
+    await checkSignatureBoundary(20_001, 'The file is larger than the maximum.');
+
+    // Check a genuine mobile download and clear the old result when settings change.
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.getByTestId('sig-preset-select').selectOption('nta-jee-signature');
+    const [jeeDownload] = await Promise.all([page.waitForEvent('download'), page.getByTestId('sig-download-btn').click()]);
+    const jeeOutput = (await readDownloadBuffer(jeeDownload)).buffer;
+    const jeeMetadata = await sharp(jeeOutput).metadata();
+    assert.equal(jeeMetadata.format, 'jpeg');
+    assert.equal(jeeMetadata.width, 350);
+    assert.equal(jeeMetadata.height, 150);
+    assert.equal(jeeMetadata.density, 200);
+    assert.ok(jeeOutput.length >= 10_000 && jeeOutput.length <= 100_000);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Signature check must fit a 320px phone');
+    await page.getByTestId('sig-preset-select').selectOption('custom');
+    await page.getByTestId('sig-result-card').waitFor({ state: 'hidden' });
+    await page.locator('#sig-w').fill('2000');
+    await page.locator('#sig-h').fill('600');
+    await page.locator('#sig-minkb').fill('1.001');
+    await page.locator('#sig-maxkb').fill('1.001');
+    assert.ok(await page.getByTestId('sig-download-btn').isDisabled(), 'A fractional range with no whole byte cannot export');
+    await page.locator('#sig-minkb').fill('1');
+    await page.locator('#sig-maxkb').fill('1');
+    let unexpectedDownload = false;
+    page.on('download', () => { unexpectedDownload = true; });
+    await page.getByTestId('sig-download-btn').click();
+    await page.getByText('Not ready for this upload', { exact: true }).waitFor();
+    assert.equal(unexpectedDownload, false, 'A failed check must not automatically download');
+    const [manualDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download anyway (not ready for upload)' }).click(),
+    ]);
+    assert.match(manualDownload.suggestedFilename(), /-unchecked\.jpg$/);
+    await page.setViewportSize({ width: phoneWidth || 1440, height: 780 });
+    console.log('Signature browser preflight, decimal boundaries, mobile export, and failed-download guard: OK');
 
     // TOOL 11: Metadata Remover (EXIF + GPS verification)
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });

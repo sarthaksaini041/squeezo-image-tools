@@ -819,13 +819,13 @@ export const TOOLS: ToolDefinition[] = [
     route: '/tools/signature-resizer/',
     name: 'Signature Resizer',
     shortName: 'Signature Resizer',
-    cardSummary: 'Crop, clean and resize a signature for exam forms.',
+    cardSummary: 'Check or resize a signature before submitting a form.',
     category: 'documents',
-    seoTitle: 'Signature Resizer: 20 KB Signature for SSC, IBPS, UPSC | Squeezo',
+    seoTitle: 'Signature Resizer & File Check for Exam Forms | Squeezo',
     seoDescription:
-      'Resize a signature for SSC, UPSC, IBPS, RRB, NEET and other forms. Auto-crop, whiten the paper, darken the ink, and meet exact pixel and KB limits.',
+      'Check a signature’s actual format, bytes and dimensions before uploading. Resize and clean up a JPG for JEE Main, SSC, IBPS and other forms, privately in your browser.',
     h1: 'Resize a signature for online forms',
-    intro: 'Choose your exam or form, and the tool crops, cleans and resizes your signature to the required pixels and KB.',
+    intro: 'Check a signature you already have, or crop, clean and resize one for your form. Your file stays on this device.',
     keywords: [
       'signature resizer', 'resize signature to 20kb', 'signature 140x60', 'signature resize for ssc',
       'signature resize for ibps', 'signature resize for upsc', 'signature size for neet',
@@ -833,13 +833,13 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP'],
     outputFormats: ['JPG'],
     howItWorks: [
-      'Exam and job forms usually ask for a signature with exact dimensions, such as 140 × 60 pixels, and a size between a minimum and maximum, such as 10 to 20 KB. Files outside either limit are rejected.',
-      'Take a photo of your signature on white paper. The tool finds the signature, trims the empty space, turns grey paper white and darkens the ink. It then saves a JPG that meets both the pixel size and the KB range.',
+      'The file check reads the actual image format, size and pixel dimensions. A JPG filename alone does not make it a JPEG. Check the official instructions for rules this tool cannot verify, such as legibility.',
+      'If you need to make a new file, the editor trims extra space, lightens shadows and saves a JPG. It checks the result first and warns if it is outside the selected limits.',
     ],
     steps: [
       'Sign in black or dark blue ink on plain white paper, and take a well-lit photo.',
       'Add the photo and choose your exam or form, or enter a custom size.',
-      'Adjust the crop and cleanup if needed, then download the JPG.',
+      'If you need a new JPG, adjust the crop and cleanup, check the result, then download.',
     ],
     technicalNotes: [
       'Each preset lists the official source and the date it was last checked. Always confirm with the latest notification.',
@@ -848,7 +848,7 @@ export const TOOLS: ToolDefinition[] = [
     faqs: [
       {
         question: 'Why was my signature rejected for being too small in KB?',
-        answer: 'Forms such as RRB (30 to 49 KB) and IBPS (10 to 20 KB) also have a minimum. This tool keeps the file inside both limits.',
+        answer: 'Some forms have a minimum as well as a maximum. Choose your form and compare the exact bytes in the file check with the selected range.',
       },
       {
         question: 'Can I use blue ink?',

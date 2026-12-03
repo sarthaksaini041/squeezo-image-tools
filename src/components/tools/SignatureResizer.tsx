@@ -9,17 +9,19 @@ import {
   compressRgbaToExactKb,
   createSurface,
   decodeImageBlob,
-  formatBytes,
   getSurfaceContext,
   lanczosResizeRgba,
   triggerBlobDownload,
   validateImageFile,
 } from '@/lib/image-engine';
+import type { DetectedFormat } from '@/lib/image-engine/types';
+import { signatureByteRange, signatureFileIssues } from '@/lib/image-engine/signature-check';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 
 interface LoadedSignature {
   file: File;
+  format: DetectedFormat;
   bitmap: ImageBitmap;
   width: number;
   height: number;
@@ -213,13 +215,17 @@ export function SignatureResizer() {
   const [inkContrast, setInkContrast] = useState<number>(40);
 
   const [exporting, setExporting] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const mounted = useRef(false);
+  const readId = useRef(0);
+  const readingRef = useRef(false);
+  const exportingRef = useRef(false);
   const [resultInfo, setResultInfo] = useState<{
     blob: Blob;
-    url: string;
+    key: string;
     width: number;
     height: number;
-    dpi: number;
-    compliant: boolean;
+    issues: string[];
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -228,19 +234,30 @@ export function SignatureResizer() {
   const activePreset: SignaturePreset | null =
     presetId === 'custom' ? null : SIGNATURE_PRESETS.find((s) => s.id === presetId) || SIGNATURE_PRESETS[0];
 
-  const targetW = activePreset ? activePreset.widthPx : Math.max(20, customW);
-  const targetH = activePreset ? activePreset.heightPx : Math.max(20, customH);
+  const validDimension = (v: number) => Number.isInteger(v) && v >= 20 && v <= 4000;
+  const targetW = activePreset?.widthPx ?? (validDimension(customW) ? customW : 140);
+  const targetH = activePreset?.heightPx ?? (validDimension(customH) ? customH : 60);
   const minKb = activePreset ? activePreset.minKb : customMinKb;
   const maxKb = activePreset ? activePreset.maxKb : customMaxKb;
   const activeDpi = activePreset?.dimensionRuleNote.includes('300') ? 300 : 200;
 
+  const ruleRange = signatureByteRange(minKb, maxKb, Boolean(activePreset));
+  const validSettings = Boolean(activePreset) || (
+    validDimension(customW) && validDimension(customH) &&
+    Number.isFinite(minKb) && Number.isFinite(maxKb) && minKb >= 1 && maxKb >= minKb && maxKb <= 5000 &&
+    ruleRange.minBytes <= ruleRange.maxBytes
+  );
+  const inputIssues = source && validSettings ? signatureFileIssues(source.format, source.file.size, ruleRange) : [];
+  const settingsKey = JSON.stringify([presetId, targetW, targetH, minKb, maxKb, cropBox, whiteCleanup, inkContrast]);
+  const result = validSettings && resultInfo?.key === settingsKey ? resultInfo : null;
+  const byteText = (bytes: number) => bytes.toLocaleString('en-US');
+
   useEffect(() => {
-    return () => {
-      source?.bitmap.close();
-      if (resultInfo?.url) URL.revokeObjectURL(resultInfo.url);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    mounted.current = true;
+    return () => { mounted.current = false; };
   }, []);
+  useEffect(() => () => source?.bitmap.close(), [source]);
+  useEffect(() => setResultInfo(null), [settingsKey, source]);
 
   const buildFinalRgba = useCallback(
     (outW: number, outH: number): Uint8ClampedArray => {
@@ -326,36 +343,54 @@ export function SignatureResizer() {
     });
   }, []);
 
-  const handleFileAccepted = async (files: File[]) => {
+  const handleFileAccepted = async (files: File[], formats: DetectedFormat[]) => {
     const file = files[0];
-    if (!file) return;
+    const detected = formats[0];
+    if (!file || !detected || exportingRef.current) return;
+    const currentRead = ++readId.current;
+    readingRef.current = true;
+    let pendingBitmap: ImageBitmap | null = null;
+    setSource(null);
+    setResultInfo(null);
     setErrorMsg(null);
-    trackEvent({ name: 'files_added', tool: 'signature-resizer', count: 1 });
-    const val = await validateImageFile(file, ['jpeg', 'png', 'webp']);
-    if (!val.valid) {
-      setErrorMsg(val.error || 'Unsupported file.');
-      return;
+    setLoading(true);
+    try {
+      const decoded = await decodeImageBlob(file);
+      pendingBitmap = decoded.bitmap;
+      if (!mounted.current || readId.current !== currentRead) return;
+      detectSignatureArea(decoded.bitmap);
+      setSource({ file, format: detected, bitmap: decoded.bitmap, width: decoded.width, height: decoded.height });
+      pendingBitmap = null;
+      trackEvent({ name: 'files_added', tool: 'signature-resizer', count: 1 });
+    } catch {
+      if (mounted.current && readId.current === currentRead) setErrorMsg('This image could not be read. Try a complete JPG, PNG or WebP file.');
+    } finally {
+      pendingBitmap?.close();
+      if (readId.current === currentRead) {
+        readingRef.current = false;
+        if (mounted.current) setLoading(false);
+      }
     }
-    const decoded = await decodeImageBlob(file);
-    source?.bitmap.close();
-    setSource({
-      file,
-      bitmap: decoded.bitmap,
-      width: decoded.width,
-      height: decoded.height,
-    });
-    detectSignatureArea(decoded.bitmap);
+  };
+
+  const saveSignature = (blob: Blob, width: number, height: number, failed: boolean) => {
+    triggerBlobDownload(blob, `signature-${presetId}-${width}x${height}${failed ? '-unchecked' : ''}.jpg`);
+    trackEvent({ name: 'file_download', tool: 'signature-resizer', format: 'jpeg' });
   };
 
   const generateSignature = async (triggerDownload = false) => {
-    if (!source || exporting) return;
+    if (!source || exportingRef.current || readingRef.current || !validSettings) return;
+    if (result && triggerDownload && result.issues.length === 0) {
+      saveSignature(result.blob, result.width, result.height, false);
+      return;
+    }
+    exportingRef.current = true;
     setExporting(true);
     setErrorMsg(null);
+    setResultInfo(null);
     try {
       const finalRgba = buildFinalRgba(targetW, targetH);
-      const minBytes = Math.max(1024, minKb * 1024);
-      const maxBytes = Math.max(minBytes, maxKb * 1024);
-
+      const { minBytes, maxBytes } = ruleRange;
       const kbRes = await compressRgbaToExactKb(finalRgba, targetW, targetH, {
         targetMaxBytes: maxBytes,
         targetMinBytes: minBytes,
@@ -366,38 +401,31 @@ export function SignatureResizer() {
         flattenTransparencyToJpeg: true,
         dpi: activeDpi,
       });
-
+      if (!mounted.current) return;
       const finalBlob = kbRes.blob;
-
-      if (resultInfo?.url) URL.revokeObjectURL(resultInfo.url);
-      const url = URL.createObjectURL(finalBlob);
-      const compliant = finalBlob.size >= minBytes && finalBlob.size <= maxBytes;
-
-      setResultInfo({
-        blob: finalBlob,
-        url,
-        width: targetW,
-        height: targetH,
-        dpi: activeDpi,
-        compliant,
-      });
-
+      const signature = await validateImageFile(finalBlob, ['jpeg']);
+      if (!signature.valid) throw new Error('The generated image could not be verified as a JPG.');
+      const decoded = await decodeImageBlob(finalBlob);
+      const { width, height } = decoded;
+      decoded.bitmap.close();
+      if (!mounted.current) return;
+      const issues = signatureFileIssues(signature.format, finalBlob.size, ruleRange);
+      if (width !== targetW || height !== targetH) issues.push('Export pixels do not match the selected editing dimensions.');
+      setResultInfo({ blob: finalBlob, key: settingsKey, width, height, issues });
       trackEvent({ name: 'process_success', tool: 'signature-resizer', format: 'jpeg' });
-      if (triggerDownload) {
-        triggerBlobDownload(finalBlob, `signature-${presetId}-${targetW}x${targetH}.jpg`);
-        trackEvent({ name: 'file_download', tool: 'signature-resizer', format: 'jpeg' });
-      }
+      if (triggerDownload && issues.length === 0) saveSignature(finalBlob, width, height, false);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to export signature.');
+      if (mounted.current) setErrorMsg(err instanceof Error ? err.message : 'Failed to export signature.');
     } finally {
-      setExporting(false);
+      exportingRef.current = false;
+      if (mounted.current) setExporting(false);
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="tool-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-4">
+        <fieldset disabled={exporting || loading} className="lg:col-span-6 min-w-0 space-y-4">
           <div className="tool-panel space-y-4">
             <div>
               <label htmlFor="sig-preset-select" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
@@ -429,7 +457,7 @@ export function SignatureResizer() {
                 </div>
                 <div className="tool-grid grid-cols-2 gap-2 pt-1">
                   <div>
-                    <span style={{ color: 'var(--muted)' }}>Dimensions:</span>{' '}
+                    <span style={{ color: 'var(--muted)' }}>{activePreset.dimensionIsEditorDefaultOnly ? 'Editor output:' : 'Export dimensions:'}</span>{' '}
                     <strong className="font-mono">
                       {activePreset.widthPx}×{activePreset.heightPx} px
                     </strong>
@@ -445,9 +473,12 @@ export function SignatureResizer() {
                     <strong>{activePreset.acceptedFormats.join(' / ')}</strong>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--muted)' }}>Print DPI:</span> <strong>{activeDpi} DPI</strong>
+                    <span style={{ color: 'var(--muted)' }}>Export DPI:</span> <strong>{activeDpi} DPI</strong>
                   </div>
                 </div>
+                {activePreset.dimensionIsEditorDefaultOnly && (
+                  <p className="m-0" style={{ color: 'var(--muted)' }}>The export dimensions are an editor default, not an NTA upload rule.</p>
+                )}
                 <details className="border-t border-black/10">
                   <summary className="py-2 cursor-pointer">Photo and ink requirements</summary>
                   <p className="m-0 leading-relaxed" style={{ color: 'var(--muted)' }}>
@@ -461,7 +492,7 @@ export function SignatureResizer() {
                       className="inline-flex items-center gap-1 underline"
                       style={{ color: 'var(--accent-text)' }}
                     >
-                      Official portal: {activePreset.officialSourceName}
+                      Official source: {activePreset.officialSourceName}
                       <ExternalLink size={12} />
                     </a>
                   </div>
@@ -506,6 +537,7 @@ export function SignatureResizer() {
                     type="number"
                     min={1}
                     max={5000}
+                    step="any"
                     value={customMinKb}
                     onChange={(e) => setCustomMinKb(Number(e.target.value))}
                     className="tool-input font-mono"
@@ -518,8 +550,9 @@ export function SignatureResizer() {
                   <input
                     id="sig-maxkb"
                     type="number"
-                    min={2}
+                    min={1}
                     max={5000}
+                    step="any"
                     value={customMaxKb}
                     onChange={(e) => setCustomMaxKb(Number(e.target.value))}
                     className="tool-input font-mono"
@@ -534,8 +567,28 @@ export function SignatureResizer() {
             multiple={false}
             allowedFormats={['jpeg', 'png', 'webp']}
             formatHint="Upload signature photograph (black/blue ink on paper)"
-            onFilesAccepted={(files) => void handleFileAccepted(files)}
+            disabled={exporting || loading}
+            onFilesAccepted={(files, formats) => void handleFileAccepted(files, formats)}
           />
+
+          {loading && <p role="status" className="text-sm">Reading the image on this device…</p>}
+          {source && (
+            <div className="tool-panel space-y-2 text-sm" data-testid="sig-input-check" aria-live="polite">
+              <h2 className="m-0 text-base font-semibold">Original file check</h2>
+              <p className="m-0 break-all">{source.file.name}</p>
+              <p className="m-0" data-testid="sig-input-facts">
+                {source.format === 'jpeg' ? 'JPG' : source.format.toUpperCase()} · {byteText(source.file.size)} bytes · {source.width} × {source.height} px
+              </p>
+              {validSettings && (inputIssues.length ? (
+                <ul className="m-0 pl-5 text-amber-800" data-testid="sig-input-issues">
+                  {inputIssues.map((issue) => <li key={issue}>{issue}</li>)}
+                </ul>
+              ) : (
+                <p className="m-0">Matches the selected file type and byte range.</p>
+              ))}
+              <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>Pixels are reported for reference. Check legibility and any other requirements in your application instructions. Nothing is uploaded.</p>
+            </div>
+          )}
 
           {source && (
             <div className="tool-panel space-y-4">
@@ -646,15 +699,15 @@ export function SignatureResizer() {
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
-        <div className="lg:col-span-6 tool-panel space-y-4">
-          <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
+        <div className="lg:col-span-6 min-w-0 tool-panel space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--muted)' }}>
             <span>
-              Output preview ({targetW}×{targetH} px · {activeDpi} DPI)
+              Output preview ({targetW}×{targetH} px)
             </span>
             <span>
-              Target band: {minKb}–{maxKb} KB JPG
+              {validSettings ? `${byteText(ruleRange.minBytes)}–${byteText(ruleRange.maxBytes)} bytes` : 'Check custom settings'}
             </span>
           </div>
 
@@ -666,6 +719,9 @@ export function SignatureResizer() {
             />
           </div>
 
+          {!validSettings && (
+            <p role="alert" className="text-sm text-red-700 m-0">Use whole dimensions from 20–4,000 px and a range from 1–5,000 KB that includes at least one whole byte.</p>
+          )}
           {errorMsg && (
             <p role="alert" className="text-sm text-red-700 m-0">
               {errorMsg}
@@ -675,55 +731,55 @@ export function SignatureResizer() {
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              disabled={!source || exporting}
+              disabled={!source || exporting || loading || !validSettings}
               onClick={() => void generateSignature(false)}
               className="tool-btn tool-btn--secondary flex-1"
               data-testid="sig-check-btn"
             >
-              {exporting ? 'Calculating...' : 'Calculate exact KB'}
+              {exporting ? 'Checking…' : 'Check result'}
             </button>
             <button
               type="button"
-              disabled={!source || exporting}
+              disabled={!source || exporting || loading || !validSettings}
               onClick={() => void generateSignature(true)}
               className="tool-btn tool-btn--primary flex-1"
               data-testid="sig-download-btn"
             >
               <Download size={16} aria-hidden="true" />
-              {exporting ? 'Exporting...' : 'Download JPG'}
+              {exporting ? 'Exporting…' : 'Download JPG'}
             </button>
           </div>
 
-          {resultInfo && (
+          {result && (
             <div
-              className={`p-3.5 rounded-lg text-sm space-y-1.5 ${resultInfo.compliant ? 'tool-alert-success' : 'tool-alert-warn'}`}
+              aria-live="polite"
+              className={`p-3.5 rounded-lg text-sm space-y-1.5 ${result.issues.length === 0 ? 'tool-alert-success' : 'tool-alert-warn'}`}
               data-testid="sig-result-card"
             >
               <div className="flex items-center gap-2 font-medium">
-                {resultInfo.compliant ? (
-                  <CheckCircle2 size={17} style={{ color: 'var(--accent-text)' }} />
+                {result.issues.length === 0 ? (
+                  <CheckCircle2 size={17} className="shrink-0" aria-hidden="true" style={{ color: 'var(--accent-text)' }} />
                 ) : (
-                  <AlertTriangle size={17} className="text-amber-700" />
+                  <AlertTriangle size={17} className="shrink-0 text-amber-700" aria-hidden="true" />
                 )}
-                <span>
-                  {resultInfo.compliant
-                    ? 'Passes dimensions and KB requirements'
-                    : 'Generated file is outside strict KB limits'}
-                </span>
+                <span>{result.issues.length === 0 ? 'JPG matches the selected file checks' : 'Not ready for this upload'}</span>
               </div>
-              <div className="flex flex-wrap gap-4 text-xs font-mono" style={{ color: 'var(--muted)' }}>
-                <span>
-                  Size: <strong style={{ color: 'var(--ink)' }}>{formatBytes(resultInfo.blob.size)}</strong>
-                </span>
-                <span>
-                  Dimensions: <strong style={{ color: 'var(--ink)' }}>{resultInfo.width}×{resultInfo.height} px</strong> ({resultInfo.dpi} DPI)
-                </span>
-                <span>
-                  Rule: {minKb}–{maxKb} KB JPG
-                </span>
-              </div>
+              <p className="m-0" data-testid="sig-output-facts">JPG · {byteText(result.blob.size)} bytes · {result.width} × {result.height} px</p>
+              {result.issues.length > 0 && (
+                <>
+                  <ul className="pl-5 m-0">
+                    {result.issues.map((issue) => <li key={issue}>{issue}</li>)}
+                  </ul>
+                  <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm whitespace-normal"
+                    onClick={() => saveSignature(result.blob, result.width, result.height, true)}>
+                    Download anyway (not ready for upload)
+                  </button>
+                </>
+              )}
+              <p className="m-0 text-xs">Make sure the signature is legible and follow the official portal instructions.</p>
             </div>
           )}
+
         </div>
       </div>
     </div>

@@ -15,6 +15,7 @@ import {
 } from '../src/lib/image-engine/metadata';
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
+import { signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
 
@@ -23,6 +24,21 @@ assert.deepEqual([20, 50, 100].map((kb) => kbTargetBytes(kb, true)), [20_000, 50
 assert.equal(kbTargetBytes(20, false), 20_480);
 assert.equal(kbTargetBytes(1.001, true), 1001);
 assert.equal(kbTargetBytes(19.9999, true), 19_999);
+
+const jeePreset = SIGNATURE_PRESETS.find(({ id }) => id === 'nta-jee-signature');
+assert.ok(jeePreset);
+assert.equal(jeePreset.dimensionIsEditorDefaultOnly, true);
+const jeeRange = signatureByteRange(jeePreset.minKb, jeePreset.maxKb, true);
+assert.deepEqual(jeeRange, { minBytes: 10_000, maxBytes: 100_000 });
+for (const [bytes, ok] of [[9999, false], [10000, true], [100000, true], [100001, false]]) {
+  assert.equal(signatureFileIssues('jpeg', bytes, jeeRange).length === 0, ok);
+}
+const sscRange = signatureByteRange(10, 20, true);
+assert.equal(signatureFileIssues('jpeg', 20_000, sscRange).length, 0);
+assert.equal(signatureFileIssues('jpeg', 20_001, sscRange).length, 1);
+assert.equal(signatureFileIssues('png', 20_000, sscRange).length, 1);
+assert.deepEqual(signatureByteRange(10, 20, false), { minBytes: 10_240, maxBytes: 20_480 });
+assert.deepEqual(signatureByteRange(1.001, 1.001, false), { minBytes: 1026, maxBytes: 1025 });
 
 async function run() {
   console.log('1. Testing magic-byte format detection & SVG sanitizer...');
