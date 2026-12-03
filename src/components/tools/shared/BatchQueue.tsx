@@ -230,10 +230,13 @@ export function BatchQueue({
                       <span className="kb-image-size-change">
                         {formatBytes(item.originalBytes)}
                         {item.status === 'done' && item.outputBytes !== undefined && (
-                          <> <span aria-hidden="true">→</span><span className="sr-only"> to </span> <strong>{formatBytes(item.outputBytes)}</strong></>
+                          <> <span aria-hidden="true">→</span><span className="sr-only"> to </span> <strong data-testid="output-exact-bytes">{item.outputBytes.toLocaleString('en-US')} bytes</strong></>
                         )}
                       </span>
                     ) : <span>Before: {formatBytes(item.originalBytes)}</span>}
+                    {uploadAction && item.status === 'done' && item.outputWidth && item.outputHeight ? (
+                      <span>{item.outputWidth} × {item.outputHeight} px</span>
+                    ) : null}
                     {!uploadAction && item.originalWidth && item.originalHeight && (
                       <span>
                         {item.originalWidth}×{item.originalHeight}px

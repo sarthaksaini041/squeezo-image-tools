@@ -27,11 +27,11 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'If the form specifies exact width and height, resize to those dimensions first and turn off “Resize large images when needed”. If the result stays over the limit, compare the more compressed version before submitting it.',
       ],
       steps: [
-        'Leave the file size limit at 20 KB. If the form requires JPG or JPEG, choose JPG as the output format.',
-        'Add your photo or signature and check the size shown beside the filename.',
-        'Open Preview and zoom in on signature strokes or facial detail before downloading.',
+        'Choose JPG if your form requires JPG or JPEG.',
+        'Add your photo or signature.',
+        'Check the exact bytes, then use Preview to check that the strokes or face are clear.',
       ],
-      technicalNotes: ['20 KB is a maximum. If the form requires fewer than 20,000 bytes, try 19.5 KB and check that the file still meets any minimum.'],
+      technicalNotes: ['If the form says strictly below the limit, enter a slightly smaller maximum and check any minimum.'],
       faqs: [
         {
           question: 'What if my signature must be between 10 KB and 20 KB?',
@@ -61,15 +61,15 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'Compare the result with the original and check details a reviewer needs to see, such as the eyes and the outline of the face. If the form requires a fixed pixel size, turn off automatic resizing.',
       ],
       steps: [
-        'Keep the 50 KB preset selected and choose the file format the uploader accepts.',
-        'Add the image and check the size next to its filename. Select Preview to compare it with the original.',
-        'Download the result and submit that downloaded file. Keep the original if you need to export again.',
+        'Choose the format the portal accepts.',
+        'Add the image, then check the exact bytes and pixel dimensions.',
+        'Preview the result for blur before downloading.',
       ],
-      technicalNotes: ['If a portal rejects a file near the ceiling, try a target such as 48 KB, provided the result still meets any minimum.'],
+      technicalNotes: ['If the form requires a minimum size as well, check that the result is above it.'],
       faqs: [
         {
           question: 'Why is an image under 50 KB still rejected?',
-          answer: 'Check the file type, pixel dimensions, and any minimum size. An uploader may count 50 KB as 50,000 bytes. A 48 KB target leaves a small margin when the reported size sits right at the ceiling.',
+          answer: 'Check the file type, pixel dimensions, and any minimum size. If the file is exactly 50,000 bytes and the form requires strictly less, use a slightly smaller target.',
         },
         {
           question: 'Does 50 KB mean 250 pixels?',
@@ -95,11 +95,11 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'For a scan or handwritten declaration, check the smallest letters, numbers, and strokes in Preview. Crop blank edges first if they are taking up space, and keep a copy of the original.',
       ],
       steps: [
-        'Leave the limit at 100 KB and the output format on JPG.',
-        'Add one photo or scan, or choose several files at once. The 100 KB target applies to each file.',
-        'Check the size and legibility of each result. Save a single JPG or download the completed images together as a ZIP.',
+        'Add one or more photos or scans.',
+        'Check the exact bytes and preview small text in each JPG.',
+        'Download one JPG or save all results together as a ZIP.',
       ],
-      technicalNotes: ['If the uploader counts a 100 KB limit as 100,000 bytes, try 97.5 KB to leave room below that ceiling.'],
+      technicalNotes: ['Upload the individual JPG, not the ZIP, if the form asks for one image.'],
       faqs: [
         {
           question: 'Is the 100 KB limit per JPG or for the full ZIP?',

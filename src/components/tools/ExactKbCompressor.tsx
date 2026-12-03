@@ -15,6 +15,7 @@ import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { replaceFileExtension } from '@/lib/image-engine/download';
 import { likelyNeedsAggressiveCompression } from '@/lib/image-engine/compression-estimate';
 import { trackEvent } from '@/lib/analytics';
+import { kbTargetBytes } from '@/lib/image-engine/kb-target';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 const CompareSlider = dynamic(() => import('./shared/CompareSlider').then((mod) => mod.CompareSlider), { ssr: false });
@@ -25,15 +26,16 @@ const KB_PRESETS = [20, 30, 50, 100, 200, 500];
 
 const INPUT_FORMATS: DetectedFormat[] = ['jpeg', 'png', 'webp', 'avif', 'heic', 'heif', 'gif', 'bmp'];
 
-function compressionSettingsKey(kb: number, format: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, background: string) {
-  return JSON.stringify([Math.round(kb * 1024), format, resize, aggressive, format === 'jpeg' ? background : null]);
+function compressionSettingsKey(targetBytes: number, format: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, background: string) {
+  return JSON.stringify([targetBytes, format, resize, aggressive, format === 'jpeg' ? background : null]);
 }
 
 export function ExactKbCompressor({ initialSettings }: {
-  initialSettings?: { targetKb: number; outputFormat: 'auto' | OutputFormat };
+  initialSettings?: { targetKb: number; outputFormat: 'auto' | OutputFormat; strictFormLimit?: boolean };
 }) {
   const [targetKb, setTargetKb] = useState(initialSettings?.targetKb ?? 50);
   const [outputFormat, setOutputFormat] = useState<'auto' | OutputFormat>(initialSettings?.outputFormat ?? 'auto');
+  const [strictFormLimit, setStrictFormLimit] = useState(initialSettings?.strictFormLimit ?? false);
   const [allowResize, setAllowResize] = useState<boolean>(true);
   const [allowAggressive, setAllowAggressive] = useState(false);
   const [flattenBg, setFlattenBg] = useState<string>('#ffffff');
@@ -65,7 +67,7 @@ export function ExactKbCompressor({ initialSettings }: {
   }, [confirmation]);
 
   const processBatch = useCallback(
-    async (newItems: BatchItemResult[], kb: number, fmt: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, bg: string, useAggressive: boolean) => {
+    async (newItems: BatchItemResult[], kb: number, targetMaxBytes: number, fmt: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, bg: string, useAggressive: boolean) => {
       if (newItems.length === 0) return;
       if (!Number.isFinite(kb) || kb < MIN_TARGET_KB || kb > MAX_TARGET_KB) return;
 
@@ -74,9 +76,8 @@ export function ExactKbCompressor({ initialSettings }: {
       abortRef.current = ctrl;
       setIsProcessing(true);
 
-      const targetMaxBytes = Math.round(kb * 1024);
       // Per-batch consent does not change the saved form settings or invalidate earlier results.
-      const settingsKey = compressionSettingsKey(kb, fmt, resize, aggressive, bg);
+      const settingsKey = compressionSettingsKey(targetMaxBytes, fmt, resize, aggressive, bg);
 
       const engine = await import('@/lib/image-engine/worker-pool').catch(() => null);
       if (ctrl.signal.aborted) return;
@@ -150,6 +151,7 @@ export function ExactKbCompressor({ initialSettings }: {
                       outputHeight: res.outputHeight,
                       meta: {
                         targetKb: kb,
+                        targetMaxBytes,
                         settingsKey,
                         compressionKind: res.compressionKind,
                         encoder: res.encoderUsed,
@@ -186,9 +188,10 @@ export function ExactKbCompressor({ initialSettings }: {
   const checkAndProcess = async (batch: BatchItemResult[], commit?: () => void) => {
     if (checkingRef.current || isProcessing || invalidTarget || !batch.length) return;
 
+    const targetBytes = kbTargetBytes(targetKb, strictFormLimit);
     const proceed = (useAggressive: boolean) => {
       commit?.();
-      void processBatch(batch, targetKb, outputFormat, allowResize, allowAggressive, flattenBg, useAggressive);
+      void processBatch(batch, targetKb, targetBytes, outputFormat, allowResize, allowAggressive, flattenBg, useAggressive);
     };
 
     if (allowAggressive) {
@@ -198,7 +201,6 @@ export function ExactKbCompressor({ initialSettings }: {
 
     checkingRef.current = true;
     setIsChecking(true);
-    const targetBytes = Math.round(targetKb * 1024);
     const estimates = await Promise.all(batch.map(({ originalFile }) => {
       const format = formatsRef.current.get(originalFile);
       return format && likelyNeedsAggressiveCompression(originalFile, format, outputFormat, targetBytes, allowResize);
@@ -264,7 +266,8 @@ export function ExactKbCompressor({ initialSettings }: {
   };
 
   const invalidTarget = !Number.isFinite(targetKb) || targetKb < MIN_TARGET_KB || targetKb > MAX_TARGET_KB;
-  const settingsKey = compressionSettingsKey(targetKb, outputFormat, allowResize, allowAggressive, flattenBg);
+  const byteLimit = kbTargetBytes(targetKb, strictFormLimit);
+  const settingsKey = compressionSettingsKey(byteLimit, outputFormat, allowResize, allowAggressive, flattenBg);
   const currentItems: BatchItemResult[] = items.map((item) => {
     if (item.status === 'done' && (invalidTarget || item.meta?.settingsKey !== settingsKey)) {
       const { id, originalFile, originalBytes } = item;
@@ -298,7 +301,7 @@ export function ExactKbCompressor({ initialSettings }: {
                 max={MAX_TARGET_KB}
                 step="any"
                 aria-invalid={invalidTarget}
-                aria-describedby={invalidTarget ? 'custom-kb-error' : undefined}
+                aria-describedby={invalidTarget ? 'custom-kb-error' : strictFormLimit ? 'custom-kb-byte-limit' : undefined}
                 value={Number.isNaN(targetKb) ? '' : targetKb}
                 onChange={(e) => setTargetKb(e.target.valueAsNumber)}
                 onKeyDown={(event) => {
@@ -331,6 +334,11 @@ export function ExactKbCompressor({ initialSettings }: {
             </div>
             {invalidTarget && (
               <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target between 1 KB and 10,240 KB.</p>
+            )}
+            {!invalidTarget && strictFormLimit && (
+              <p id="custom-kb-byte-limit" className="text-xs mt-1 m-0" style={{ color: 'var(--muted)' }}>
+                Form limit: {byteLimit.toLocaleString('en-US')} bytes
+              </p>
             )}
             <div className="kb-size-presets mt-2 flex flex-wrap gap-2" role="group" aria-label="Preset size limits">
               {KB_PRESETS.map((kb) => (
@@ -387,6 +395,22 @@ export function ExactKbCompressor({ initialSettings }: {
             Compression options
           </summary>
           <div className="tool-panel mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="flex items-start gap-2.5 cursor-pointer text-sm">
+              <Checkbox
+                checked={strictFormLimit}
+                onChange={(e) => setStrictFormLimit(e.target.checked)}
+                aria-label="Use strict form limit"
+                aria-describedby="strict-form-limit-help"
+                className="mt-1"
+              />
+              <span>
+                <strong className="block font-medium">Use strict form limit</strong>
+                <span id="strict-form-limit-help" className="text-xs" style={{ color: 'var(--muted)' }}>
+                  Counts 1 KB as 1,000 bytes rather than 1,024 bytes.
+                </span>
+              </span>
+            </label>
+
             <label className="flex items-start gap-2.5 cursor-pointer text-sm">
               <Checkbox
                 checked={allowResize}
