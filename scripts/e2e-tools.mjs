@@ -801,6 +801,7 @@ async function run() {
     const tinyJpeg = await fs.readFile(fixtures.smallJpg);
     await page.getByTestId('sig-preset-select').selectOption('nta-jee-signature');
     await page.getByText('The export dimensions are an editor default, not an NTA upload rule.', { exact: true }).waitFor();
+    await page.locator('summary').filter({ hasText: 'Photo and ink requirements' }).click();
     assert.equal(await page.getByRole('link', { name: /NTA JEE Main 2027 bulletin/ }).getAttribute('href'), 'https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf#page=9');
     async function checkSignatureBoundary(size, message) {
       const image = padJpegFixture(tinyJpeg, size);
