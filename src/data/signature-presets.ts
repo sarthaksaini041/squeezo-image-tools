@@ -7,7 +7,9 @@ export interface SignaturePreset {
   minKb: number;
   maxKb: number;
   acceptedFormats: Array<'JPG' | 'JPEG'>;
+  /** Editor targets are not automatically verified portal constraints. */
   dimensionRuleNote: string;
+  dimensionIsEditorDefaultOnly?: boolean;
   inkRuleNote: string;
   officialSourceName: string;
   officialSourceUrl: string;
@@ -92,18 +94,19 @@ export const SIGNATURE_PRESETS: SignaturePreset[] = [
   },
   {
     id: 'nta-jee-signature',
-    examName: 'NTA JEE Main Signature',
+    examName: 'NTA JEE Main 2027 Signature',
     category: 'NTA / Entrance',
     widthPx: 350,
     heightPx: 150,
-    minKb: 4,
-    maxKb: 30,
+    minKb: 10,
+    maxKb: 100,
     acceptedFormats: ['JPG', 'JPEG'],
-    dimensionRuleNote: '3.5 cm × 1.5 cm aspect ratio (350 × 150 px)',
-    inkRuleNote: 'Black ink ballpoint pen on white paper in running handwriting.',
-    officialSourceName: 'NTA JEE Main Portal',
-    officialSourceUrl: 'https://jeemain.nta.nic.in/',
-    lastVerifiedDate: '2026-11-23',
+    dimensionRuleNote: 'The bulletin’s signature upload rule does not specify pixel dimensions. 350 × 150 px is only Squeezo’s export size',
+    dimensionIsEditorDefaultOnly: true,
+    inkRuleNote: 'The signature must be clearly legible. Check your current application instructions.',
+    officialSourceName: 'NTA JEE Main 2027 bulletin, p. 8',
+    officialSourceUrl: 'https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf#page=9',
+    lastVerifiedDate: '2026-12-03',
   },
   {
     id: 'nta-neet-signature',
