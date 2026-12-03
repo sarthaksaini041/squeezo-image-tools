@@ -38,6 +38,7 @@ assert.equal(signatureFileIssues('jpeg', 20_000, sscRange).length, 0);
 assert.equal(signatureFileIssues('jpeg', 20_001, sscRange).length, 1);
 assert.equal(signatureFileIssues('png', 20_000, sscRange).length, 1);
 assert.deepEqual(signatureByteRange(10, 20, false), { minBytes: 10_240, maxBytes: 20_480 });
+assert.deepEqual(signatureByteRange(1.001, 1.001, false), { minBytes: 1026, maxBytes: 1025 });
 
 async function run() {
   console.log('1. Testing magic-byte format detection & SVG sanitizer...');

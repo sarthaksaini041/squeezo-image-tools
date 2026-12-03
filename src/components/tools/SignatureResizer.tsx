@@ -217,6 +217,9 @@ export function SignatureResizer() {
   const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(false);
+  const readId = useRef(0);
+  const readingRef = useRef(false);
+  const exportingRef = useRef(false);
   const [resultInfo, setResultInfo] = useState<{
     blob: Blob;
     key: string;
@@ -238,11 +241,12 @@ export function SignatureResizer() {
   const maxKb = activePreset ? activePreset.maxKb : customMaxKb;
   const activeDpi = activePreset?.dimensionRuleNote.includes('300') ? 300 : 200;
 
+  const ruleRange = signatureByteRange(minKb, maxKb, Boolean(activePreset));
   const validSettings = Boolean(activePreset) || (
     validDimension(customW) && validDimension(customH) &&
-    Number.isFinite(minKb) && Number.isFinite(maxKb) && minKb >= 1 && maxKb >= minKb && maxKb <= 5000
+    Number.isFinite(minKb) && Number.isFinite(maxKb) && minKb >= 1 && maxKb >= minKb && maxKb <= 5000 &&
+    ruleRange.minBytes <= ruleRange.maxBytes
   );
-  const ruleRange = signatureByteRange(minKb, maxKb, Boolean(activePreset));
   const inputIssues = source && validSettings ? signatureFileIssues(source.format, source.file.size, ruleRange) : [];
   const settingsKey = JSON.stringify([presetId, targetW, targetH, minKb, maxKb, cropBox, whiteCleanup, inkContrast]);
   const result = validSettings && resultInfo?.key === settingsKey ? resultInfo : null;
@@ -342,24 +346,30 @@ export function SignatureResizer() {
   const handleFileAccepted = async (files: File[], formats: DetectedFormat[]) => {
     const file = files[0];
     const detected = formats[0];
-    if (!file || !detected) return;
+    if (!file || !detected || exportingRef.current) return;
+    const currentRead = ++readId.current;
+    readingRef.current = true;
+    let pendingBitmap: ImageBitmap | null = null;
     setSource(null);
     setResultInfo(null);
     setErrorMsg(null);
     setLoading(true);
     try {
       const decoded = await decodeImageBlob(file);
-      if (!mounted.current) {
-        decoded.bitmap.close();
-        return;
-      }
+      pendingBitmap = decoded.bitmap;
+      if (!mounted.current || readId.current !== currentRead) return;
       detectSignatureArea(decoded.bitmap);
       setSource({ file, format: detected, bitmap: decoded.bitmap, width: decoded.width, height: decoded.height });
+      pendingBitmap = null;
       trackEvent({ name: 'files_added', tool: 'signature-resizer', count: 1 });
     } catch {
-      if (mounted.current) setErrorMsg('This image could not be read. Try a complete JPG, PNG or WebP file.');
+      if (mounted.current && readId.current === currentRead) setErrorMsg('This image could not be read. Try a complete JPG, PNG or WebP file.');
     } finally {
-      if (mounted.current) setLoading(false);
+      pendingBitmap?.close();
+      if (readId.current === currentRead) {
+        readingRef.current = false;
+        if (mounted.current) setLoading(false);
+      }
     }
   };
 
@@ -369,11 +379,12 @@ export function SignatureResizer() {
   };
 
   const generateSignature = async (triggerDownload = false) => {
-    if (!source || exporting || loading || !validSettings) return;
+    if (!source || exportingRef.current || readingRef.current || !validSettings) return;
     if (result && triggerDownload && result.issues.length === 0) {
       saveSignature(result.blob, result.width, result.height, false);
       return;
     }
+    exportingRef.current = true;
     setExporting(true);
     setErrorMsg(null);
     setResultInfo(null);
@@ -406,6 +417,7 @@ export function SignatureResizer() {
     } catch (err) {
       if (mounted.current) setErrorMsg(err instanceof Error ? err.message : 'Failed to export signature.');
     } finally {
+      exportingRef.current = false;
       if (mounted.current) setExporting(false);
     }
   };
@@ -525,6 +537,7 @@ export function SignatureResizer() {
                     type="number"
                     min={1}
                     max={5000}
+                    step="any"
                     value={customMinKb}
                     onChange={(e) => setCustomMinKb(Number(e.target.value))}
                     className="tool-input font-mono"
@@ -539,6 +552,7 @@ export function SignatureResizer() {
                     type="number"
                     min={1}
                     max={5000}
+                    step="any"
                     value={customMaxKb}
                     onChange={(e) => setCustomMaxKb(Number(e.target.value))}
                     className="tool-input font-mono"
@@ -706,7 +720,7 @@ export function SignatureResizer() {
           </div>
 
           {!validSettings && (
-            <p role="alert" className="text-sm text-red-700 m-0">Use whole dimensions from 20–4,000 px and an ordered size range from 1–5,000 KB.</p>
+            <p role="alert" className="text-sm text-red-700 m-0">Use whole dimensions from 20–4,000 px and a range from 1–5,000 KB that includes at least one whole byte.</p>
           )}
           {errorMsg && (
             <p role="alert" className="text-sm text-red-700 m-0">

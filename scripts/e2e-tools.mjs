@@ -839,6 +839,9 @@ async function run() {
     await page.getByTestId('sig-result-card').waitFor({ state: 'hidden' });
     await page.locator('#sig-w').fill('2000');
     await page.locator('#sig-h').fill('600');
+    await page.locator('#sig-minkb').fill('1.001');
+    await page.locator('#sig-maxkb').fill('1.001');
+    assert.ok(await page.getByTestId('sig-download-btn').isDisabled(), 'A fractional range with no whole byte cannot export');
     await page.locator('#sig-minkb').fill('1');
     await page.locator('#sig-maxkb').fill('1');
     let unexpectedDownload = false;
