@@ -23,6 +23,10 @@ export function fitImage(width: number, height: number, limit: number) {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
+export function cutoutExportDimensions(width: number, height: number) {
+  return fitImage(width, height, MAX_EXPORT_EDGE);
+}
+
 export function paintCutout(
   output: HTMLCanvasElement,
   scratch: HTMLCanvasElement,
@@ -83,7 +87,7 @@ export async function exportCutout(
   const output = document.createElement('canvas');
   const scratch = document.createElement('canvas');
   try {
-    const { width, height } = fitImage(source.width, source.height, MAX_EXPORT_EDGE);
+    const { width, height } = cutoutExportDimensions(source.width, source.height);
     output.width = width;
     output.height = height;
     paintCutout(output, scratch, source, makeMaskImage(mask), strokes,

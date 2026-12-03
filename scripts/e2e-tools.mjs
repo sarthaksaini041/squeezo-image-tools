@@ -939,6 +939,24 @@ async function run() {
     assert.equal(cutoutPixels.info.height, 400);
     const bean = { x: 233, y: 191 };
     assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
+    const copy = page.getByRole('button', { name: 'Copy PNG', exact: true });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl });
+    async function copyCutout() {
+      await copy.click();
+      await page.getByText('PNG copied. Paste it into another app.', { exact: true }).waitFor();
+      const bytes = await page.evaluate(async () => {
+        const items = await navigator.clipboard.read();
+        const item = items.find((value) => value.types.includes('image/png'));
+        if (!item) throw new Error('Missing image/png clipboard item');
+        return Array.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()));
+      });
+      return sharp(Buffer.from(bytes)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    }
+    const copied = await copyCutout();
+    assert.deepEqual([copied.info.width, copied.info.height], [432, 400]);
+    assert.ok(copied.data[12 * (432 + 1) * 4 + 3] < 15, 'Copy must preserve transparent pixels');
+    assert.ok(copied.data[(191 * 432 + 233) * 4 + 3] > 180, 'Copy must preserve the subject');
+    assert.equal(await page.getByTestId('cutout-output-size').textContent(), 'Export size: 432 × 400 px');
     await page.getByRole('button', { name: 'Original', exact: true }).click();
     await page.getByRole('img', { name: 'Original image' }).waitFor();
 
@@ -965,6 +983,8 @@ async function run() {
     const refined = await saveCutout();
     const refinedPixels = await sharp(refined.buffer).ensureAlpha().raw().toBuffer();
     assert.ok(refinedPixels[(bean.y * cutoutPixels.info.width + bean.x) * 4 + 3] < 30);
+    const refinedCopy = await copyCutout();
+    assert.ok(refinedCopy.data[(bean.y * cutoutPixels.info.width + bean.x) * 4 + 3] < 30, 'Copy must include brush edits');
     await undo.click();
     assert.ok(await page.getByRole('button', { name: 'Redo brush stroke' }).isEnabled());
 
@@ -974,6 +994,9 @@ async function run() {
     assert.equal(modelRequests.filter((url) => url.endsWith('/models/u2netp.onnx')).length, 1, 'Reuse the model during batch edits');
     await page.getByRole('button', { name: 'White', exact: true }).click();
     await page.getByLabel('Download format').selectOption('jpeg');
+    const whiteCopy = await copyCutout();
+    assert.deepEqual(Array.from(whiteCopy.data.subarray(12 * (432 + 1) * 4, 12 * (432 + 1) * 4 + 4)), [255, 255, 255, 255],
+      'Copy still returns a PNG with the selected background, independently of the download format');
     const [cutoutZipDownload] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download ZIP' }).click(),
@@ -983,8 +1006,18 @@ async function run() {
     for (const entry of Object.values(cutoutZip.files)) {
       assert.equal((await sharp(await entry.async('nodebuffer')).metadata()).format, 'jpeg');
     }
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'write', { configurable: true, value: () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) });
+    });
+    await copy.click();
+    await page.getByText('Could not copy the PNG. Download the image instead.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Download image' }).waitFor();
+    const widthBeforeCutoutCheck = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 780 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Tool 13 (local background model, alpha, brush undo and JPEG ZIP): OK');
+    assert.ok((await copy.boundingBox()).height >= 44);
+    if (widthBeforeCutoutCheck) await page.setViewportSize(widthBeforeCutoutCheck);
+    console.log('Tool 13 (local model, real PNG clipboard, permission fallback, 320px layout, brush, ZIP): OK');
 
     // High-detail path: fake a shader-f16 GPU, block the Hugging Face download, and require a clean fallback.
     const hqContext = await browser.newContext({ acceptDownloads: true });
@@ -1011,7 +1044,7 @@ async function run() {
     const fallbackAlpha = (x, y) => fallback.data[(y * fallback.info.width + x) * 4 + 3];
     assert.ok(fallbackAlpha(12, 12) < 15 && fallbackAlpha(233, 191) > 180, 'Fallback must still remove the background');
     assert.ok(hfRequests.length > 0, 'High detail must try the pinned model download');
-    await quality.getByText('High detail could not load on this device, so the standard model was used.').waitFor();
+    await hqPage.getByText('High detail could not load for this image, so the standard model was used.', { exact: true }).waitFor();
     assert.deepEqual(hqErrors, []);
     await quality.getByRole('button', { name: 'Standard' }).click();
     assert.equal(await hqPage.evaluate(() => localStorage.getItem('squeezo:cutout-quality')), 'standard');
