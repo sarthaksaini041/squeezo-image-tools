@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Archive, Download, ImagePlus, Loader2, X } from 'lucide-react';
+import { Archive, Copy, Download, ImagePlus, Loader2, X } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import { downloadFilesAsZip, replaceFileExtension, triggerBlobDownload } from '@/lib/image-engine/download';
 import type { DetectedFormat } from '@/lib/image-engine/types';
-import { exportCutout, type Background, type ExportFormat, type Stroke } from '@/lib/background-removal/cutout';
+import { cutoutExportDimensions, exportCutout, type Background, type ExportFormat, type Stroke } from '@/lib/background-removal/cutout';
 import type { MaskResult, Quality, WorkerRequest, WorkerResponse } from '@/lib/background-removal/protocol';
 import { HQ_MODEL, supportsHighQuality } from '@/lib/background-removal/high-quality';
 import { DropZone } from './shared/DropZone';
@@ -17,6 +17,7 @@ type ImageJob = {
   file: File;
   status: 'queued' | 'processing' | 'ready' | 'error' | 'cancelled';
   result?: MaskResult;
+  requestedQuality?: Quality;
   error?: string;
   strokes: Stroke[];
   redo: Stroke[];
@@ -38,16 +39,25 @@ export function BackgroundRemover() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [canCopy, setCanCopy] = useState(false);
+  const [copyResult, setCopyResult] = useState<{
+    imageId: string; strokes: Stroke[]; background: Background; kind: 'success' | 'error'; message: string;
+  } | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
   const [background, setBackground] = useState<Background>('transparent');
   const [format, setFormat] = useState<ExportFormat>('png');
   const [hqSupported, setHqSupported] = useState(false);
   const [quality, setQuality] = useState<Quality>('standard');
-  const [hqFellBack, setHqFellBack] = useState(false);
+  const transferRef = useRef(false);
+  const sampleRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const batchRef = useRef<AbortController | null>(null);
   const activeImage = images.find((image) => image.id === selectedId && image.status === 'ready');
+  const dimensions = activeImage?.result && cutoutExportDimensions(activeImage.result.width, activeImage.result.height);
+  const visibleCopyResult = activeImage && copyResult && copyResult.imageId === activeImage.id &&
+    copyResult.strokes === activeImage.strokes && copyResult.background === background ? copyResult : null;
   const readyImages = images.filter((image) => image.status === 'ready');
   const hasRetry = images.some((image) => image.status === 'cancelled' || image.status === 'error');
 
@@ -58,7 +68,13 @@ export function BackgroundRemover() {
 
   useEffect(() => () => {
     batchRef.current?.abort();
+    sampleRef.current?.abort();
     workerRef.current?.terminate();
+  }, []);
+
+  useEffect(() => {
+    setCanCopy(window.isSecureContext && typeof navigator.clipboard?.write === 'function' &&
+      typeof ClipboardItem === 'function' && (typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports('image/png')));
   }, []);
 
   useEffect(() => {
@@ -79,7 +95,7 @@ export function BackgroundRemover() {
     try { localStorage.setItem(QUALITY_KEY, next); } catch { /* storage blocked */ }
   }
 
-  function runWorker(file: File, signal: AbortSignal) {
+  function runWorker(file: File, requestedQuality: Quality, signal: AbortSignal) {
     return new Promise<MaskResult>((resolve, reject) => {
       if (signal.aborted) {
         reject(new DOMException('Cancelled', 'AbortError'));
@@ -130,7 +146,7 @@ export function BackgroundRemover() {
         terminateWorker();
         reject(new Error('This browser could not start the background remover. Try a current browser.'));
       };
-      worker.postMessage({ file, quality: hqSupported ? quality : 'standard' } satisfies WorkerRequest);
+      worker.postMessage({ file, quality: requestedQuality } satisfies WorkerRequest);
     });
   }
 
@@ -142,6 +158,7 @@ export function BackgroundRemover() {
     if (!batch.length || batchRef.current) return;
     const controller = new AbortController();
     batchRef.current = controller;
+    const requestedQuality = hqSupported ? quality : 'standard';
     setRunning(true);
     setError('');
     try {
@@ -150,10 +167,9 @@ export function BackgroundRemover() {
         updateImage(image.id, (previous) => ({ ...previous, status: 'processing', error: undefined }));
         setStatus(batch.length === 1 ? 'Opening image…' : `Opening image ${index + 1} of ${batch.length}…`);
         try {
-          const result = await runWorker(image.file, controller.signal);
+          const result = await runWorker(image.file, requestedQuality, controller.signal);
           if (controller.signal.aborted) break;
-          updateImage(image.id, (previous) => ({ ...previous, status: 'ready', result }));
-          setHqFellBack(hqSupported && quality === 'high' && result.quality === 'standard');
+          updateImage(image.id, (previous) => ({ ...previous, status: 'ready', result, requestedQuality }));
           setSelectedId((previous) => previous ?? image.id);
         } catch (reason) {
           if (controller.signal.aborted) break;
@@ -172,7 +188,7 @@ export function BackgroundRemover() {
   }
 
   function addImages(files: File[]) {
-    if (batchRef.current || saving) return;
+    if (batchRef.current || transferRef.current) return;
     const incoming = files.slice(0, maxBatch - images.length).map<ImageJob>((file) => ({
       id: String(++nextId), file, status: 'queued', strokes: [], redo: [],
     }));
@@ -182,17 +198,23 @@ export function BackgroundRemover() {
   }
 
   async function trySample() {
-    if (loadingSample || images.length) return;
+    if (sampleRef.current || images.length) return;
+    const controller = new AbortController();
+    sampleRef.current = controller;
     setLoadingSample(true);
     setError('');
     try {
-      const response = await fetch(original.path);
+      const response = await fetch(original.path, { signal: controller.signal });
       if (!response.ok) throw new Error();
-      addImages([new File([await response.blob()], 'coffee-beans.webp', { type: 'image/webp' })]);
+      const blob = await response.blob();
+      if (!controller.signal.aborted) addImages([new File([blob], 'coffee-beans.webp', { type: 'image/webp' })]);
     } catch {
-      setError('The sample could not load. Try again or choose your own image.');
+      if (!controller.signal.aborted) setError('The sample could not load. Try again or choose your own image.');
     } finally {
-      setLoadingSample(false);
+      if (sampleRef.current === controller) {
+        sampleRef.current = null;
+        if (!controller.signal.aborted) setLoadingSample(false);
+      }
     }
   }
 
@@ -215,7 +237,8 @@ export function BackgroundRemover() {
   }
 
   async function save(outputs: ImageJob[], zip: boolean) {
-    if (saving || !outputs.length) return;
+    if (transferRef.current || !outputs.length) return;
+    transferRef.current = true;
     setSaving(true);
     setError('');
     try {
@@ -232,7 +255,32 @@ export function BackgroundRemover() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save the images.');
     } finally {
+      transferRef.current = false;
       setSaving(false);
+    }
+  }
+
+  async function copyPng(image: ImageJob) {
+    if (!canCopy || transferRef.current || !image.result) return;
+    const { mask } = image.result;
+    const transfer = { imageId: image.id, strokes: image.strokes, background };
+    transferRef.current = true;
+    setCopyResult(null);
+    setCopying(true);
+    // Start the clipboard write in the click handler, before waiting for the PNG.
+    // Safari in particular requires that the write retains the user gesture.
+    const png = Promise.resolve().then(() => exportCutout(image.file, mask, transfer.strokes, transfer.background, 'png'));
+    void png.catch(() => {}); // The browser can reject the write before it reads the PNG.
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      setCopyResult({ ...transfer, kind: 'success', message: 'PNG copied. Paste it into another app.' });
+    } catch {
+      setCopyResult({ ...transfer, kind: 'error', message: 'Could not copy the PNG. Download the image instead.' });
+    } finally {
+      // A denied write can settle before the encoder. Do not start a concurrent export.
+      await png.catch(() => {});
+      transferRef.current = false;
+      setCopying(false);
     }
   }
 
@@ -253,11 +301,9 @@ export function BackgroundRemover() {
             <button type="button" aria-pressed={quality === 'high'} disabled={running}
               onClick={() => chooseQuality('high')}>High</button>
           </div>
-          <p>{hqFellBack && quality === 'high'
-            ? 'High detail could not load on this device, so the standard model was used.'
-            : quality === 'high'
-              ? `Sharper hair and fine edges. Downloads a ${hqMegabytes} MB model once, then works offline.`
-              : 'Fast and light. Good for simple subjects on plain backgrounds.'}</p>
+          <p>{quality === 'high'
+            ? `Sharper hair and fine edges. Downloads a ${hqMegabytes} MB model once, then works offline.`
+            : 'Fast and light. Good for simple subjects on plain backgrounds.'}</p>
         </fieldset>
       )}
       <div className={images.length === 0 ? 'cutout-start' : 'cutout-add'}>
@@ -267,7 +313,7 @@ export function BackgroundRemover() {
           formatHint="JPG, PNG, WebP, AVIF · Up to 8 images"
           compact={images.length > 0}
           maxFiles={Math.max(1, maxBatch - images.length)}
-          disabled={running || loadingSample || saving || images.length >= maxBatch}
+          disabled={running || loadingSample || saving || copying || images.length >= maxBatch}
           onFilesAccepted={addImages}
         />
         {images.length === 0 && (
@@ -321,7 +367,10 @@ export function BackgroundRemover() {
             }))}
           />
           <div className="cutout-export">
-            <fieldset>
+            {activeImage.requestedQuality === 'high' && activeImage.result.quality === 'standard' && (
+              <p className="m-0 text-sm" role="status">High detail could not load for this image, so the standard model was used.</p>
+            )}
+            <fieldset disabled={copying || saving}>
               <legend>Background</legend>
               <div className="cutout-options">
                 <button type="button" className="tool-chip" aria-pressed={background === 'transparent'}
@@ -335,24 +384,32 @@ export function BackgroundRemover() {
             </fieldset>
             <div className="cutout-format">
               <label htmlFor="cutout-format">Download format</label>
-              <Select id="cutout-format" value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)}>
+              <Select id="cutout-format" disabled={copying || saving} value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)}>
                 <option value="png">PNG</option>
                 <option value="webp">WebP</option>
                 <option value="jpeg" disabled={background === 'transparent'}>JPG</option>
               </Select>
             </div>
+            {dimensions && <p className="m-0 text-sm" style={{ color: 'var(--muted)' }} data-testid="cutout-output-size">Export size: {dimensions.width} × {dimensions.height} px</p>}
             <div className="cutout-downloads">
-              <button type="button" className="tool-btn tool-btn--primary" disabled={saving}
+              <button type="button" className="tool-btn tool-btn--primary" disabled={saving || copying}
                 onClick={() => void save([activeImage], false)}>
                 <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download image'}
               </button>
+              {canCopy && (
+                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying}
+                  onClick={() => void copyPng(activeImage)}>
+                  <Copy size={16} aria-hidden="true" /> {copying ? 'Copying…' : 'Copy PNG'}
+                </button>
+              )}
               {readyImages.length > 1 && (
-                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || running}
+                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying || running}
                   onClick={() => void save(readyImages, true)}>
                   <Archive size={16} aria-hidden="true" /> Download ZIP
                 </button>
               )}
             </div>
+            <span role="status" className={visibleCopyResult?.kind === 'error' ? 'text-sm text-amber-800' : visibleCopyResult ? 'text-sm' : 'sr-only'}>{visibleCopyResult?.message}</span>
           </div>
         </div>
       )}
@@ -360,7 +417,7 @@ export function BackgroundRemover() {
         <section className="cutout-files" aria-label="Selected images">
           <div className="cutout-file-toolbar">
             <strong>{readyImages.length} of {images.length} ready</strong>
-            {!running && !saving && hasRetry && (
+            {!running && !saving && !copying && hasRetry && (
               <button className="tool-btn tool-btn--secondary" type="button" onClick={() => {
                 const retry = images.filter((image) => image.status === 'error' || image.status === 'cancelled');
                 setImages((previous) => previous.map((image) => retry.includes(image) ? { ...image, status: 'queued' } : image));
@@ -377,10 +434,10 @@ export function BackgroundRemover() {
                 </div>
                 <div className="cutout-file-actions">
                   {image.status === 'ready' && images.length > 1 && (
-                    <button type="button" className="tool-btn tool-btn--secondary" aria-pressed={image.id === selectedId}
+                    <button type="button" className="tool-btn tool-btn--secondary" aria-pressed={image.id === selectedId} disabled={saving || copying}
                       onClick={() => selectImage(image.id)}><ImagePlus size={16} aria-hidden="true" /> Edit</button>
                   )}
-                  <button type="button" className="tool-btn tool-btn--secondary" disabled={running || saving}
+                  <button type="button" className="tool-btn tool-btn--secondary" disabled={running || saving || copying}
                     aria-label={`Remove ${image.file.name}`} onClick={() => remove(image.id)}><X size={16} aria-hidden="true" /></button>
                 </div>
               </li>

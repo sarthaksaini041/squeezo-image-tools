@@ -355,7 +355,7 @@ export const TOOLS: ToolDefinition[] = [
     steps: [
       'Choose up to eight JPG, PNG, WebP, or AVIF images.',
       'Open Refine edges to erase leftover background or restore missing parts of the subject.',
-      'Choose Transparent, White, or a custom color. Download the finished image or save multiple cutouts in one ZIP.',
+      'Choose Transparent, White, or a custom color. Download the finished image or save multiple cutouts in one ZIP. Use Copy PNG where supported to paste the selected image into another app.',
     ],
     technicalNotes: [
       'The first use downloads the background-removal model, which can take a few seconds on a slow connection. Later photos start right away.',
