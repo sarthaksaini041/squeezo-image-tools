@@ -431,7 +431,7 @@ async function run() {
     assert.equal(await page.getByTestId('photo-check-result').count(), 0);
     await page.goto(`${baseUrl}/guides/compress-images-for-online-forms/`, { waitUntil: 'networkidle' });
     await page.getByRole('link', { name: 'Check its format, bytes and dimensions', exact: true }).click();
-    await page.waitForURL('**/tools/compress-image-to-kb/#form-photo-check');
+    await page.waitForURL((url) => url.hash === '#form-photo-check' && url.pathname.replace(/\/$/, '') === '/tools/compress-image-to-kb');
     await page.getByText('Choose a photo to check', { exact: true }).waitFor();
     console.log('Read-only photo preflight, genuine format, exact limits, rotated dimensions, guide accessibility, and corrupt-file feedback: OK');
 
