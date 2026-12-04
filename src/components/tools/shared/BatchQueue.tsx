@@ -17,6 +17,7 @@ interface BatchQueueProps {
   isProcessing: boolean;
   zipFilename: string;
   isChecking?: boolean;
+  omitOverLimitFromZip?: boolean;
   uploadAction?: React.ReactNode;
   retryAction?: React.ReactNode;
   selectedCompareId?: string | null;
@@ -57,6 +58,7 @@ export function BatchQueue({
   isProcessing,
   zipFilename,
   isChecking = false,
+  omitOverLimitFromZip = false,
   uploadAction,
   retryAction,
   selectedCompareId,
@@ -71,6 +73,8 @@ export function BatchQueue({
   if (!hasItems && !uploadAction) return null;
 
   const doneItems = items.filter((i) => i.status === 'done' && i.outputBlob && i.outputFilename);
+  const zipItems = omitOverLimitFromZip ? doneItems.filter((item) => item.meta?.targetReached === true) : doneItems;
+  const overLimitCount = omitOverLimitFromZip ? doneItems.filter((item) => item.meta?.targetReached === false).length : 0;
   const totalOriginal = doneItems.reduce((sum, i) => sum + i.originalBytes, 0);
   const totalOutput = doneItems.reduce((sum, i) => sum + (i.outputBytes ?? 0), 0);
   const totalSavedPct = calcSavingsPercent(totalOriginal, totalOutput);
@@ -81,22 +85,24 @@ export function BatchQueue({
     status = 'Checking image sizes…';
   } else if (isProcessing) {
     status = items.length === 1 ? 'Compressing image…' : `Compressing images · ${completedCount} of ${items.length} finished`;
+  } else if (overLimitCount > 0) {
+    status = `${zipItems.length} within limit · ${overLimitCount} over limit`;
   } else if (doneItems.length === items.length) {
     status = items.length === 1 ? 'Image ready' : `${items.length} images ready`;
   }
 
   const handleZip = async () => {
-    if (doneItems.length === 0 || zipping) return;
+    if (zipItems.length === 0 || zipping) return;
     setZipping(true);
     try {
       await downloadFilesAsZip(
-        doneItems.map((i) => ({
+        zipItems.map((i) => ({
           filename: i.outputFilename!,
           blob: i.outputBlob!,
         })),
         zipFilename
       );
-      trackEvent({ name: 'zip_download', tool: toolSlug, count: doneItems.length });
+      trackEvent({ name: 'zip_download', tool: toolSlug, count: zipItems.length });
     } finally {
       setZipping(false);
     }
@@ -151,7 +157,7 @@ export function BatchQueue({
               Cancel
             </button>
           )}
-          {!isChecking && !isProcessing && doneItems.length >= 2 && (
+          {!isChecking && !isProcessing && zipItems.length >= 2 && (
             <button
               type="button"
               onClick={() => void handleZip()}
@@ -160,7 +166,7 @@ export function BatchQueue({
               data-testid="download-zip-btn"
             >
               <Archive size={15} aria-hidden="true" />
-              {zipping ? 'Creating ZIP...' : `Download ZIP (${doneItems.length})`}
+              {zipping ? 'Creating ZIP...' : overLimitCount ? `Download ZIP (${zipItems.length} within limit)` : `Download ZIP (${zipItems.length})`}
             </button>
           )}
           {hasItems && onClearAll && (!uploadAction || (!isProcessing && !isChecking)) && (
@@ -177,6 +183,9 @@ export function BatchQueue({
         </div>
       </div>
 
+      {overLimitCount > 0 && zipItems.length >= 2 && !isChecking && !isProcessing && (
+        <p className="m-0 px-3 text-xs">The ZIP leaves out images over the limit. You can still download those individually.</p>
+      )}
       {hasItems && <ul className={uploadAction ? "kb-image-rows list-none m-0 p-0" : "space-y-2.5 list-none m-0 p-0"}>
         {items.map((item) => {
           const savedPct =

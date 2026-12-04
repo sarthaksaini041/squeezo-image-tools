@@ -18,6 +18,7 @@ import { trackEvent } from '@/lib/analytics';
 import { kbTargetBytes } from '@/lib/image-engine/kb-target';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
+const PhotoPreflight = dynamic(() => import('./shared/PhotoPreflight').then((mod) => mod.PhotoPreflight));
 const CompareSlider = dynamic(() => import('./shared/CompareSlider').then((mod) => mod.CompareSlider), { ssr: false });
 
 const MIN_TARGET_KB = 1;
@@ -50,6 +51,8 @@ export function ExactKbCompressor({ initialSettings }: {
   } | null>(null);
   const checkingRef = useRef(false);
   const previewRef = useRef<HTMLDialogElement>(null);
+  const photoCheckRef = useRef<HTMLDetailsElement>(null);
+  const [showPhotoCheck, setShowPhotoCheck] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formatsRef = useRef(new WeakMap<File, DetectedFormat>());
   const abortRef = useRef<AbortController | null>(null);
@@ -61,6 +64,15 @@ export function ExactKbCompressor({ initialSettings }: {
   }, [initialSettings]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    const reveal = () => {
+      if (window.location.hash === '#form-photo-check' && photoCheckRef.current) photoCheckRef.current.open = true;
+    };
+    reveal();
+    window.addEventListener('hashchange', reveal);
+    return () => window.removeEventListener('hashchange', reveal);
+  }, []);
 
   useEffect(() => {
     if (confirmation && !dialogRef.current?.open) dialogRef.current?.showModal();
@@ -476,6 +488,7 @@ export function ExactKbCompressor({ initialSettings }: {
         isProcessing={isProcessing}
         zipFilename={`squeezo-${targetKb}kb-images.zip`}
         isChecking={isChecking}
+        omitOverLimitFromZip={strictFormLimit}
         uploadAction={
           <DropZone
             accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.gif,.bmp"
@@ -507,6 +520,12 @@ export function ExactKbCompressor({ initialSettings }: {
           setSelectedId(null);
         }}
       />
+
+      <details id="form-photo-check" ref={photoCheckRef} className="site-disclosure"
+        onToggle={(event) => { if (event.currentTarget.open) setShowPhotoCheck(true); }}>
+        <summary>Check a photo for your form</summary>
+        {showPhotoCheck && <PhotoPreflight maxBytes={invalidTarget ? undefined : byteLimit} strict={strictFormLimit} format={outputFormat} />}
+      </details>
 
       <dialog
         ref={previewRef}

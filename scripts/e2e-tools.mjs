@@ -403,6 +403,29 @@ async function run() {
     await page.getByRole('checkbox', { name: 'Use strict form limit' }).uncheck();
     assert.equal(await strictDownloadButton.count(), 0, 'Changing size units invalidates prior downloads');
     console.log('Homepage preset, exact form limit, and file picker: OK');
+    await page.getByText('Check a photo for your form', { exact: true }).click();
+    await page.getByRole('combobox', { name: 'Output format' }).selectOption('jpeg');
+    await page.getByRole('checkbox', { name: 'Use strict form limit' }).check();
+    await page.getByLabel('Exact width in px (optional)').fill('100');
+    await page.getByLabel('Exact height in px (optional)').fill('100');
+    await page.getByTestId('photo-check-file').setInputFiles({ name: 'form-photo.jpg', mimeType: 'image/jpeg', buffer: borderCase });
+    await page.getByText('JPG · 20,200 bytes · 100 × 100 px', { exact: true }).waitFor();
+    await page.getByText('Above the maximum of 20,000 bytes.', { exact: true }).waitFor();
+    await page.getByRole('checkbox', { name: 'Use strict form limit' }).uncheck();
+    await page.getByText('Matches the settings you entered.', { exact: true }).waitFor();
+    await page.getByTestId('photo-check-file').setInputFiles({
+      name: 'not-a-jpg.jpg', mimeType: 'image/jpeg', buffer: await sharp(photo).png().toBuffer(),
+    });
+    await page.getByText('The form needs JPG, but this file is PNG.', { exact: true }).waitFor();
+    await page.getByLabel('Exact height in px (optional)').fill('125');
+    await page.getByText('Height must be 125 px.', { exact: true }).waitFor();
+    await page.getByTestId('photo-check-file').setInputFiles({
+      name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+    });
+    await page.getByText(/This image could not be read|decoded/).waitFor();
+    assert.equal(await page.getByTestId('photo-check-result').count(), 0);
+    console.log('Read-only photo preflight, genuine format, exact limits, dimensions, and corrupt-file feedback: OK');
+
 
     const mobile = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
@@ -486,6 +509,25 @@ async function run() {
     assert.equal(meta1.format, 'jpeg');
     assert.ok(Math.abs(meta1.width - meta1.height * 4 / 3) <= 2);
     console.log(`Tool 1 (protected fallback and aggressive JPG 50 KB): OK (${res1.buffer.length} bytes, ${meta1.width}x${meta1.height})`);
+
+    // Strict-form ZIPs never package a file that missed the maximum.
+    const formZipPage = await context.newPage();
+    await formZipPage.goto(`${baseUrl}/tools/compress-image-to-kb/50-kb/`, { waitUntil: 'networkidle' });
+    const fittingBytes = await fs.readFile(fixtures.smallJpg);
+    await formZipPage.getByTestId('file-input').setInputFiles([
+      { name: 'small-a.jpg', mimeType: 'image/jpeg', buffer: fittingBytes },
+      { name: 'small-b.jpg', mimeType: 'image/jpeg', buffer: fittingBytes },
+      { name: 'large-test.jpg', mimeType: 'image/jpeg', buffer: await fs.readFile(fixtures.largeJpg) },
+    ]);
+    await formZipPage.getByRole('dialog', { name: 'Make these images smaller?' }).getByRole('button', { name: 'No', exact: true }).click();
+    const safeZip = formZipPage.getByRole('button', { name: 'Download ZIP (2 within limit)', exact: true });
+    const [safeZipDownload] = await Promise.all([formZipPage.waitForEvent('download'), safeZip.click({ timeout: 45000 })]);
+    const safeZipEntries = Object.values((await JSZip.loadAsync((await readDownloadBuffer(safeZipDownload)).buffer)).files);
+    assert.equal(safeZipEntries.length, 2);
+    assert.ok(safeZipEntries.every((entry) => entry.name.startsWith('small-')));
+    for (const entry of safeZipEntries) assert.ok((await entry.async('nodebuffer')).length <= 50_000);
+    assert.equal(await formZipPage.getByTestId('download-single-btn').count(), 3, 'Over-limit files stay available individually');
+    await formZipPage.close();
 
     // Tool 1 transparency preservation test
     await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);

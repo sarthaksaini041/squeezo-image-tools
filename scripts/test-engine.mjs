@@ -16,6 +16,7 @@ import {
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
 import { signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
+import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image-engine/photo-preflight';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
 
@@ -39,6 +40,18 @@ assert.equal(signatureFileIssues('jpeg', 20_001, sscRange).length, 1);
 assert.equal(signatureFileIssues('png', 20_000, sscRange).length, 1);
 assert.deepEqual(signatureByteRange(10, 20, false), { minBytes: 10_240, maxBytes: 20_480 });
 assert.deepEqual(signatureByteRange(1.001, 1.001, false), { minBytes: 1026, maxBytes: 1025 });
+
+const rules20 = parsePhotoRequirements(20_000, true, 'jpeg', '10', '100', '120');
+assert.deepEqual(rules20, { maxBytes: 20_000, minBytes: 10_000, format: 'jpeg', width: 100, height: 120 });
+const photo20 = { name: 'photo.JPG', format: 'jpeg', width: 100, height: 120, bytes: 20_000 };
+assert.deepEqual(checkPhotoRequirements(photo20, rules20), []);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, bytes: 20_001 }, rules20), ['Above the maximum of 20,000 bytes.']);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, bytes: 9_999 }, rules20), ['Below the minimum of 10,000 bytes.']);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, format: 'png', width: 99 }, rules20), ['The form needs JPG, but this file is PNG.', 'Width must be 100 px.']);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, name: 'photo.png' }, rules20), ['The filename extension does not match the JPG image format.']);
+assert.equal(parsePhotoRequirements(20_000, true, 'jpeg', '20.001', '', ''), null);
+assert.equal(parsePhotoRequirements(20_000, true, 'jpeg', '', '100.25', ''), null);
+assert.equal(parsePhotoRequirements(20_480, false, 'auto', '10', '', '').minBytes, 10_240);
 
 async function run() {
   console.log('1. Testing magic-byte format detection & SVG sanitizer...');
