@@ -1296,6 +1296,41 @@ async function run() {
     assert.equal(meta19.format, 'jpeg');
     assert.equal(meta19.width, 300);
     assert.ok(res19.buffer.length <= 30 * 1024, 'Joined image must fit the KB limit');
+
+    await page.getByText('Exact form limits', { exact: true }).click();
+    await page.getByLabel('Use decimal KB (1,000 bytes)').check();
+    await page.getByLabel('Min size (KB, optional)').fill('20');
+    await page.getByText('Range: 20,000–30,000 bytes', { exact: true }).waitFor();
+    const joinDownload = page.getByRole('button', { name: 'Download JPG', exact: true });
+    await joinDownload.waitFor({ timeout: 30000 });
+    const [decimalJoined] = await Promise.all([page.waitForEvent('download'), joinDownload.click()]);
+    const decimalOutput = await readDownloadBuffer(decimalJoined);
+    assert.ok(decimalOutput.buffer.length >= 20000 && decimalOutput.buffer.length <= 30000);
+    await page.getByText(`300 × ${meta19.height} px · ${decimalOutput.buffer.length.toLocaleString('en-US')} bytes`, { exact: true }).waitFor();
+    await page.getByLabel('Width (px)').fill('49');
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    await page.getByText('Enter a whole width between 50 and 4,000 pixels.', { exact: true }).waitFor();
+    await page.getByLabel('Width (px)').fill('50');
+    await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+    await page.getByLabel('Gap (px)').fill('49');
+    await page.getByText('Use a smaller gap to leave room for both images.', { exact: true }).waitFor();
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    await page.getByLabel('Gap (px)').fill('8');
+    await page.getByLabel('Width (px)').fill('300');
+    await page.getByLabel('Min size (KB, optional)').fill('');
+    await page.getByLabel('Max size (KB)').fill('2');
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await page.getByRole('button', { name: 'Download out-of-range JPG', exact: true }).waitFor({ timeout: 30000 });
+    assert.equal(await page.getByRole('button', { name: 'Download JPG', exact: true }).count(), 0);
+    await page.getByText(/Above the maximum of 2,000 bytes/).waitFor();
+    const [outOfRange] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joiner-download').click()]);
+    assert.ok((await readDownloadBuffer(outOfRange)).buffer.length > 2000);
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles({
+      name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+    });
+    await page.getByText(/The photo could not be opened/).waitFor();
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log(`Tool 19 (Photo + signature joiner 300px, ${(res19.buffer.length / 1024).toFixed(1)} KB): OK`);
 
     assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);

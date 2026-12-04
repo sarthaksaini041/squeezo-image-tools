@@ -870,7 +870,7 @@ export const TOOLS: ToolDefinition[] = [
     seoDescription:
       'Combine your passport photo and signature into one JPG for exam and job application forms. Set the size and a KB limit. Free and private, in your browser.',
     h1: 'Join a photo and signature into one image',
-    intro: 'Put your photo above your signature in a single JPG, set the size, and keep it under the KB limit.',
+    intro: 'Combine both images in one JPG and check its exact file size before downloading. Only combine them if the form asks for one file.',
     keywords: [
       'photo and signature joiner', 'merge photo and signature', 'combine photo and signature',
       'photo signature joiner online', 'passport photo and signature joiner',
@@ -878,8 +878,8 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC'],
     outputFormats: ['JPG'],
     howItWorks: [
-      'Some application forms ask for the photo and signature in one image, with the signature below the photo. Arranging this in a photo editor is fiddly. This tool does it in a few clicks.',
-      'Both images are scaled to the same width and placed on a white background, the photo on top and the signature below. You can choose the output width and a maximum file size, and the result is saved as a JPG that meets the limit.',
+      'If your form asks for one file, you can stack the signature below the photo or place them side by side on a white background. If the form gives you separate upload fields, keep the files separate.',
+      'Choose the output width and maximum file size. For forms with a range, open Exact form limits to set a minimum and choose whether 1 KB means 1,024 or 1,000 bytes. The result shows the exact byte count and warns if it falls outside your settings.',
     ],
     steps: [
       'Add your photo and your signature.',
