@@ -462,7 +462,23 @@ async function run() {
     await mobile.close();
     console.log('Shared dropdown and checkbox touch controls, and narrow result actions: OK');
 
-    if (phoneWidth) await page.setViewportSize({ width: phoneWidth, height: 780 });
+    // Every tool uses shared upload validation, including Favicon's optional logo mode.
+    await page.setViewportSize({ width: 320, height: 850 });
+    const longJpgName = `longfilename`.repeat(16) + '.jpg';
+    for (const route of routes.filter((route) => route.startsWith('/tools/') && route !== '/tools/')) {
+      await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' });
+      if (route === '/tools/favicon-generator/') await page.getByTestId('favicon-mode-logo').click();
+      await page.getByTestId('file-input').first().setInputFiles({
+        name: longJpgName, mimeType: 'image/jpeg', buffer: Buffer.from('invalid-image'),
+      });
+      const uploadAlert = page.getByRole('alert').filter({ hasText: longJpgName });
+      await uploadAlert.waitFor();
+      assert.ok(await uploadAlert.locator('li').evaluate((item) => item.scrollWidth <= item.clientWidth), `${route} clips filenames`);
+      await uploadAlert.getByRole('button', { name: 'Dismiss error message' }).click();
+      assert.equal(await uploadAlert.count(), 0);
+    }
+
+    await page.setViewportSize({ width: phoneWidth || 1440, height: phoneWidth ? 780 : 900 });
     console.log(`=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 13 TOOLS${phoneWidth ? ` AT ${phoneWidth}PX` : ''}) ===`);
 
     // TOOL 1: Exact KB Image Compressor
@@ -656,8 +672,16 @@ async function run() {
 
     // TOOL 2: JPG Compressor (batch + ZIP)
     await page.goto(`${baseUrl}/tools/jpg-compressor/`, { waitUntil: 'networkidle' });
+    const chooseJpg = await page.getByRole('button', { name: /Upload images/ }).boundingBox();
+    const customQuality = page.getByRole('button', { name: 'Custom quality' });
+    const qualityControl = await customQuality.boundingBox();
+    assert.ok(chooseJpg.y < qualityControl.y, 'Show the upload entry point before JPEG quality controls');
+    await customQuality.click();
+    assert.equal(await customQuality.getAttribute('aria-pressed'), 'true');
     await page.getByTestId('file-input').setInputFiles([fixtures.largeJpg, fixtures.portraitJpg, fixtures.smallJpg]);
+    await page.getByText('Compressed at 82% quality.', { exact: true }).first().waitFor();
     await page.getByTestId('download-zip-btn').waitFor({ state: 'visible', timeout: 25000 });
+    await page.getByTestId('download-single-btn').nth(2).waitFor({ timeout: 25000 });
     const [dl2Zip] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId('download-zip-btn').click(),
@@ -1153,7 +1177,12 @@ async function run() {
     });
     await page.getByText('Stored DPI: 240', { exact: true }).waitFor();
     await page.getByText('Approximate print size: 2.00 × 1.00 in', { exact: true }).waitFor();
-    await dpiCheck.setInputFiles(fixtures.alphaPng);
+    const untaggedDpiJpg = await sharp(fixtures.alphaPng).flatten({ background: 'white' }).jpeg().toBuffer();
+    await dpiCheck.setInputFiles({
+      name: 'untagged.jpg',
+      mimeType: 'image/jpeg',
+      buffer: untaggedDpiJpg,
+    });
     await page.getByText('No DPI is stored. Print size depends on your print settings.', { exact: true }).waitFor();
     await dpiCheck.setInputFiles(fixtures.corruptJpg);
     await page.getByText('Choose a valid JPG or PNG within the 100 MB limit.', { exact: true }).waitFor();
