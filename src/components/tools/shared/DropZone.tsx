@@ -156,11 +156,11 @@ export function DropZone({
           role="alert"
           className="tool-alert-error rounded-lg p-3.5 flex items-start justify-between gap-3 text-sm"
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <AlertCircle size={17} className="shrink-0 mt-0.5" aria-hidden="true" />
             <ul className="space-y-1 list-none m-0 p-0">
               {errors.map((err, i) => (
-                <li key={i}>{err}</li>
+                <li key={i} className="[overflow-wrap:anywhere]">{err}</li>
               ))}
             </ul>
           </div>
@@ -168,7 +168,7 @@ export function DropZone({
             type="button"
             onClick={() => setErrors([])}
             aria-label="Dismiss error message"
-            className="tool-icon-button rounded hover:bg-black/5"
+            className="tool-icon-button shrink-0 rounded hover:bg-black/5"
           >
             <X size={15} />
           </button>
