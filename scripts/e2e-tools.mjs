@@ -1317,7 +1317,8 @@ async function run() {
     await page.getByText('Use a smaller gap to leave room for both images.', { exact: true }).waitFor();
     assert.equal(await page.getByTestId('joiner-download').count(), 0);
     await page.getByLabel('Gap (px)').fill('8');
-    await page.getByLabel('Width (px)').fill('1200');
+    await page.getByRole('button', { name: 'Signature below', exact: true }).click();
+    await page.getByLabel('Width (px)').fill('1600');
     await page.getByLabel('Min size (KB, optional)').fill('');
     await page.getByLabel('Max size (KB)').fill('2');
     await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles(fixtures.largeJpg);
@@ -1327,7 +1328,7 @@ async function run() {
     const [outOfRange] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joiner-download').click()]);
     const overOutput = await readDownloadBuffer(outOfRange);
     assert.ok(overOutput.buffer.length > 2000);
-    assert.equal((await sharp(overOutput.buffer).metadata()).width, 1200);
+    assert.equal((await sharp(overOutput.buffer).metadata()).width, 1600);
     console.log(`Joiner file checks: default ${res19.buffer.length} B, decimal ${decimalOutput.buffer.length} B, marked over-limit ${overOutput.buffer.length} B`);
     await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles({
       name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
