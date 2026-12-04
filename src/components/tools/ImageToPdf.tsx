@@ -2,7 +2,7 @@
 
 import { Select } from '@/components/ui';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Trash2, FileText, Download } from 'lucide-react';
 import {
   bitmapToImageData,
@@ -38,12 +38,50 @@ const PAGE_SIZES_PT: Record<'a4' | 'a3' | 'letter', { width: number; height: num
 };
 
 const MM_TO_PT = 72 / 25.4;
+const MAX_PAGE_PT = 14_000;
+const formatMm = (points: number) => (points / MM_TO_PT).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+interface PdfLayout {
+  preset: PagePreset;
+  customWidthMm: number;
+  customHeightMm: number;
+  orientation: OrientationMode;
+  marginMm: number;
+  fitDpi: number;
+}
+
+function pageGeometry(imageWidth: number, imageHeight: number, layout: PdfLayout) {
+  const { preset, customWidthMm, customHeightMm, orientation, marginMm, fitDpi } = layout;
+  const margin = marginMm * MM_TO_PT;
+  let width: number;
+  let height: number;
+  if (preset === 'fit') {
+    width = imageWidth * 72 / fitDpi + 2 * margin;
+    height = imageHeight * 72 / fitDpi + 2 * margin;
+  } else {
+    const base = preset === 'custom'
+      ? { width: customWidthMm * MM_TO_PT, height: customHeightMm * MM_TO_PT }
+      : PAGE_SIZES_PT[preset];
+    const landscape = orientation === 'landscape' || (orientation === 'auto' && imageWidth > imageHeight);
+    width = landscape ? Math.max(base.width, base.height) : Math.min(base.width, base.height);
+    height = landscape ? Math.min(base.width, base.height) : Math.max(base.width, base.height);
+  }
+  if (Math.max(width, height) > MAX_PAGE_PT) throw new Error('A page is too large for the PDF. Increase Fit resolution or reduce the page size.');
+  const innerWidth = width - 2 * margin;
+  const innerHeight = height - 2 * margin;
+  if (innerWidth <= 0 || innerHeight <= 0) throw new Error('Margins leave no room for the image. Choose a smaller margin or a larger page.');
+  const scale = preset === 'fit' ? 72 / fitDpi : Math.min(innerWidth / imageWidth, innerHeight / imageHeight);
+  const drawWidth = imageWidth * scale;
+  const drawHeight = imageHeight * scale;
+  return { width, height, drawWidth, drawHeight, x: (width - drawWidth) / 2, y: (height - drawHeight) / 2 };
+}
 
 export function ImageToPdf() {
   const [pages, setPages] = useState<PdfPageItem[]>([]);
   const [pagePreset, setPagePreset] = useState<PagePreset>('a4');
   const [customWidthMm, setCustomWidthMm] = useState(210);
   const [customHeightMm, setCustomHeightMm] = useState(297);
+  const [fitDpi, setFitDpi] = useState(150);
   const [orientation, setOrientation] = useState<OrientationMode>('auto');
   const [marginMm, setMarginMm] = useState<number>(10);
   const [embedMode, setEmbedMode] = useState<EmbedMode>('original');
@@ -55,7 +93,28 @@ export function ImageToPdf() {
   const mounted = useRef(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [lastPdfInfo, setLastPdfInfo] = useState<{ bytes: number; pages: number } | null>(null);
+  const [lastPdfInfo, setLastPdfInfo] = useState<{ blob: Blob; pages: number; key: string } | null>(null);
+  const buildBusy = useRef(false);
+  const layout: PdfLayout = { preset: pagePreset, customWidthMm, customHeightMm, orientation, marginMm, fitDpi };
+  let layoutError = pagePreset === 'custom'
+    && (![customWidthMm, customHeightMm].every((mm) => Number.isFinite(mm) && mm >= 30 && mm <= 2000))
+    ? 'Enter a width and height between 30 and 2,000 mm.'
+    : pagePreset === 'fit' && (!Number.isInteger(fitDpi) || fitDpi < 72 || fitDpi > 600)
+      ? 'Enter a whole Fit resolution between 72 and 600 pixels per inch.'
+      : '';
+  const geometries = layoutError ? [] : pages.map((p) => {
+    try {
+      return pageGeometry(p.width, p.height, layout);
+    } catch (error) {
+      layoutError ||= error instanceof Error ? error.message : 'Invalid page size.';
+      return null;
+    }
+  });
+  const settingsKey = JSON.stringify([pages.map((p) => p.id), layout, embedMode, quality]);
+  const currentSettings = useRef(settingsKey);
+  const currentPdf = lastPdfInfo?.key === settingsKey && !layoutError ? lastPdfInfo : null;
+  useLayoutEffect(() => { currentSettings.current = settingsKey; }, [settingsKey]);
+  useEffect(() => setLastPdfInfo((info) => info?.key === settingsKey ? info : null), [settingsKey]);
 
   useEffect(() => {
     mounted.current = true;
@@ -132,7 +191,8 @@ export function ImageToPdf() {
   };
 
   const generatePdf = async () => {
-    if (pages.length === 0 || busy) return;
+    if (pages.length === 0 || busy || layoutError || buildBusy.current) return;
+    buildBusy.current = true;
     setBuilding(true);
     setErrorMsg(null);
 
@@ -140,8 +200,6 @@ export function ImageToPdf() {
       const start = performance.now();
       const { PDFDocument } = await import('pdf-lib');
       const pdfDoc = await PDFDocument.create();
-
-      const marginPt = Math.max(0, marginMm) * MM_TO_PT;
 
       for (const pageItem of pages) {
         let embeddedImg;
@@ -180,52 +238,18 @@ export function ImageToPdf() {
           }
         }
 
-        let pageW: number;
-        let pageH: number;
-        let safeMargin: number;
-
-        if (pagePreset === 'fit') {
-          // 150 DPI point mapping capped cleanly within PDF limits
-          const rawW = embeddedImg.width * (72 / 150);
-          const rawH = embeddedImg.height * (72 / 150);
-          const cap = Math.min(1, 14000 / Math.max(rawW + marginPt * 2, rawH + marginPt * 2));
-          safeMargin = marginPt * cap;
-          pageW = Math.max(72, rawW * cap + safeMargin * 2);
-          pageH = Math.max(72, rawH * cap + safeMargin * 2);
-        } else {
-          const basePt =
-            pagePreset === 'custom'
-              ? {
-                  width: Math.max(50, customWidthMm) * MM_TO_PT,
-                  height: Math.max(50, customHeightMm) * MM_TO_PT,
-                }
-              : PAGE_SIZES_PT[pagePreset];
-
-          const isImgLandscape = embeddedImg.width > embeddedImg.height;
-          const useLandscape =
-            orientation === 'landscape' || (orientation === 'auto' && isImgLandscape);
-
-          pageW = useLandscape ? Math.max(basePt.width, basePt.height) : Math.min(basePt.width, basePt.height);
-          pageH = useLandscape ? Math.min(basePt.width, basePt.height) : Math.max(basePt.width, basePt.height);
-          safeMargin = Math.min(marginPt, Math.min(pageW, pageH) * 0.3);
-        }
-
-        const boxW = Math.max(10, pageW - safeMargin * 2);
-        const boxH = Math.max(10, pageH - safeMargin * 2);
-        const scale = Math.min(boxW / embeddedImg.width, boxH / embeddedImg.height);
-        const drawW = embeddedImg.width * scale;
-        const drawH = embeddedImg.height * scale;
-        const x = (pageW - drawW) / 2;
-        const y = (pageH - drawH) / 2;
-
-        const page = pdfDoc.addPage([pageW, pageH]);
-        page.drawImage(embeddedImg, { x, y, width: drawW, height: drawH });
+        const geometry = pageGeometry(embeddedImg.width, embeddedImg.height, layout);
+        const page = pdfDoc.addPage([geometry.width, geometry.height]);
+        page.drawImage(embeddedImg, {
+          x: geometry.x, y: geometry.y, width: geometry.drawWidth, height: geometry.drawHeight,
+        });
       }
 
       const pdfBytes = await pdfDoc.save();
+      if (!mounted.current || currentSettings.current !== settingsKey) return;
       const pdfBlob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
       triggerBlobDownload(pdfBlob, 'squeezo-images.pdf');
-      setLastPdfInfo({ bytes: pdfBlob.size, pages: pages.length });
+      setLastPdfInfo({ blob: pdfBlob, pages: pages.length, key: settingsKey });
       trackEvent({
         name: 'process_success',
         tool: 'image-to-pdf',
@@ -235,16 +259,18 @@ export function ImageToPdf() {
       });
       trackEvent({ name: 'file_download', tool: 'image-to-pdf', format: 'pdf' });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'PDF generation failed.');
+      if (mounted.current && currentSettings.current === settingsKey) setErrorMsg(err instanceof Error ? err.message : 'PDF generation failed.');
       trackEvent({ name: 'process_error', tool: 'image-to-pdf' });
     } finally {
-      setBuilding(false);
+      buildBusy.current = false;
+      if (mounted.current) setBuilding(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+      <fieldset disabled={building} className="tool-panel tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end min-w-0">
+        <legend className="sr-only">PDF page settings</legend>
         <div>
           <label htmlFor="pdf-page-size" className="text-sm font-medium block mb-1.5" style={{ color: 'var(--ink)' }}>
             Page size
@@ -329,6 +355,25 @@ export function ImageToPdf() {
           />
         </div>
 
+        {pagePreset === 'fit' && (
+          <div>
+            <label htmlFor="pdf-fit-dpi" className="text-sm font-medium block mb-1.5">Fit resolution (pixels per inch)</label>
+            <input
+              id="pdf-fit-dpi"
+              type="number"
+              inputMode="numeric"
+              min={72}
+              max={600}
+              step={1}
+              value={Number.isFinite(fitDpi) ? fitDpi : ''}
+              onChange={(e) => setFitDpi(e.target.valueAsNumber)}
+              aria-describedby="pdf-fit-hint"
+              className="tool-input font-mono"
+            />
+            <p id="pdf-fit-hint" className="m-0 mt-1 text-xs">Sets print dimensions without resizing the pixels.</p>
+          </div>
+        )}
+
         {pagePreset === 'custom' && (
           <>
             <div>
@@ -338,10 +383,12 @@ export function ImageToPdf() {
               <input
                 id="pdf-custom-w"
                 type="number"
+                inputMode="decimal"
                 min={30}
                 max={2000}
-                value={customWidthMm}
-                onChange={(e) => setCustomWidthMm(Number(e.target.value))}
+                step="any"
+                value={Number.isFinite(customWidthMm) ? customWidthMm : ''}
+                onChange={(e) => setCustomWidthMm(e.target.valueAsNumber)}
                 className="tool-input font-mono"
               />
             </div>
@@ -352,16 +399,20 @@ export function ImageToPdf() {
               <input
                 id="pdf-custom-h"
                 type="number"
+                inputMode="decimal"
                 min={30}
                 max={2000}
-                value={customHeightMm}
-                onChange={(e) => setCustomHeightMm(Number(e.target.value))}
+                step="any"
+                value={Number.isFinite(customHeightMm) ? customHeightMm : ''}
+                onChange={(e) => setCustomHeightMm(e.target.valueAsNumber)}
                 className="tool-input font-mono"
               />
             </div>
           </>
         )}
-      </div>
+      </fieldset>
+
+      {layoutError && <p role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">{layoutError}</p>}
 
       <DropZone
         accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
@@ -395,7 +446,7 @@ export function ImageToPdf() {
               <button
                 type="button"
                 onClick={() => void generatePdf()}
-                disabled={busy}
+                disabled={busy || Boolean(layoutError)}
                 className="tool-btn tool-btn--primary"
                 data-testid="generate-pdf-btn"
               >
@@ -405,15 +456,18 @@ export function ImageToPdf() {
             </div>
           </div>
 
-          {lastPdfInfo && (
+          {currentPdf && (
             <div
               className="tool-alert-success p-3.5 rounded-lg flex flex-wrap gap-2 items-center justify-between text-sm"
               data-testid="pdf-result-banner"
             >
               <span>
-                PDF generated: <strong>{lastPdfInfo.pages} pages</strong> ({formatBytes(lastPdfInfo.bytes)})
+                PDF generated: <strong>{currentPdf.pages} {currentPdf.pages === 1 ? 'page' : 'pages'}</strong> ({formatBytes(currentPdf.blob.size)})
               </span>
-              <button type="button" onClick={() => void generatePdf()} disabled={busy} className="tool-btn tool-btn--secondary tool-btn--sm">
+              <button type="button" onClick={() => {
+                triggerBlobDownload(currentPdf.blob, 'squeezo-images.pdf');
+                trackEvent({ name: 'file_download', tool: 'image-to-pdf', format: 'pdf' });
+              }} disabled={busy} className="tool-btn tool-btn--secondary tool-btn--sm">
                 <Download size={14} aria-hidden="true" />
                 Save again
               </button>
@@ -450,6 +504,12 @@ export function ImageToPdf() {
                     {p.width}×{p.height}px
                   </span>
                 </div>
+
+                {geometries[index] && (
+                  <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>
+                    PDF page: {formatMm(geometries[index].width)} × {formatMm(geometries[index].height)} mm
+                  </p>
+                )}
 
                 <div
                   className="pdf-page-preview bg-white rounded border border-black/10 flex items-center justify-center overflow-hidden mx-auto w-full"
