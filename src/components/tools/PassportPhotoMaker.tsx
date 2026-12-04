@@ -207,7 +207,11 @@ export function PassportPhotoMaker() {
     let pendingBitmap: ImageBitmap | null = null;
     try {
       const val = await validateImageFile(file, ['jpeg', 'png', 'webp']);
-      if (!val.valid) throw new Error(val.error || 'Unsupported file.');
+      if (!val.valid) {
+        // The image validator returns only policy messages for these allowed formats.
+        if (request === readId.current && currentKey.current) setErrorMsg(val.error || 'Unsupported photo format.');
+        return;
+      }
       const decoded = await decodeImageBlob(file);
       pendingBitmap = decoded.bitmap;
       if (request !== readId.current || !currentKey.current) return;
