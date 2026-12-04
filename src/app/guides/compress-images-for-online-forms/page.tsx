@@ -66,6 +66,8 @@ export default function FormImageGuide() {
         <li>Zoom in on the face or signature strokes in the preview and check the final size before downloading.</li>
       </ol>
 
+      <p>Already have a file ready? <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>Check its format, bytes and dimensions</Link> before submitting.</p>
+
       <h2>Fixing common upload errors</h2>
       <h3>“File size exceeds the limit” even though it is under</h3>
       <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. Squeezo’s 20 KB, 50 KB and 100 KB presets use that stricter count by default. For a custom limit, turn on “Use strict form limit” in Compression options, then check the exact bytes next to the result. If the portal rejects a file exactly at the limit, try a slightly smaller target.</p>

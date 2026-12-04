@@ -4,21 +4,32 @@ import type { DetectedFormat, OutputFormat } from './types';
 const JPEG_HEADER_LIMIT = 32 * 1024;
 
 function jpegFrame(header: DataView) {
-  let pixels = 0;
+  let width = 0;
+  let height = 0;
   for (let offset = 2; offset + 4 <= header.byteLength;) {
     if (header.getUint8(offset++) !== 0xff) break;
     while (offset < header.byteLength && header.getUint8(offset) === 0xff) offset++;
     if (offset + 3 > header.byteLength) break;
     const marker = header.getUint8(offset++);
+    if (marker === 0xd9 || marker === 0) break;
+    if (marker === 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
     const length = header.getUint16(offset);
     if (length < 2 || offset + length > header.byteLength) break;
-    if (marker === 0xda) return { pixels, dataOffset: offset + length };
+    if (marker === 0xda) return { width, height, pixels: width * height, dataOffset: offset + length };
     if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker) && length >= 8) {
-      pixels = header.getUint16(offset + 3) * header.getUint16(offset + 5);
+      height = header.getUint16(offset + 3);
+      width = header.getUint16(offset + 5);
     }
     offset += length;
   }
-  return { pixels, dataOffset: 0 };
+  return { width, height, pixels: width * height, dataOffset: 0 };
+}
+
+/** Read JPEG's stored frame axes before any EXIF display rotation. */
+export function readJpegStoredDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const { width, height } = jpegFrame(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  return width && height ? { width, height } : null;
 }
 
 export async function likelyNeedsAggressiveCompression(
