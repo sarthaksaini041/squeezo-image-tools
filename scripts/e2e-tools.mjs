@@ -436,6 +436,53 @@ async function run() {
     console.log('Read-only photo preflight, genuine format, exact limits, rotated dimensions, guide accessibility, and corrupt-file feedback: OK');
 
 
+    const dpiJpgFixture = await sharp(fixtures.smallJpg).jpeg().withMetadata({ density: 300 }).toBuffer();
+    const noDpiJpgFixture = await sharp(fixtures.smallJpg).jpeg().toBuffer();
+    const dpiPngFixture = await sharp(fixtures.smallJpg).png().withMetadata({ density: 300 }).toBuffer();
+    const physAt = dpiPngFixture.indexOf('pHYs');
+    assert.ok(physAt > 4 && dpiPngFixture.readUInt32BE(physAt - 4) === 9);
+    const noDpiPngFixture = Buffer.concat([dpiPngFixture.subarray(0, physAt - 4), dpiPngFixture.subarray(physAt + 17)]);
+    const webpDpiFixture = await sharp(fixtures.smallJpg).webp().toBuffer();
+    await page.setViewportSize({ width: 320, height: 820 });
+    for (const route of ['/tools/compress-image-to-kb/', '/tools/compress-image-to-kb/20-kb/', '/tools/compress-image-to-kb/50-kb/', '/tools/compress-image-to-kb/jpg-to-100-kb/']) {
+      await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' });
+      await page.getByText('Check a photo for your form', { exact: true }).click();
+      await page.getByRole('combobox', { name: 'Output format' }).selectOption('auto');
+      const expectedDpi = page.getByLabel('Expected DPI (JPG/PNG, optional)');
+      const dpiFile = page.getByTestId('photo-check-file');
+      await expectedDpi.fill('300');
+      for (const [name, mimeType, buffer, shouldMatch] of [
+        ['300dpi.jpg', 'image/jpeg', dpiJpgFixture, true],
+        ['no-dpi.jpg', 'image/jpeg', noDpiJpgFixture, false],
+        ['300dpi.png', 'image/png', dpiPngFixture, true],
+        ['no-dpi.png', 'image/png', noDpiPngFixture, false],
+      ]) {
+        await dpiFile.setInputFiles({ name, mimeType, buffer });
+        await page.getByText(name, { exact: true }).waitFor();
+        if (shouldMatch) {
+          await page.getByText('Stored resolution: 300 DPI.', { exact: true }).waitFor();
+          await page.getByText('Matches the settings you entered.', { exact: true }).waitFor();
+          await expectedDpi.fill('200');
+          await page.getByText('Expected 200 DPI, found 300 DPI.', { exact: true }).waitFor();
+          assert.equal(await page.getByText('Matches the settings you entered.', { exact: true }).count(), 0);
+          await expectedDpi.fill('300');
+        } else {
+          await page.getByText('No stored DPI could be verified in this file.', { exact: true }).waitFor();
+          assert.equal(await page.getByTestId('photo-check-dpi-result').count(), 0, 'Never assume fallback 72 or 96 DPI');
+          await expectedDpi.fill('72');
+          await page.getByText('No stored DPI could be verified in this file.', { exact: true }).waitFor();
+          await expectedDpi.fill('96');
+          await page.getByText('No stored DPI could be verified in this file.', { exact: true }).waitFor();
+          await expectedDpi.fill('300');
+        }
+      }
+      await dpiFile.setInputFiles({ name: 'webp-only.webp', mimeType: 'image/webp', buffer: webpDpiFixture });
+      await page.getByText('Stored DPI can only be checked for JPG and PNG.', { exact: true }).waitFor();
+      await expectedDpi.fill('');
+      await page.getByText('Matches the settings you entered.', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      console.log(`Physical DPI verified independently on ${route}: JPG/PNG match, mismatch and missing; WebP unsupported only when requested.`);
+    }
     const mobile = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     });

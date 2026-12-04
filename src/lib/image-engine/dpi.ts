@@ -36,6 +36,7 @@ function jpegSegments(b: Uint8Array): JpegSegment[] {
     if (marker === 0xff) { o += 1; continue; }
     if (marker === 0xda || marker === 0xd9) break;
     const len = (b[o + 2] << 8) | b[o + 3];
+    if (len < 2 || o + 2 + len > b.length) break;
     out.push({ marker, start: o, dataStart: o + 4, end: o + 2 + len });
     o += 2 + len;
   }
@@ -70,7 +71,7 @@ function exifResolutionEntries(b: Uint8Array, seg: JpegSegment) {
 
 export interface DpiInfo { x: number; y: number; source: 'jfif' | 'exif' | 'png' | 'none' }
 
-export function readJpegDpi(b: Uint8Array): DpiInfo {
+export function readJpegDpi(b: Uint8Array, requireBothAxes = false): DpiInfo {
   const segs = jpegSegments(b);
   const exif = segs.find((s) => isExif(b, s));
   if (exif) {
@@ -87,20 +88,21 @@ export function readJpegDpi(b: Uint8Array): DpiInfo {
         return den ? u32(b, off, res.le) / den : 0;
       };
       const x = read(0x011a);
-      const y = read(0x011b) || x;
-      if (x > 0 && unitValue !== 1) {
+      const vertical = read(0x011b);
+      const y = requireBothAxes ? vertical : vertical || x;
+      if (x > 0 && y > 0 && (requireBothAxes ? unitValue === 2 || unitValue === 3 : unitValue !== 1)) {
         const k = unitValue === 3 ? 2.54 : 1;
         return { x: Math.round(x * k), y: Math.round(y * k), source: 'exif' };
       }
     }
   }
   const jfif = segs.find((s) => isJfif(b, s));
-  if (jfif) {
+  if (jfif && (!requireBothAxes || jfif.dataStart + 12 <= jfif.end)) {
     const units = b[jfif.dataStart + 7];
     const x = (b[jfif.dataStart + 8] << 8) | b[jfif.dataStart + 9];
     const y = (b[jfif.dataStart + 10] << 8) | b[jfif.dataStart + 11];
-    if (units === 1 && x) return { x, y: y || x, source: 'jfif' };
-    if (units === 2 && x) return { x: Math.round(x * 2.54), y: Math.round((y || x) * 2.54), source: 'jfif' };
+    if (units === 1 && x && (!requireBothAxes || y)) return { x, y: y || x, source: 'jfif' };
+    if (units === 2 && x && (!requireBothAxes || y)) return { x: Math.round(x * 2.54), y: Math.round((y || x) * 2.54), source: 'jfif' };
   }
   return { x: 0, y: 0, source: 'none' };
 }
@@ -177,9 +179,14 @@ function pngChunks(b: Uint8Array) {
   return out;
 }
 
-export function readPngDpi(b: Uint8Array): DpiInfo {
-  const phys = pngChunks(b).find((c) => c.type === 'pHYs');
-  if (!phys || b[phys.dataStart + 8] !== 1) return { x: 0, y: 0, source: 'none' };
+export function readPngDpi(b: Uint8Array, requireBothAxes = false): DpiInfo {
+  const chunks = pngChunks(b);
+  const phys = chunks.find((c) => c.type === 'pHYs');
+  const firstPixels = chunks.find((c) => c.type === 'IDAT');
+  if (!phys || b[phys.dataStart + 8] !== 1 || (requireBothAxes && (
+    phys.length !== 9 || phys.end > b.length || (firstPixels && phys.start > firstPixels.start)
+    || crc32(b, phys.start + 4, phys.end - 4) !== u32(b, phys.end - 4, false)
+  ))) return { x: 0, y: 0, source: 'none' };
   return {
     x: Math.round(u32(b, phys.dataStart, false) / INCH_PER_METRE),
     y: Math.round(u32(b, phys.dataStart + 4, false) / INCH_PER_METRE),
@@ -211,8 +218,8 @@ export function writePngDpi(input: Uint8Array, dpi: number): Uint8Array<ArrayBuf
 export function isJpegBytes(b: Uint8Array) { return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff; }
 export function isPngBytes(b: Uint8Array) { return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47; }
 
-export function readDpi(b: Uint8Array): DpiInfo {
-  if (isJpegBytes(b)) return readJpegDpi(b);
-  if (isPngBytes(b)) return readPngDpi(b);
+export function readDpi(b: Uint8Array, { requireBothAxes = false } = {}): DpiInfo {
+  if (isJpegBytes(b)) return readJpegDpi(b, requireBothAxes);
+  if (isPngBytes(b)) return readPngDpi(b, requireBothAxes);
   return { x: 0, y: 0, source: 'none' };
 }

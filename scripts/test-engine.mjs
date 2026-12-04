@@ -16,6 +16,7 @@ import {
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
 import { signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
+import { readDpi as readVerifiedDpi } from '../src/lib/image-engine/dpi';
 import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image-engine/photo-preflight';
 import { readJpegStoredDimensions } from '../src/lib/image-engine/compression-estimate';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
@@ -60,6 +61,14 @@ assert.equal(parsePhotoRequirements(20_000, true, 'jpeg', '20.001', '', ''), nul
 assert.equal(parsePhotoRequirements(20_000, true, 'jpeg', '', '100.25', ''), null);
 assert.equal(parsePhotoRequirements(20_480, false, 'auto', '10', '', '').minBytes, 10_240);
 
+const dpiRules300 = parsePhotoRequirements(20_000, true, 'auto', '', '', '', '300');
+assert.equal(dpiRules300.dpi, 300);
+assert.equal(parsePhotoRequirements(20_000, true, 'auto', '', '', '', '299.5'), null);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, storedDpi: { x: 300, y: 300 } }, dpiRules300), []);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, storedDpi: { x: 300, y: 299 } }, dpiRules300), ['Expected 300 DPI, found 300 × 299 DPI.']);
+assert.deepEqual(checkPhotoRequirements(photo20, dpiRules300), ['No stored DPI could be verified in this file.']);
+assert.deepEqual(checkPhotoRequirements({ ...photo20, format: 'webp' }, dpiRules300), ['Stored DPI can only be checked for JPG and PNG.']);
+
 async function run() {
   console.log('1. Testing magic-byte format detection & SVG sanitizer...');
   const jpgBuf = await sharp({
@@ -84,6 +93,14 @@ async function run() {
     .webp()
     .toBuffer();
 
+  const pngDensity = await sharp(pngBuf).png().withMetadata({ density: 300 }).toBuffer();
+  const densityAt = pngDensity.indexOf('pHYs');
+  assert.ok(densityAt > 4);
+  assert.deepEqual(readVerifiedDpi(pngDensity, { requireBothAxes: true }), { x: 300, y: 300, source: 'png' });
+  const badDensity = Buffer.from(pngDensity);
+  badDensity[densityAt + 16] ^= 1;
+  assert.equal(readVerifiedDpi(badDensity, { requireBothAxes: true }).source, 'none');
+  assert.equal(readVerifiedDpi(pngDensity.subarray(0, densityAt + 13), { requireBothAxes: true }).source, 'none');
   assert.equal(detectFormatFromBytes(new Uint8Array(jpgBuf)), 'jpeg');
   assert.equal(detectFormatFromBytes(new Uint8Array(pngBuf)), 'png');
   assert.equal(detectFormatFromBytes(new Uint8Array(webpBuf)), 'webp');
