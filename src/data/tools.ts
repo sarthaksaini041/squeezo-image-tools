@@ -868,7 +868,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'documents',
     seoTitle: 'Photo and Signature Joiner Online (Merge into One JPG) | Squeezo',
     seoDescription:
-      'Combine your passport photo and signature into one JPG for exam and job application forms. Set the size and a KB limit. Free and private, in your browser.',
+      'Join a photo and signature into one JPG. Set minimum and maximum file sizes, see the exact byte count, and download privately in your browser.',
     h1: 'Join a photo and signature into one image',
     intro: 'Combine both images in one JPG and check its exact file size before downloading. Only combine them if the form asks for one file.',
     keywords: [

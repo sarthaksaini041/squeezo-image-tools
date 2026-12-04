@@ -1295,6 +1295,7 @@ async function run() {
     const meta19 = await sharp(res19.buffer).metadata();
     assert.equal(meta19.format, 'jpeg');
     assert.equal(meta19.width, 300);
+    assert.equal(meta19.height, 503, 'Stacked output must include both images and the gap');
     assert.ok(res19.buffer.length <= 30 * 1024, 'Joined image must fit the KB limit');
 
     await page.getByText('Exact form limits', { exact: true }).click();
@@ -1316,15 +1317,18 @@ async function run() {
     await page.getByText('Use a smaller gap to leave room for both images.', { exact: true }).waitFor();
     assert.equal(await page.getByTestId('joiner-download').count(), 0);
     await page.getByLabel('Gap (px)').fill('8');
-    await page.getByLabel('Width (px)').fill('300');
+    await page.getByLabel('Width (px)').fill('1200');
     await page.getByLabel('Min size (KB, optional)').fill('');
     await page.getByLabel('Max size (KB)').fill('2');
     await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles(fixtures.largeJpg);
-    await page.getByRole('button', { name: 'Download out-of-range JPG', exact: true }).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: 'Download out-of-range JPG', exact: true }).waitFor({ timeout: 60000 });
     assert.equal(await page.getByRole('button', { name: 'Download JPG', exact: true }).count(), 0);
     await page.getByText(/Above the maximum of 2,000 bytes/).waitFor();
     const [outOfRange] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joiner-download').click()]);
-    assert.ok((await readDownloadBuffer(outOfRange)).buffer.length > 2000);
+    const overOutput = await readDownloadBuffer(outOfRange);
+    assert.ok(overOutput.buffer.length > 2000);
+    assert.equal((await sharp(overOutput.buffer).metadata()).width, 1200);
+    console.log(`Joiner file checks: default ${res19.buffer.length} B, decimal ${decimalOutput.buffer.length} B, marked over-limit ${overOutput.buffer.length} B`);
     await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles({
       name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
     });
