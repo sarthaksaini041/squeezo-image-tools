@@ -1295,7 +1295,79 @@ async function run() {
     const meta19 = await sharp(res19.buffer).metadata();
     assert.equal(meta19.format, 'jpeg');
     assert.equal(meta19.width, 300);
+    assert.equal(meta19.height, 503, 'Stacked output must include both images and the gap');
     assert.ok(res19.buffer.length <= 30 * 1024, 'Joined image must fit the KB limit');
+
+    await page.getByText('Exact form limits', { exact: true }).click();
+    await page.getByLabel('Use decimal KB (1,000 bytes)').check();
+    await page.getByLabel('Min size (KB, optional)').fill('20');
+    await page.getByText('Range: 20,000–30,000 bytes', { exact: true }).waitFor();
+    const joinDownload = page.getByRole('button', { name: 'Download JPG', exact: true });
+    await joinDownload.waitFor({ timeout: 30000 });
+    const [decimalJoined] = await Promise.all([page.waitForEvent('download'), joinDownload.click()]);
+    const decimalOutput = await readDownloadBuffer(decimalJoined);
+    assert.ok(decimalOutput.buffer.length >= 20000 && decimalOutput.buffer.length <= 30000);
+    await page.getByText(`300 × ${meta19.height} px · ${decimalOutput.buffer.length.toLocaleString('en-US')} bytes`, { exact: true }).waitFor();
+    await page.getByLabel('Width (px)').fill('49');
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    await page.getByText('Enter a whole width between 50 and 4,000 pixels.', { exact: true }).waitFor();
+    await page.getByLabel('Width (px)').fill('50');
+    await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+    await page.getByLabel('Gap (px)').fill('49');
+    await page.getByText('Use a smaller gap to leave room for both images.', { exact: true }).waitFor();
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    await page.getByLabel('Gap (px)').fill('8');
+    await page.getByLabel('Width (px)').fill('300');
+    await page.getByText(/^300 × 88 px/).waitFor({ timeout: 30000 });
+    const [sideDownload] = await Promise.all([page.waitForEvent('download'), joinDownload.click()]);
+    const sideOutput = await readDownloadBuffer(sideDownload);
+    const sidePixels = await sharp(sideOutput.buffer).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([sidePixels.info.width, sidePixels.info.height], [300, 88]);
+    const sidePixel = (x, y) => {
+      const index = (y * sidePixels.info.width + x) * sidePixels.info.channels;
+      return sidePixels.data.subarray(index, index + 3);
+    };
+    const [red, green, blue] = sidePixel(35, 35);
+    assert.ok(red > 220 && green > 205 && blue > 190 && red > blue, 'Portrait must appear in the left section');
+    assert.ok(sidePixel(75, 12).every((value) => value >= 245), 'Gap between both images must remain white');
+    let inkPixels = 0;
+    for (let y = 10; y < 78; y++) {
+      for (let x = 90; x < 290; x++) {
+        if (sidePixel(x, y).every((value) => value < 110)) inkPixels++;
+      }
+    }
+    assert.ok(inkPixels > 20, 'Signature ink must remain visible in the right section');
+    console.log('Side-by-side 300×88: portrait, white gap and signature all verified in the downloaded JPEG.');
+    await page.getByRole('button', { name: 'Signature below', exact: true }).click();
+    await page.getByLabel('Width (px)').fill('1600');
+    await page.getByLabel('Min size (KB, optional)').fill('');
+    await page.getByLabel('Max size (KB)').fill('2');
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles(fixtures.largeJpg);
+    await page.getByRole('button', { name: 'Download out-of-range JPG', exact: true }).waitFor({ timeout: 60000 });
+    assert.equal(await page.getByRole('button', { name: 'Download JPG', exact: true }).count(), 0);
+    await page.getByText(/Above the maximum of 2,000 bytes/).waitFor();
+    const [outOfRange] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joiner-download').click()]);
+    const overOutput = await readDownloadBuffer(outOfRange);
+    assert.ok(overOutput.buffer.length > 2000);
+    assert.equal((await sharp(overOutput.buffer).metadata()).width, 1600);
+    console.log(`Joiner file checks: default ${res19.buffer.length} B, decimal ${decimalOutput.buffer.length} B, marked over-limit ${overOutput.buffer.length} B`);
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles({
+      name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+    });
+    await page.getByText(/The photo could not be opened/).waitFor();
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByLabel('Min size (KB, optional)').fill('3');
+    await page.getByText('The minimum and maximum must allow at least one whole byte.', { exact: true }).waitFor();
+    await page.getByLabel('Max size (KB)').fill('');
+    await page.getByText('Enter a maximum when setting a minimum.', { exact: true }).waitFor();
+    await page.getByLabel('Min size (KB, optional)').fill('');
+    await page.getByLabel('Width (px)').fill('4000');
+    const tallJpg = await sharp({ create: { width: 40, height: 300, channels: 3, background: 'black' } }).jpeg().toBuffer();
+    await page.getByTestId('joiner-photo').getByTestId('file-input').setInputFiles({ name: 'too-tall.jpg', mimeType: 'image/jpeg', buffer: tallJpg });
+    await page.getByText('The combined image is too tall or large for the browser.', { exact: false }).waitFor();
+    assert.equal(await page.getByTestId('joiner-download').count(), 0);
+    console.log('Invalid min/max and oversized canvas guard passed.');
     console.log(`Tool 19 (Photo + signature joiner 300px, ${(res19.buffer.length / 1024).toFixed(1)} KB): OK`);
 
     assert.equal(consoleErrors.length, 0, `Unexpected browser errors:\n${consoleErrors.join('\n')}`);
