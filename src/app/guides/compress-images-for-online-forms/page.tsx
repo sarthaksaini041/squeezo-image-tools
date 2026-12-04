@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ContentPage } from '@/components/layout/ContentPage';
 import { AdSlot } from '@/components/ads/AdSlot';
-import { AD_SLOTS } from '@/data/site';
+import { AD_SLOTS, INCREASE_KB_DECIMAL_HASH } from '@/data/site';
 import { kbPresetLinks } from '@/data/kb-compression';
 import { SIGNATURE_PRESETS } from '@/data/signature-presets';
 import { PASSPORT_PRESETS } from '@/data/passport-presets';
@@ -72,7 +72,7 @@ export default function FormImageGuide() {
       <h3>“File size exceeds the limit” even though it is under</h3>
       <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. Squeezo’s 20 KB, 50 KB and 100 KB presets use that stricter count by default. For a custom limit, turn on “Use strict form limit” in Compression options, then check the exact bytes next to the result. If the portal rejects a file exactly at the limit, try a slightly smaller target.</p>
       <h3>“File is too small”</h3>
-      <p>Clean signatures and small photos often compress below the minimum. Use <Link href="/tools/increase-image-size-in-kb/">Increase image size in KB</Link> to raise the file above the minimum without changing how it looks.</p>
+      <p>Clean signatures and small photos often compress below the minimum. If the instructions count 1 KB as 1,000 bytes, <Link href={`/tools/increase-image-size-in-kb/${INCREASE_KB_DECIMAL_HASH}`}>increase a JPG using decimal KB</Link> without changing its pixels. If the instructions don’t define KB, choose a target comfortably inside the range, such as 15 KB for a 10–20 KB range. Some portals check sizes differently or strip padding, so this does not guarantee acceptance.</p>
       <h3>“Invalid dimensions”</h3>
       <p>Check the width and height of the downloaded file. If the form gives a size in cm, multiply by the DPI and divide by 2.54. For example, 3.5 cm at 200 DPI is 276 pixels.</p>
       <h3>The photo and signature must be one image</h3>

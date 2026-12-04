@@ -4,6 +4,8 @@ export const TOOLS_PATH = '/tools/';
 
 export const FORM_IMAGE_GUIDE_PATH = '/guides/compress-images-for-online-forms/';
 
+export const INCREASE_KB_DECIMAL_HASH = '#decimal-kb';
+
 export const KB_COMPRESSOR_PATH = '/tools/compress-image-to-kb/';
 
 /** AdSense publisher ID, matching public/ads.txt. Ads render only when NEXT_PUBLIC_ADS=1. */

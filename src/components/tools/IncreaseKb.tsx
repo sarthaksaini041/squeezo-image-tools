@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useState } from 'react';
-import { detectFormatFromBytes, formatBytes, padJpegToMinimum, replaceFileExtension, runImageTask } from '@/lib/image-engine';
+import { useCallback, useEffect, useState } from 'react';
+import { detectFormatFromBytes, padJpegToMinimum, replaceFileExtension, runImageTask } from '@/lib/image-engine';
+import { INCREASE_KB_DECIMAL_HASH } from '@/data/site';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 import { useSimpleBatch } from './shared/useSimpleBatch';
 
 const PRESETS = [20, 30, 50, 100, 200];
+const bytesLabel = (bytes: number) => `${bytes.toLocaleString('en')} bytes`;
 
 interface LossyResult { blob: Blob; width: number; height: number }
 
@@ -20,10 +22,19 @@ async function toJpeg(file: File, format: string, quality: number, signal: Abort
 
 export function IncreaseKb() {
   const [targetKb, setTargetKb] = useState(20);
+  const [decimal, setDecimal] = useState(false);
+  useEffect(() => {
+    const activateDecimal = () => {
+      if (window.location.hash === INCREASE_KB_DECIMAL_HASH) setDecimal(true);
+    };
+    activateDecimal();
+    window.addEventListener('hashchange', activateDecimal);
+    return () => window.removeEventListener('hashchange', activateDecimal);
+  }, []);
   const valid = Number.isFinite(targetKb) && targetKb >= 1 && targetKb <= 10240;
+  const target = Math.round(targetKb * (decimal ? 1000 : 1024));
 
   const process = useCallback(async (file: File, signal: AbortSignal) => {
-    const target = Math.round(targetKb * 1024);
     const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
     const format = detectFormatFromBytes(head);
     const name = replaceFileExtension(file.name, 'jpg');
@@ -31,7 +42,7 @@ export function IncreaseKb() {
     let jpeg: Blob;
     let width: number | undefined;
     let height: number | undefined;
-    let note: string | undefined;
+
 
     if (format === 'jpeg') {
       // Keep the original image data untouched; only add filler bytes.
@@ -52,7 +63,6 @@ export function IncreaseKb() {
       jpeg = res.blob;
       width = res.width;
       height = res.height;
-      note = 'Converted to JPG.';
     }
 
     if (jpeg.size >= target) {
@@ -61,13 +71,22 @@ export function IncreaseKb() {
         filename: name,
         width,
         height,
-        warning: `This file is already ${formatBytes(jpeg.size)}, which is at or above ${targetKb} KB. It was not enlarged.`,
+        note: format === 'jpeg' ? undefined : 'Converted to JPG.',
+        warning: jpeg.size > target
+          ? `The JPG is ${bytesLabel(jpeg.size)}, already above the ${bytesLabel(target)} target. It was not enlarged.`
+          : undefined,
       };
     }
 
     const padded = await padJpegToMinimum(jpeg, target);
-    return { blob: padded, filename: name, width, height, note: [note, `Increased to ${formatBytes(padded.size)}. Pixels unchanged.`].filter(Boolean).join(' ') };
-  }, [targetKb]);
+    if (padded.size !== target) throw new Error('Could not reach the requested byte size.');
+    return {
+      blob: padded, filename: name, width, height,
+      note: format === 'jpeg'
+        ? `Increased to ${bytesLabel(padded.size)}. JPG pixels unchanged.`
+        : `Converted to JPG, then increased to ${bytesLabel(padded.size)}.`,
+    };
+  }, [target]);
 
   const batch = useSimpleBatch('increase-image-size-in-kb', process);
 
@@ -91,8 +110,21 @@ export function IncreaseKb() {
             ))}
           </div>
         </div>
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium">How to count KB</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <label className="inline-flex items-center gap-2">
+              <input type="radio" name="increase-kb-unit" checked={!decimal} onChange={() => setDecimal(false)} />
+              1 KB = 1,024 bytes
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input type="radio" name="increase-kb-unit" checked={decimal} onChange={() => setDecimal(true)} />
+              1 KB = 1,000 bytes (decimal)
+            </label>
+          </div>
+        </fieldset>
         <p id="increase-hint" className="text-sm m-0" style={{ color: 'var(--muted)' }}>
-          {valid ? `Files smaller than ${targetKb} KB are increased to exactly ${targetKb} KB (${Math.round(targetKb * 1024).toLocaleString('en')} bytes).` : 'Enter a size between 1 and 10,240 KB.'}
+          {valid ? `Target: ${bytesLabel(target)}. Larger JPGs are left unchanged.` : 'Enter a size between 1 and 10,240 KB.'}
         </p>
       </div>
 
@@ -111,7 +143,7 @@ export function IncreaseKb() {
         isProcessing={batch.isProcessing}
         zipFilename="squeezo-increased.zip"
         retryAction={batch.items.length > 0 && valid ? (
-          <button type="button" onClick={batch.reprocessAll} className="tool-btn tool-btn--secondary tool-btn--sm">Apply {targetKb} KB to all</button>
+          <button type="button" onClick={batch.reprocessAll} className="tool-btn tool-btn--secondary tool-btn--sm">Apply {bytesLabel(target)} to all</button>
         ) : undefined}
         onCancel={batch.cancel}
         onRemoveItem={batch.remove}

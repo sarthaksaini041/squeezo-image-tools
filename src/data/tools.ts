@@ -79,7 +79,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     technicalNotes: [
       'Some portals count 1 KB as 1,000 bytes instead of 1,024. If a 50 KB file is rejected, try 48 KB.',
-      'If the form also has a minimum size, use the Increase image size tool when the result comes out too small.',
+      'If the form also has a minimum size, Increase image size can pad a small JPG. Select the same KB unit in both tools.',
       'Large phone photos (4000 × 3000 pixels) usually need to be resized to reach 20 KB. Check the form for required pixel dimensions first.',
     ],
     faqs: [
