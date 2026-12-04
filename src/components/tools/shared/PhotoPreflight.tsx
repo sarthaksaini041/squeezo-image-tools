@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { OutputFormat } from '@/lib/image-engine/types';
+import { readJpegStoredDimensions } from '@/lib/image-engine/compression-estimate';
 import { checkPhotoRequirements, parsePhotoRequirements, photoByteText, photoTypeNames, type PhotoFacts } from '@/lib/image-engine/photo-preflight';
 
 const INPUT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif';
@@ -31,13 +32,16 @@ export function PhotoPreflight({ maxBytes, strict, format }: { maxBytes?: number
       if (!result.valid) throw new Error(result.error || 'Choose a complete JPG, PNG, WebP or AVIF file.');
       // Use the actual header-detected MIME type, regardless of filename or picker metadata.
       const blob = file.slice(0, file.size, result.mimeType);
+      const stored = result.format === 'jpeg'
+        ? readJpegStoredDimensions(new Uint8Array(await blob.slice(0, 1_048_576).arrayBuffer()))
+        : null;
       const bitmap = await createImageBitmap(blob, { imageOrientation: 'none' });
       try {
         if (id !== request.current) return;
         if (bitmap.width > MAX_DIMENSION || bitmap.height > MAX_DIMENSION || bitmap.width * bitmap.height > MAX_PIXELS) {
           throw new Error('This image is too large for a safe browser check. Use a smaller photo.');
         }
-        setFacts({ name: file.name, format: result.format, bytes: file.size, width: bitmap.width, height: bitmap.height });
+        setFacts({ name: file.name, format: result.format, bytes: file.size, width: stored?.width ?? bitmap.width, height: stored?.height ?? bitmap.height, storedPixels: Boolean(stored) });
       } finally {
         bitmap.close();
       }
@@ -91,6 +95,9 @@ export function PhotoPreflight({ maxBytes, strict, format }: { maxBytes?: number
           <p className="m-0" data-testid="photo-check-facts">
             {photoTypeNames[facts.format]} · {photoByteText(facts.bytes)} bytes · {facts.width} × {facts.height} px
           </p>
+          {facts.format === 'jpeg' && !facts.storedPixels && (
+            <p className="m-0 text-xs">Showing browser-decoded pixels; stored JPG dimensions could not be verified.</p>
+          )}
           {rules && (issues.length ? (
             <ul className="m-0 list-disc pl-5 text-amber-800">{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
           ) : <p className="m-0 font-medium">Matches the settings you entered.</p>)}

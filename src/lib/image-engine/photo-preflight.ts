@@ -6,6 +6,7 @@ export interface PhotoFacts {
   bytes: number;
   width: number;
   height: number;
+  storedPixels?: boolean;
 }
 
 export interface PhotoRequirements {
@@ -44,7 +45,11 @@ export function checkPhotoRequirements(file: PhotoFacts, rules: PhotoRequirement
   }
   if (rules.minBytes !== undefined && file.bytes < rules.minBytes) issues.push(`Below the minimum of ${photoByteText(rules.minBytes)} bytes.`);
   if (file.bytes > rules.maxBytes) issues.push(`Above the maximum of ${photoByteText(rules.maxBytes)} bytes.`);
-  if (rules.width !== undefined && file.width !== rules.width) issues.push(`Width must be ${rules.width} px.`);
-  if (rules.height !== undefined && file.height !== rules.height) issues.push(`Height must be ${rules.height} px.`);
+  if (file.format === 'jpeg' && file.storedPixels === false && (rules.width !== undefined || rules.height !== undefined)) {
+    issues.push('The stored JPG dimensions could not be verified. Check the dimensions in your image editor.');
+  } else {
+    if (rules.width !== undefined && file.width !== rules.width) issues.push(`Width must be ${rules.width} px.`);
+    if (rules.height !== undefined && file.height !== rules.height) issues.push(`Height must be ${rules.height} px.`);
+  }
   return issues;
 }
