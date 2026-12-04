@@ -35,7 +35,7 @@ export function parsePhotoRequirements(
   if ([w, h].some((n) => n !== undefined && (!Number.isSafeInteger(n) || n < 1 || n > 16384))) return null;
   const dpi = pixel(expectedDpi);
   if (dpi !== undefined && (!Number.isSafeInteger(dpi) || dpi < 1 || dpi > 65535)) return null;
-  return { maxBytes, minBytes, format: outputFormat === 'auto' ? undefined : outputFormat, width: w, height: h, dpi };
+  return { maxBytes, minBytes, format: outputFormat === 'auto' ? undefined : outputFormat, width: w, height: h, ...(dpi === undefined ? {} : { dpi }) };
 }
 
 export function checkPhotoRequirements(file: PhotoFacts, rules: PhotoRequirements) {
