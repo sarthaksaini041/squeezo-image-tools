@@ -690,7 +690,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'convert',
     seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
     seoDescription:
-      'Convert JPG, PNG and WebP images to a single PDF. Reorder pages, choose A4 or Letter, set margins, and download. No watermark, no sign-up, private.',
+      'Combine JPG, PNG and WebP into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
     h1: 'Convert images to PDF',
     intro: 'Put your photos or scans in order, choose a page size, and save them as one PDF.',
     keywords: [
@@ -700,7 +700,7 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['PDF'],
     howItWorks: [
       'Use this tool to send several photos or scanned pages as a single document, for example certificates, receipts or ID scans for an application.',
-      'Each image becomes one page and is scaled to fit inside the margins without being cropped. With Auto orientation, landscape images get landscape pages.',
+      'Each image becomes one page without cropping. Choose a standard or custom paper size, or use Fit to each image and set the pixels per inch to control its printed size. Page previews show the resulting dimensions.',
     ],
     steps: [
       'Add your images.',
@@ -708,8 +708,8 @@ export const TOOLS: ToolDefinition[] = [
       'Choose a page size, orientation and margins, then create the PDF.',
     ],
     technicalNotes: [
-      'If the PDF must be under a size limit, lower the image quality before creating it.',
-      'No watermark is added and there is no page limit.',
+      'If the PDF must be under a size limit, choose Optimize size and lower the image quality before creating it.',
+      'No watermark is added. You can add up to 50 images at a time; large jobs also depend on your device’s memory.',
     ],
     faqs: [
       {
@@ -718,7 +718,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Is there a watermark or page limit?',
-        answer: 'No. The PDF is created on your device, with no watermark and no page limit.',
+        answer: 'No watermark is added. You can add up to 50 images at a time, and the PDF is created on your device.',
       },
       PRIVACY_FAQ,
     ],

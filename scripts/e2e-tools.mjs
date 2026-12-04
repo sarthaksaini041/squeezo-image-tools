@@ -805,6 +805,48 @@ async function run() {
     assert.equal(res8.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
     const pdfDoc = await PDFDocument.load(res8.buffer);
     assert.equal(pdfDoc.getPageCount(), 2, 'Generated PDF must contain 2 pages');
+    const settings8 = page.getByTestId('pdf-page-size');
+    const createPdf8 = page.getByTestId('generate-pdf-btn');
+    const pdfBanner8 = page.getByTestId('pdf-result-banner');
+    const saveAgain8 = page.getByRole('button', { name: 'Save again', exact: true });
+    const [copy8] = await Promise.all([page.waitForEvent('download'), saveAgain8.click()]);
+    assert.ok((await readDownloadBuffer(copy8)).buffer.equals(res8.buffer), 'Save again must download the identical PDF');
+    await settings8.selectOption('fit');
+    assert.equal(await pdfBanner8.count(), 0, 'Page settings must clear the previous download banner');
+    await page.getByLabel('Margins', { exact: true }).selectOption('0');
+    await page.getByLabel('Fit resolution (pixels per inch)').fill('300');
+    await pdfCards.first().getByText('PDF page: 33.87 × 33.87 mm', { exact: true }).waitFor();
+    const [fit8] = await Promise.all([page.waitForEvent('download'), createPdf8.click()]);
+    const fitDoc8 = await PDFDocument.load((await readDownloadBuffer(fit8)).buffer);
+    assert.deepEqual(fitDoc8.getPages().map((p) => p.getSize()), [
+      { width: 96, height: 96 },
+      { width: 192, height: 240 },
+    ], 'Page dimensions must preserve 300 pixels per inch and the selected image order');
+    await pdfCards.first().getByRole('button', { name: /Move .* later/ }).click();
+    await pdfCards.first().getByRole('img', { name: 'Page 1: portrait.jpg', exact: true }).waitFor();
+    assert.equal(await pdfBanner8.count(), 0);
+    await settings8.selectOption('custom');
+    await page.getByLabel('Custom width (mm)').fill('35');
+    await page.getByLabel('Custom height (mm)').fill('40');
+    await pdfCards.first().getByText('PDF page: 35 × 40 mm', { exact: true }).waitFor();
+    await page.getByLabel('Margins', { exact: true }).selectOption('20');
+    await page.getByText('Margins leave no room for the image. Choose a smaller margin or a larger page.', { exact: true }).waitFor();
+    assert.ok(await createPdf8.isDisabled());
+    await page.getByLabel('Margins', { exact: true }).selectOption('0');
+    const [custom8] = await Promise.all([page.waitForEvent('download'), createPdf8.click()]);
+    const customDoc8 = await PDFDocument.load((await readDownloadBuffer(custom8)).buffer);
+    const customSize8 = customDoc8.getPage(0).getSize();
+    assert.ok(Math.abs(customSize8.width * 25.4 / 72 - 35) < 0.001);
+    assert.ok(Math.abs(customSize8.height * 25.4 / 72 - 40) < 0.001);
+    await settings8.selectOption('fit');
+    await page.getByTestId('file-input').setInputFiles({
+      name: 'small-receipt.jpg', mimeType: 'image/jpeg', buffer: await sharp(fixtures.portraitJpg).resize(150, 50).jpeg().toBuffer(),
+    });
+    await pdfCards.nth(2).getByText('PDF page: 12.7 × 4.23 mm', { exact: true }).waitFor();
+    const [tiny8] = await Promise.all([page.waitForEvent('download'), createPdf8.click()]);
+    const tinyDoc8 = await PDFDocument.load((await readDownloadBuffer(tiny8)).buffer);
+    assert.deepEqual(tinyDoc8.getPage(2).getSize(), { width: 36, height: 12 }, 'A tiny scan must not be grown to a one inch page');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log(`Tool 8 (Image to PDF): OK (2 pages, ${(res8.buffer.length / 1024).toFixed(1)} KB)`);
 
     // TOOL 9: Passport Photo Maker
