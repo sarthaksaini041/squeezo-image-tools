@@ -830,6 +830,44 @@ async function run() {
     const meta9Sheet = await sharp(res9Sheet.buffer).metadata();
     assert.equal(meta9Sheet.width, 1800);
     assert.equal(meta9Sheet.height, 1200);
+    const info9 = page.getByTestId('passport-output-info');
+    await page.getByText(/4X6 print sheet/).waitFor();
+    await page.getByTestId('passport-preset-select').selectOption('custom');
+    assert.equal(await info9.count(), 0, 'Preset changes must remove the prior print artifact and details');
+    assert.equal(await page.getByAltText('Printable passport photo').count(), 0);
+
+    let printDownloads = 0;
+    const countPrintDownloads = () => { printDownloads++; };
+    page.on('download', countPrintDownloads);
+    await page.evaluate(() => {
+      window.print = () => {
+        const image = document.querySelector('img[alt="Printable passport photo"]');
+        document.documentElement.dataset.testPrintSize = `${image?.naturalWidth}×${image?.naturalHeight}`;
+      };
+    });
+    await page.getByRole('button', { name: 'Print at Actual Size', exact: true }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.testPrintSize === '413×531');
+    assert.equal(printDownloads, 0, 'Printing a current photo must not auto-download a second file');
+    page.off('download', countPrintDownloads);
+    await page.getByTestId('file-input').setInputFiles({
+      name: 'invalid-portrait.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+    });
+    await page.getByText('This photo could not be read. Try a complete JPG, PNG or WebP file.', { exact: true }).waitFor();
+    assert.equal(await info9.count(), 0);
+    assert.equal(await page.getByAltText('Printable passport photo').count(), 0);
+    assert.ok(await page.getByTestId('passport-export-single').isDisabled());
+    assert.ok(await page.getByTestId('passport-export-4x6').isDisabled());
+    assert.ok(await page.getByTestId('passport-export-a4').isDisabled());
+    assert.ok(await page.getByRole('button', { name: 'Print at Actual Size', exact: true }).isDisabled());
+
+    await page.getByTestId('file-input').setInputFiles(fixtures.portraitJpg);
+    const [recoveredPassport] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('passport-export-single').click(),
+    ]);
+    const recoveredMeta = await sharp((await readDownloadBuffer(recoveredPassport)).buffer).metadata();
+    assert.deepEqual([recoveredMeta.width, recoveredMeta.height], [413, 531]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log(`Tool 9 (Passport Digital 630x810 + 4x6 Sheet 1800x1200): OK`);
 
     // TOOL 10: Signature Resizer

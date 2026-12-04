@@ -2,7 +2,7 @@
 
 import { Select, Checkbox } from '@/components/ui';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, RotateCcw, ExternalLink, AlertTriangle } from 'lucide-react';
 import { PASSPORT_PRESETS, type PassportPreset } from '@/data/passport-presets';
 import {
@@ -44,7 +44,14 @@ export function PassportPhotoMaker() {
   const [enforceKbLimit, setEnforceKbLimit] = useState<boolean>(true);
 
   const [exporting, setExporting] = useState<boolean>(false);
+  const [reading, setReading] = useState(false);
+  const readId = useRef(0);
+  const readingRef = useRef(false);
+  const exportBusy = useRef(false);
+  const pendingPrint = useRef<string | null>(null);
+  const printImage = useRef<HTMLImageElement>(null);
   const [lastOutput, setLastOutput] = useState<{
+    key: symbol;
     blob: Blob;
     url: string;
     label: string;
@@ -87,13 +94,23 @@ export function PassportPhotoMaker() {
     }
   }, [activePreset]);
 
+  const outputKey = useMemo(() => Symbol(), [
+    portrait, presetId, customWidthMm, customHeightMm, customDpi,
+    bgColor, zoom, offsetX, offsetY, rotationDeg, enforceKbLimit,
+  ]);
+  const currentKey = useRef<symbol | null>(outputKey);
+  const activeOutput = lastOutput?.key === outputKey ? lastOutput : null;
+  useLayoutEffect(() => {
+    currentKey.current = outputKey;
+    return () => { currentKey.current = null; pendingPrint.current = null; };
+  }, [outputKey]);
+
+  useEffect(() => () => { readId.current++; }, []);
+  useEffect(() => () => { portrait?.bitmap.close(); }, [portrait]);
+  useEffect(() => () => { if (lastOutput) URL.revokeObjectURL(lastOutput.url); }, [lastOutput]);
   useEffect(() => {
-    return () => {
-      portrait?.bitmap.close();
-      if (lastOutput?.url) URL.revokeObjectURL(lastOutput.url);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setLastOutput((output) => output && output.key !== outputKey ? null : output);
+  }, [outputKey]);
 
   const drawCroppedPhoto = useCallback(
     (canvas: HTMLCanvasElement | OffscreenCanvas, outW: number, outH: number, withGuides: boolean) => {
@@ -182,27 +199,39 @@ export function PassportPhotoMaker() {
   const handleFileAccepted = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
+    const request = ++readId.current;
+    readingRef.current = true;
+    setReading(true);
+    setPortrait(null);
     setErrorMsg(null);
-    trackEvent({ name: 'files_added', tool: 'passport-photo-maker', count: 1 });
-    const val = await validateImageFile(file, ['jpeg', 'png', 'webp']);
-    if (!val.valid) {
-      setErrorMsg(val.error || 'Unsupported file.');
-      return;
+    let pendingBitmap: ImageBitmap | null = null;
+    try {
+      const val = await validateImageFile(file, ['jpeg', 'png', 'webp']);
+      if (!val.valid) {
+        // The image validator returns only policy messages for these allowed formats.
+        if (request === readId.current && currentKey.current) setErrorMsg(val.error || 'Unsupported photo format.');
+        return;
+      }
+      const decoded = await decodeImageBlob(file);
+      pendingBitmap = decoded.bitmap;
+      if (request !== readId.current || !currentKey.current) return;
+      const srcImg = bitmapToImageData(decoded.bitmap);
+      setPortrait({ file, bitmap: decoded.bitmap, rgba: srcImg.data, width: decoded.width, height: decoded.height });
+      pendingBitmap = null;
+      setZoom(1.1);
+      setOffsetX(0);
+      setOffsetY(0);
+      setRotationDeg(0);
+      trackEvent({ name: 'files_added', tool: 'passport-photo-maker', count: 1 });
+    } catch {
+      if (request === readId.current && currentKey.current) setErrorMsg('This photo could not be read. Try a complete JPG, PNG or WebP file.');
+    } finally {
+      pendingBitmap?.close();
+      if (request === readId.current) {
+        readingRef.current = false;
+        if (currentKey.current) setReading(false);
+      }
     }
-    const decoded = await decodeImageBlob(file);
-    const srcImg = bitmapToImageData(decoded.bitmap);
-    portrait?.bitmap.close();
-    setPortrait({
-      file,
-      bitmap: decoded.bitmap,
-      rgba: srcImg.data,
-      width: decoded.width,
-      height: decoded.height,
-    });
-    setZoom(1.1);
-    setOffsetX(0);
-    setOffsetY(0);
-    setRotationDeg(0);
   };
 
   /**
@@ -290,16 +319,19 @@ export function PassportPhotoMaker() {
     return blob;
   };
 
-  const exportSingle = async () => {
-    if (!portrait || exporting) return;
+  const exportSingle = async (printing = false) => {
+    if (!portrait || exportBusy.current || readingRef.current) return;
+    exportBusy.current = true;
     setExporting(true);
     setErrorMsg(null);
     try {
       const blob = await renderCleanSingleBlob();
-      if (lastOutput?.url) URL.revokeObjectURL(lastOutput.url);
+      if (currentKey.current !== outputKey || readingRef.current) return;
       const url = URL.createObjectURL(blob);
       const filename = `${presetId}-passport-${targetPixels.width}x${targetPixels.height}.jpg`;
+      if (printing) pendingPrint.current = url;
       setLastOutput({
+        key: outputKey,
         blob,
         url,
         label: `Single photo (${targetPixels.width}×${targetPixels.height} px · ${activeDpi} DPI)`,
@@ -307,18 +339,22 @@ export function PassportPhotoMaker() {
         height: targetPixels.height,
         dpi: activeDpi,
       });
-      triggerBlobDownload(blob, filename);
+      if (!printing) {
+        triggerBlobDownload(blob, filename);
+        trackEvent({ name: 'file_download', tool: 'passport-photo-maker', format: 'jpeg' });
+      }
       trackEvent({ name: 'process_success', tool: 'passport-photo-maker', format: 'jpeg' });
-      trackEvent({ name: 'file_download', tool: 'passport-photo-maker', format: 'jpeg' });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Export failed.');
+      if (currentKey.current === outputKey && !readingRef.current) setErrorMsg(err instanceof Error ? err.message : 'Export failed.');
     } finally {
-      setExporting(false);
+      exportBusy.current = false;
+      if (currentKey.current) setExporting(false);
     }
   };
 
   const exportPrintSheet = async (sheetType: '4x6' | 'a4') => {
-    if (!portrait || exporting) return;
+    if (!portrait || exportBusy.current || readingRef.current) return;
+    exportBusy.current = true;
     setExporting(true);
     setErrorMsg(null);
     try {
@@ -368,10 +404,11 @@ export function PassportPhotoMaker() {
         dpi: 300,
       });
 
-      if (lastOutput?.url) URL.revokeObjectURL(lastOutput.url);
+      if (currentKey.current !== outputKey || readingRef.current) return;
       const url = URL.createObjectURL(blob);
       const count = cols * rows;
       setLastOutput({
+        key: outputKey,
         blob,
         url,
         label: `${sheetType.toUpperCase()} print sheet (${count} photos at ${physicalMm.width}×${physicalMm.height} mm, 300 DPI)`,
@@ -383,18 +420,25 @@ export function PassportPhotoMaker() {
       trackEvent({ name: 'process_success', tool: 'passport-photo-maker', format: `sheet-${sheetType}` });
       trackEvent({ name: 'file_download', tool: 'passport-photo-maker', format: 'jpeg' });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sheet generation failed.');
+      if (currentKey.current === outputKey && !readingRef.current) setErrorMsg(err instanceof Error ? err.message : 'Sheet generation failed.');
     } finally {
-      setExporting(false);
+      exportBusy.current = false;
+      if (currentKey.current) setExporting(false);
     }
   };
 
   const handlePrintActualSize = async () => {
-    if (!portrait) return;
-    if (!lastOutput) {
-      await exportSingle();
+    if (!portrait || readingRef.current || exportBusy.current) return;
+    if (!activeOutput) {
+      await exportSingle(true);
+      return;
     }
-    window.print();
+    try {
+      await printImage.current?.decode();
+      if (currentKey.current === outputKey && !readingRef.current) window.print();
+    } catch {
+      if (currentKey.current === outputKey) setErrorMsg('This output could not be prepared for printing.');
+    }
   };
 
   return (
@@ -685,7 +729,7 @@ export function PassportPhotoMaker() {
           <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={!portrait || exporting}
+              disabled={!portrait || reading || exporting}
               onClick={() => void exportSingle()}
               className="tool-btn tool-btn--primary"
               data-testid="passport-export-single"
@@ -696,7 +740,7 @@ export function PassportPhotoMaker() {
 
             <button
               type="button"
-              disabled={!portrait || exporting}
+              disabled={!portrait || reading || exporting}
               onClick={() => void exportPrintSheet('4x6')}
               className="tool-btn tool-btn--secondary"
               data-testid="passport-export-4x6"
@@ -707,7 +751,7 @@ export function PassportPhotoMaker() {
 
             <button
               type="button"
-              disabled={!portrait || exporting}
+              disabled={!portrait || reading || exporting}
               onClick={() => void exportPrintSheet('a4')}
               className="tool-btn tool-btn--secondary"
               data-testid="passport-export-a4"
@@ -718,7 +762,7 @@ export function PassportPhotoMaker() {
 
             <button
               type="button"
-              disabled={!portrait || exporting}
+              disabled={!portrait || reading || exporting}
               onClick={() => void handlePrintActualSize()}
               className="tool-btn tool-btn--secondary"
             >
@@ -727,28 +771,36 @@ export function PassportPhotoMaker() {
             </button>
           </div>
 
-          {lastOutput && (
+          {reading && <p role="status" className="text-sm">Opening photo…</p>}
+          {activeOutput && (
             <div
               className="tool-alert-success p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2"
               data-testid="passport-output-info"
             >
               <span>
-                {lastOutput.label} · <strong>{formatBytes(lastOutput.blob.size)}</strong>
+                {activeOutput.label} · <strong>{formatBytes(activeOutput.blob.size)}</strong>
               </span>
               <span style={{ color: 'var(--accent-text)' }}>
-                {lastOutput.width}×{lastOutput.height} px · {lastOutput.dpi} DPI
+                {activeOutput.width}×{activeOutput.height} px · {activeOutput.dpi} DPI
               </span>
             </div>
           )}
 
-          {lastOutput && (
+          {activeOutput && (
             <div className="hidden print:block fixed inset-0 bg-white p-0 m-0">
               <img
-                src={lastOutput.url}
+                ref={printImage}
+                src={activeOutput.url}
+                onLoad={() => {
+                  if (pendingPrint.current === activeOutput.url && currentKey.current === outputKey) {
+                    pendingPrint.current = null;
+                    window.print();
+                  }
+                }}
                 alt="Printable passport photo"
                 style={{
-                  width: lastOutput.label.includes('4X6') ? '6in' : lastOutput.label.includes('A4') ? '210mm' : `${physicalMm.width}mm`,
-                  height: lastOutput.label.includes('4X6') ? '4in' : lastOutput.label.includes('A4') ? '297mm' : `${physicalMm.height}mm`,
+                  width: activeOutput.label.includes('4X6') ? '6in' : activeOutput.label.includes('A4') ? '210mm' : `${physicalMm.width}mm`,
+                  height: activeOutput.label.includes('4X6') ? '4in' : activeOutput.label.includes('A4') ? '297mm' : `${physicalMm.height}mm`,
                   objectFit: 'contain',
                 }}
               />
