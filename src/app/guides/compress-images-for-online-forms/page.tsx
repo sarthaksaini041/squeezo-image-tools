@@ -10,7 +10,7 @@ import { pageMetadata, siteUrl } from '@/lib/seo';
 
 const title = 'How to Compress a Photo for an Online Form';
 const description =
-  'Prepare a photo or signature for an online application: check the format, pixel size and KB limits, compress to 20 KB or 50 KB, and fix "file too large" or "too small" errors.';
+  'Prepare a photo or signature for an online form: crop to the right pixels, fit its KB range, and check the final file size and DPI before upload.';
 
 export const metadata = pageMetadata(FORM_IMAGE_GUIDE_PATH, `${title} | Squeezo`, description);
 
@@ -29,7 +29,7 @@ export default function FormImageGuide() {
     headline: title,
     description,
     mainEntityOfPage: url,
-    dateModified: '2026-11-30',
+    dateModified: '2026-12-05',
     publisher: { '@type': 'Organization', name: 'Squeezo', logo: { '@type': 'ImageObject', url: siteUrl('/squeezo-logo.png') } },
   };
 
@@ -38,7 +38,7 @@ export default function FormImageGuide() {
       path={FORM_IMAGE_GUIDE_PATH}
       crumb="Photo upload guide"
       title="How to compress a photo for an online form"
-      lead="A file can be under the size limit and still be rejected if its format or dimensions are wrong. Check these three things, in this order, before you upload."
+      lead="A file can be under the size limit and still be rejected if its format or dimensions are wrong. Here’s the order to prepare and check the file before you upload."
       after={jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
     >
       <h2>1. Read the form’s requirements</h2>
@@ -52,7 +52,6 @@ export default function FormImageGuide() {
       <ol>
         <li>Use <Link href="/tools/crop-image/">Crop image</Link> to remove extra background and match the required shape.</li>
         <li>Set the exact width and height in the <Link href="/tools/image-resizer/">image resizer</Link>.</li>
-        <li>If the form asks for a DPI value, such as 200 DPI, set it with the <Link href="/tools/change-image-dpi/">DPI changer</Link>. It does not change the pixels.</li>
       </ol>
 
       <h2>3. Compress to the size limit</h2>
@@ -66,7 +65,9 @@ export default function FormImageGuide() {
         <li>Zoom in on the face or signature strokes in the preview and check the final size before downloading.</li>
       </ol>
 
-      <p>Already have a file ready? <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>Check its format, bytes and dimensions</Link> before submitting.</p>
+      <h2>4. Set DPI last, if your form asks for it</h2>
+      <p>Compression can change the DPI stored in the image without changing its pixel dimensions. After cropping, resizing and compressing, open the final JPG or PNG in the <Link href="/tools/change-image-dpi/">DPI changer</Link> to check or set the required DPI. Then check the updated file size again. If it exceeds the limit, compress with a little room below the cap, set DPI again, and recheck both.</p>
+      <p>Before submitting, <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>check the format, exact bytes and pixel dimensions</Link> of the file you’ll actually upload.</p>
 
       <h2>Fixing common upload errors</h2>
       <h3>“File size exceeds the limit” even though it is under</h3>
