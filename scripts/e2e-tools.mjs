@@ -1139,7 +1139,27 @@ async function run() {
 
     // TOOL 17: DPI changer writes JPEG and PNG density without touching pixels.
     await page.goto(`${baseUrl}/tools/change-image-dpi/`, { waitUntil: 'networkidle' });
+    const dpiField = page.getByRole('spinbutton', { name: 'DPI', exact: true });
+    await dpiField.fill('299.5');
+    assert.equal(await dpiField.getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.getByTestId('file-input').isDisabled(), true);
     await page.getByRole('button', { name: '200', exact: true }).click();
+    const dpiCheck = page.getByLabel('Choose image to check DPI');
+    await page.getByText('Check an image’s current DPI').click();
+    await dpiCheck.setInputFiles({
+      name: 'original-240-dpi.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await sharp(fixtures.gpsJpg).resize(480, 240).withMetadata({ density: 240 }).jpeg().toBuffer(),
+    });
+    await page.getByText('Stored DPI: 240', { exact: true }).waitFor();
+    await page.getByText('Approximate print size: 2.00 × 1.00 in', { exact: true }).waitFor();
+    await dpiCheck.setInputFiles(fixtures.alphaPng);
+    await page.getByText('No DPI is stored. Print size depends on your print settings.', { exact: true }).waitFor();
+    await dpiCheck.setInputFiles(fixtures.corruptJpg);
+    await page.getByText('Choose a valid JPG or PNG within the 100 MB limit.', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Stored dimensions:', { exact: false }).count(), 0);
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0, 'Inspection must not create an export');
+
     await page.getByTestId('file-input').setInputFiles([fixtures.gpsJpg, fixtures.alphaPng]);
     await page.getByTestId('download-single-btn').nth(1).waitFor({ timeout: 30000 });
     for (const [index, fixture] of [fixtures.gpsJpg, fixtures.alphaPng].entries()) {
@@ -1152,7 +1172,15 @@ async function run() {
       assert.ok(a.equals(b), `${fixture} pixels must be unchanged`);
       assert.ok(index === 0 ? meta.format === 'jpeg' : meta.format === 'png');
     }
-    await page.getByText(/Prints at .* cm/).first().waitFor();
+    await page.getByText(/Print size: .* cm/).first().waitFor();
+    await page.getByTestId('file-input').setInputFiles(fixtures.alphaWebp);
+    await page.getByText(/Converted to JPG\. Verified 200 DPI\./).waitFor({ timeout: 30000 });
+    const convertedRow = page.getByTestId('batch-item').filter({ hasText: path.basename(fixtures.alphaWebp) });
+    const [convertedDownload] = await Promise.all([page.waitForEvent('download'), convertedRow.getByTestId('download-single-btn').click()]);
+    const convertedFile = await readDownloadBuffer(convertedDownload);
+    const convertedMeta = await sharp(convertedFile.buffer).metadata();
+    assert.equal(convertedMeta.format, 'jpeg');
+    assert.equal(convertedMeta.density, 200);
     console.log('Tool 17 (DPI changer JPEG + PNG at 200 DPI, pixels unchanged): OK');
 
     // TOOL 18: Crop to 1:1, rotate, and exact output size.

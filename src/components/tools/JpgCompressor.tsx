@@ -69,6 +69,7 @@ export function JpgCompressor() {
                     outputWidth: res.width,
                     outputHeight: res.height,
                     meta: {
+                      note: keptOriginal ? 'Original kept, so no quality change was applied.' : `Compressed at ${Math.round(q * 100)}% quality.`,
                       encoder: keptOriginal ? 'Original passthrough' : res.encoder === 'mozjpeg-wasm' ? 'MozJPEG progressive' : 'JPEG',
                       ...(warn ? { warning: warn } : {}),
                     },
@@ -112,16 +113,25 @@ export function JpgCompressor() {
 
   return (
     <div className="space-y-6">
+      <DropZone
+        accept="image/jpeg,.jpg,.jpeg"
+        multiple
+        allowedFormats={['jpeg']}
+        formatHint="JPG / JPEG files"
+        disabled={isProcessing}
+        onFilesAccepted={handleFilesAccepted}
+      />
+
       <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-4 space-y-2">
           <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
             Compression preset
           </span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setAutoMode(true)} className={`tool-chip ${autoMode ? 'is-active' : ''}`}>
+            <button type="button" onClick={() => setAutoMode(true)} aria-pressed={autoMode} className={`tool-chip ${autoMode ? 'is-active' : ''}`}>
               Auto (82%)
             </button>
-            <button type="button" onClick={() => setAutoMode(false)} className={`tool-chip ${!autoMode ? 'is-active' : ''}`}>
+            <button type="button" onClick={() => setAutoMode(false)} aria-pressed={!autoMode} className={`tool-chip ${!autoMode ? 'is-active' : ''}`}>
               Custom quality
             </button>
           </div>
@@ -156,15 +166,6 @@ export function JpgCompressor() {
           )}
         </div>
       </div>
-
-      <DropZone
-        accept="image/jpeg,.jpg,.jpeg"
-        multiple
-        allowedFormats={['jpeg']}
-        formatHint="JPG / JPEG files"
-        disabled={isProcessing}
-        onFilesAccepted={handleFilesAccepted}
-      />
 
       <BatchQueue
         toolSlug="jpg-compressor"

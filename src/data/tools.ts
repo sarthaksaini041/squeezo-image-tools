@@ -154,9 +154,9 @@ export const TOOLS: ToolDefinition[] = [
     shortName: 'JPG Compressor',
     cardSummary: 'Reduce JPG file size for email, websites and sharing.',
     category: 'compress',
-    seoTitle: 'JPG Compressor: Reduce JPEG File Size Online | Squeezo',
+    seoTitle: 'Compress JPG Online, Keep Original Dimensions | Squeezo',
     seoDescription:
-      'Compress JPG and JPEG photos in bulk with a quality slider and before-and-after preview. Free, no sign-up, and your photos stay on your device.',
+      'Make JPG photos smaller without resizing them. Compare image quality before downloading individual files or a ZIP. Free and processed on your device.',
     h1: 'Compress JPG images',
     intro: 'Make JPG photos smaller with a quality slider, compare the result with the original, and download them all at once.',
     keywords: [
@@ -185,7 +185,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Can I compress many photos at once?',
-        answer: 'Yes. Add as many JPG files as you like and download them together as one ZIP file.',
+        answer: 'Yes. Add up to 50 JPG files at a time, then download the finished images together as one ZIP file.',
       },
       PRIVACY_FAQ,
     ],

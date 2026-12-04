@@ -20,7 +20,7 @@ export type SimpleProcessor = (file: File, signal: AbortSignal) => Promise<Simpl
 
 /**
  * Queue state for tools that turn each input file into one output file.
- * `process` is read from a ref, so new settings apply to the next run without re-creating callbacks.
+ * Snapshot the settings at the beginning of each run so a batch stays consistent.
  */
 export function useSimpleBatch(toolSlug: string, process: SimpleProcessor) {
   const [items, setItems] = useState<BatchItemResult[]>([]);
@@ -37,13 +37,15 @@ export function useSimpleBatch(toolSlug: string, process: SimpleProcessor) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setIsProcessing(true);
+    const processBatchItem = processRef.current;
 
     await runBatchWithConcurrency(
       batch,
       async (item) => {
         setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 'processing', error: undefined } : x)));
         const start = performance.now();
-        const result = await processRef.current(item.originalFile, ctrl.signal);
+        const result = await processBatchItem(item.originalFile, ctrl.signal);
+        ctrl.signal.throwIfAborted();
         trackEvent({ name: 'process_success', tool: toolSlug, durationMs: Math.round(performance.now() - start) });
         return result;
       },
