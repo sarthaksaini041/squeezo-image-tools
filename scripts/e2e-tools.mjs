@@ -1149,17 +1149,62 @@ async function run() {
     assert.deepEqual([meta15.width, meta15.height], [src15.width, src15.height]);
     console.log('Tool 15 (JPG to PNG): OK');
 
-    // TOOL 16: Increase size in KB pads to the exact byte target without changing pixels.
+    // TOOL 16: Preserve legacy KB and support decimal form sizes without re-encoding JPEG pixels.
     await page.goto(`${baseUrl}/tools/increase-image-size-in-kb/`, { waitUntil: 'networkidle' });
-    await page.getByLabel('Target size').fill('30');
-    await page.getByTestId('file-input').setInputFiles(fixtures.sigJpg);
-    await page.getByTestId('download-single-btn').waitFor({ timeout: 30000 });
-    const [dl16] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-single-btn').click()]);
-    const res16 = await readDownloadBuffer(dl16);
-    assert.equal(res16.buffer.length, 30 * 1024, 'Output must be exactly 30 KB');
-    const [a16, b16] = await Promise.all([sharp(res16.buffer).raw().toBuffer(), sharp(fixtures.sigJpg).raw().toBuffer()]);
-    assert.ok(a16.equals(b16), 'Padded JPG must decode to identical pixels');
-    console.log(`Tool 16 (Increase KB exact ${res16.buffer.length} bytes, identical pixels): OK`);
+    const nativeJpg = await fs.readFile(fixtures.smallJpg);
+    const originalPixels = await sharp(nativeJpg).raw().toBuffer();
+    const originalMeta = await sharp(nativeJpg).metadata();
+    assert.equal(await page.getByRole('radio', { name: '1 KB = 1,024 bytes', exact: true }).isChecked(), true);
+    await page.getByText('Target: 20,480 bytes. Larger JPGs are left unchanged.').waitFor();
+    await page.getByTestId('file-input').setInputFiles(fixtures.smallJpg);
+    const increaseDownload = page.getByTestId('download-single-btn');
+    const downloadPaddedJpg = async (size) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), increaseDownload.click()]);
+      const { buffer } = await readDownloadBuffer(download);
+      assert.equal(buffer.length, size);
+      assert.ok((await sharp(buffer).raw().toBuffer()).equals(originalPixels));
+      const { width, height } = await sharp(buffer).metadata();
+      assert.deepEqual([width, height], [originalMeta.width, originalMeta.height]);
+      return buffer;
+    };
+    const binary20 = await downloadPaddedJpg(20_480);
+    await page.getByRole('radio', { name: '1 KB = 1,000 bytes (decimal)', exact: true }).check();
+    await page.getByRole('button', { name: 'Apply 20,000 bytes to all', exact: true }).click();
+    await page.getByText('Increased to 20,000 bytes. JPG pixels unchanged.', { exact: true }).waitFor();
+    const decimal20 = await downloadPaddedJpg(20_000);
+    await page.getByTestId('file-input').setInputFiles({ name: 'larger.jpg', mimeType: 'image/jpeg', buffer: binary20 });
+    const largerRow = page.getByTestId('batch-item').filter({ hasText: 'larger.jpg' });
+    await largerRow.getByText(/already above the 20,000 bytes target/).waitFor();
+    const [kept] = await Promise.all([page.waitForEvent('download'), largerRow.getByTestId('download-single-btn').click()]);
+    assert.ok((await readDownloadBuffer(kept)).buffer.equals(binary20));
+
+    await page.goto(`${baseUrl}/guides/compress-images-for-online-forms/`, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: 'increase a JPG using decimal KB', exact: true }).click();
+    await page.waitForURL((url) => url.hash === '#decimal-kb' && url.pathname.replace(/\/$/, '') === '/tools/increase-image-size-in-kb');
+    await page.getByText('Target: 20,000 bytes. Larger JPGs are left unchanged.').waitFor();
+    assert.equal(await page.getByRole('radio', { name: '1 KB = 1,000 bytes (decimal)', exact: true }).isChecked(), true);
+
+    await page.goto(`${baseUrl}/tools/compress-image-to-kb/20-kb/`, { waitUntil: 'networkidle' });
+    await page.getByText('Check a photo for your form', { exact: true }).click();
+    await page.getByLabel('Minimum KB (optional)').fill('10');
+    const strictCheck = page.getByTestId('photo-check-file');
+    const asExactJpg = (size) => {
+      const comment = Buffer.alloc(size - nativeJpg.length);
+      comment.set([0xff, 0xfe]);
+      comment.writeUInt16BE(comment.length - 2, 2);
+      return Buffer.concat([nativeJpg.subarray(0, 2), comment, nativeJpg.subarray(2)]);
+    };
+    for (const [buffer, message] of [
+      [asExactJpg(9_999), 'Below the minimum of 10,000 bytes.'],
+      [asExactJpg(10_000), 'Matches the settings you entered.'],
+      [decimal20, 'Matches the settings you entered.'],
+      [binary20, 'Above the maximum of 20,000 bytes.'],
+    ]) {
+      await strictCheck.setInputFiles({ name: 'compare-form-bytes.jpg', mimeType: 'image/jpeg', buffer });
+      await page.getByText(`JPG · ${buffer.length.toLocaleString('en-US')} bytes`, { exact: false }).waitFor();
+      await page.getByText(message, { exact: true }).waitFor();
+    }
+    console.log('Tool 16 (both exact KB units, original pixels, guide mode and strict form boundaries): OK');
 
     // TOOL 17: DPI changer writes JPEG and PNG density without touching pixels.
     await page.goto(`${baseUrl}/tools/change-image-dpi/`, { waitUntil: 'networkidle' });
