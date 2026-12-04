@@ -419,12 +419,21 @@ async function run() {
     await page.getByText('The form needs JPG, but this file is PNG.', { exact: true }).waitFor();
     await page.getByLabel('Exact height in px (optional)').fill('125');
     await page.getByText('Height must be 125 px.', { exact: true }).waitFor();
+    const rotatedPreflight = await sharp(photo).resize(100, 120).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    await page.getByTestId('photo-check-file').setInputFiles({
+      name: 'rotated.jpg', mimeType: 'image/jpeg', buffer: rotatedPreflight,
+    });
+    await page.getByText(`JPG · ${rotatedPreflight.length.toLocaleString('en-US')} bytes · 100 × 120 px`, { exact: true }).waitFor();
     await page.getByTestId('photo-check-file').setInputFiles({
       name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
     });
     await page.getByText(/This image could not be read|decoded/).waitFor();
     assert.equal(await page.getByTestId('photo-check-result').count(), 0);
-    console.log('Read-only photo preflight, genuine format, exact limits, dimensions, and corrupt-file feedback: OK');
+    await page.goto(`${baseUrl}/guides/compress-images-for-online-forms/`, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: 'Check its format, bytes and dimensions', exact: true }).click();
+    await page.waitForURL('**/tools/compress-image-to-kb/#form-photo-check');
+    await page.getByText('Choose a photo to check', { exact: true }).waitFor();
+    console.log('Read-only photo preflight, genuine format, exact limits, rotated dimensions, guide accessibility, and corrupt-file feedback: OK');
 
 
     const mobile = await browser.newContext({

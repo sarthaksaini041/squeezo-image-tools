@@ -52,7 +52,6 @@ export function ExactKbCompressor({ initialSettings }: {
   const checkingRef = useRef(false);
   const previewRef = useRef<HTMLDialogElement>(null);
   const photoCheckRef = useRef<HTMLDetailsElement>(null);
-  const [showPhotoCheck, setShowPhotoCheck] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formatsRef = useRef(new WeakMap<File, DetectedFormat>());
   const abortRef = useRef<AbortController | null>(null);
@@ -521,10 +520,9 @@ export function ExactKbCompressor({ initialSettings }: {
         }}
       />
 
-      <details id="form-photo-check" ref={photoCheckRef} className="site-disclosure"
-        onToggle={(event) => { if (event.currentTarget.open) setShowPhotoCheck(true); }}>
+      <details id="form-photo-check" ref={photoCheckRef} className="site-disclosure">
         <summary>Check a photo for your form</summary>
-        {showPhotoCheck && <PhotoPreflight maxBytes={invalidTarget ? undefined : byteLimit} strict={strictFormLimit} format={outputFormat} />}
+        <PhotoPreflight maxBytes={invalidTarget ? undefined : byteLimit} strict={strictFormLimit} format={outputFormat} />
       </details>
 
       <dialog
