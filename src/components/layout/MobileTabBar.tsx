@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRightLeft, FoldVertical, House, LayoutGrid, Wand2, type LucideIcon } from 'lucide-react';
+import { FoldVertical, House, LayoutGrid, PackageCheck, Wand2, type LucideIcon } from 'lucide-react';
 import { KB_COMPRESSOR_PATH, TOOLS_PATH } from '@/data/site';
 import { TOOLS, type ToolCategory } from '@/data/tools';
 
@@ -11,9 +11,9 @@ interface Tab { href: string; label: string; icon: LucideIcon; categories?: Tool
 const TABS: Tab[] = [
   { href: '/', label: 'Home', icon: House },
   { href: KB_COMPRESSOR_PATH, label: 'Compress', icon: FoldVertical, categories: ['compress'] },
+  { href: '/tools/application-kit/', label: 'Forms', icon: PackageCheck, categories: ['documents'] },
   { href: `${TOOLS_PATH}#cat-edit`, label: 'Edit', icon: Wand2, categories: ['edit', 'effects'] },
-  { href: `${TOOLS_PATH}#cat-convert`, label: 'Convert', icon: ArrowRightLeft, categories: ['convert'] },
-  { href: TOOLS_PATH, label: 'All tools', icon: LayoutGrid, categories: ['documents'] },
+  { href: TOOLS_PATH, label: 'All tools', icon: LayoutGrid, categories: ['convert'] },
 ];
 
 /** App-style bottom navigation, shown on phones only (see .mobile-tabbar in globals.css). */

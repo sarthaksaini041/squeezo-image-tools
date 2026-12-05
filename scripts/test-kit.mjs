@@ -300,7 +300,8 @@ function syntheticFace({ cx, cy, H, tiltDeg = 0, turn = 0 }) {
   assert.equal(kit.route, KIT_BUILDER_PATH);
   assert.equal(checker.category, 'documents');
   assert.equal(kit.category, 'documents');
-  assert.ok(TOOLS.indexOf(kit) === TOOLS.length - 1 && TOOLS.indexOf(checker) === TOOLS.length - 2, 'appended at the end');
+  const forms = TOOLS.filter((t) => t.category === 'documents');
+  assert.ok(forms[0] === kit && forms[2] === checker, 'Kit Builder leads the forms group, Photo Checker third');
   for (const tool of [checker, kit]) {
     for (const slug of tool.relatedSlugs) assert.ok(TOOLS.some((t) => t.slug === slug), `${tool.slug} related ${slug}`);
   }

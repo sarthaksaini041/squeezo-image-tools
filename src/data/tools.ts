@@ -40,7 +40,7 @@ export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; descripti
   { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, rotate, merge and clean up photos.' },
   { id: 'effects', label: 'Photo effects', description: 'Remove backgrounds, add watermarks, blur details, apply filters and pick colors.' },
   { id: 'convert', label: 'Convert', description: 'Change an image to JPG, PNG, WebP, PDF or ICO.' },
-  { id: 'documents', label: 'Forms & ID photos', description: 'Passport photos and signatures sized for applications.' },
+  { id: 'documents', label: 'Forms & ID photos', description: 'Build a complete upload kit, read a notice’s rules, check photos and size signatures for applications.' },
 ];
 
 const PRIVACY_FAQ: ToolFaq = {
@@ -1377,5 +1377,14 @@ export const TOOLS: ToolDefinition[] = [
     relatedSlugs: ['photo-checker', 'signature-resizer', 'passport-photo-maker', 'image-to-pdf'],
   },
 ];
+
+// The form tools lead their group: the Kit Builder first, then the tools that feed it.
+const FEATURED_ORDER = ['application-kit', 'form-notice-reader', 'photo-checker'];
+const originalIndex = new Map(TOOLS.map((tool, index) => [tool.slug, index]));
+const rank = (slug: string) => {
+  const featured = FEATURED_ORDER.indexOf(slug);
+  return featured >= 0 ? featured - FEATURED_ORDER.length : originalIndex.get(slug)!;
+};
+TOOLS.sort((a, b) => rank(a.slug) - rank(b.slug));
 
 export const TOOL_MAP: Record<string, ToolDefinition> = Object.fromEntries(TOOLS.map((t) => [t.slug, t]));
