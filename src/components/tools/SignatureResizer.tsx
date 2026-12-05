@@ -204,6 +204,7 @@ function processSignatureCropToRgba(
 
 export function SignatureResizer() {
   const [presetId, setPresetId] = useState<string>(SIGNATURE_PRESETS[0].id);
+  const [presetDimensions, setPresetDimensions] = useState<Record<string, { width: number; height: number }>>({});
   const [customW, setCustomW] = useState(140);
   const [customH, setCustomH] = useState(60);
   const [customMinKb, setCustomMinKb] = useState(10);
@@ -235,14 +236,19 @@ export function SignatureResizer() {
     presetId === 'custom' ? null : SIGNATURE_PRESETS.find((s) => s.id === presetId) || SIGNATURE_PRESETS[0];
 
   const validDimension = (v: number) => Number.isInteger(v) && v >= 20 && v <= 4000;
-  const targetW = activePreset?.widthPx ?? (validDimension(customW) ? customW : 140);
-  const targetH = activePreset?.heightPx ?? (validDimension(customH) ? customH : 60);
+  const sscStarter = activePreset?.id === 'ssc-signature';
+  const neetStarter = activePreset?.id === 'nta-neet-signature';
+  const editable = sscStarter || neetStarter;
+  const editorWidth = presetDimensions[presetId]?.width ?? activePreset?.widthPx ?? customW;
+  const editorHeight = presetDimensions[presetId]?.height ?? activePreset?.heightPx ?? customH;
+  const targetW = validDimension(editorWidth) ? editorWidth : 140;
+  const targetH = validDimension(editorHeight) ? editorHeight : 60;
   const minKb = activePreset ? activePreset.minKb : customMinKb;
   const maxKb = activePreset ? activePreset.maxKb : customMaxKb;
-  const activeDpi = activePreset?.dimensionRuleNote.includes('300') ? 300 : 200;
+  const activeDpi = sscStarter || activePreset?.dimensionRuleNote.includes('300') ? 300 : 200;
 
   const ruleRange = signatureByteRange(minKb, maxKb, Boolean(activePreset));
-  const validSettings = Boolean(activePreset) || (
+  const validSettings = activePreset ? (!editable || (validDimension(editorWidth) && validDimension(editorHeight))) : (
     validDimension(customW) && validDimension(customH) &&
     Number.isFinite(minKb) && Number.isFinite(maxKb) && minKb >= 1 && maxKb >= minKb && maxKb <= 5000 &&
     ruleRange.minBytes <= ruleRange.maxBytes
@@ -459,11 +465,11 @@ export function SignatureResizer() {
                   <div>
                     <span style={{ color: 'var(--muted)' }}>{activePreset.dimensionIsEditorDefaultOnly ? 'Editor output:' : 'Export dimensions:'}</span>{' '}
                     <strong className="font-mono">
-                      {activePreset.widthPx}×{activePreset.heightPx} px
+                      {targetW}×{targetH} px
                     </strong>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--muted)' }}>KB limits:</span>{' '}
+                    <span style={{ color: 'var(--muted)' }}>{sscStarter ? 'CGL 2026 example:' : 'KB limits:'}</span>{' '}
                     <strong className="font-mono" style={{ color: 'var(--accent-text)' }}>
                       {activePreset.minKb} KB – {activePreset.maxKb} KB
                     </strong>
@@ -473,11 +479,36 @@ export function SignatureResizer() {
                     <strong>{activePreset.acceptedFormats.join(' / ')}</strong>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--muted)' }}>Export DPI:</span> <strong>{activeDpi} DPI</strong>
+                    <span style={{ color: 'var(--muted)' }}>{editable ? 'Editor export DPI:' : 'Export DPI:'}</span> <strong>{activeDpi} DPI</strong>
                   </div>
                 </div>
                 {activePreset.dimensionIsEditorDefaultOnly && (
-                  <p className="m-0" style={{ color: 'var(--muted)' }}>The export dimensions are an editor default, not an NTA upload rule.</p>
+                  <p className="m-0" style={{ color: 'var(--muted)' }}>
+                    {sscStarter ? '709 × 236 px is an editable starting size, not an SSC upload rule.'
+                      : neetStarter ? 'NEET UG 2026 does not specify signature pixel dimensions. These are editable Squeezo defaults.'
+                        : 'The export dimensions are an editor default, not an NTA upload rule.'}
+                  </p>
+                )}
+                {editable && (
+                  <div className="tool-grid grid-cols-2 gap-2">
+                    {([
+                      ['width', 'Editor width (px)', editorWidth],
+                      ['height', 'Editor height (px)', editorHeight],
+                    ] as const).map(([axis, label, value]) => (
+                      <label key={axis} className="min-w-0 grid gap-1">
+                        {label}
+                        <input type="number" inputMode="numeric" min={20} max={4000} step={1} value={Number.isFinite(value) ? value : ''}
+                          className="tool-input min-w-0"
+                          onChange={(e) => {
+                            const next = e.currentTarget.valueAsNumber;
+                            setPresetDimensions((all) => ({
+                              ...all,
+                              [presetId]: { width: editorWidth, height: editorHeight, [axis]: next },
+                            }));
+                          }} />
+                      </label>
+                    ))}
+                  </div>
                 )}
                 <details className="border-t border-black/10">
                   <summary className="py-2 cursor-pointer">Photo and ink requirements</summary>
@@ -495,6 +526,7 @@ export function SignatureResizer() {
                       Official source: {activePreset.officialSourceName}
                       <ExternalLink size={12} />
                     </a>
+                    {sscStarter && <a href="https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_adv_cgl_2026.pdf#page=71" target="_blank" rel="noopener noreferrer" className="block underline">Annexure IV walk-through (page 71)</a>}
                   </div>
                 </details>
               </div>
@@ -566,7 +598,7 @@ export function SignatureResizer() {
             accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
             multiple={false}
             allowedFormats={['jpeg', 'png', 'webp']}
-            formatHint="Upload signature photograph (black/blue ink on paper)"
+            formatHint="JPG, PNG or WebP signature photo"
             disabled={exporting || loading}
             onFilesAccepted={(files, formats) => void handleFileAccepted(files, formats)}
           />
