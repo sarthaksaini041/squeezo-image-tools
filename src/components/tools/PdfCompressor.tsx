@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileText, Upload, X } from 'lucide-react';
-import { compressPdfToTarget, PdfCompressError, type CompressPdfResult } from '@/lib/pdf/compress';
+// The PDF engine (pdf-lib, pdf.js) loads only when a file is compressed, keeping the page light.
+import type { CompressPdfResult } from '@/lib/pdf/compress';
 import { triggerBlobDownload } from '@/lib/image-engine/download';
 import { trackEvent } from '@/lib/analytics';
 
@@ -30,7 +31,7 @@ function formatSize(bytes: number, unit: KbUnit) {
 }
 
 function describeError(error: unknown): string {
-  if (error instanceof PdfCompressError) return error.message;
+  if (error instanceof Error && error.name === 'PdfCompressError') return error.message;
   if ((error as Error)?.name === 'AbortError') return 'Cancelled.';
   return 'Something went wrong while compressing this file. Try a smaller PDF or another browser.';
 }
@@ -122,6 +123,7 @@ export function PdfCompressor() {
     setBusy(true); setError(null); setResult(null); setProgress(0);
     const started = performance.now();
     try {
+      const { compressPdfToTarget } = await import('@/lib/pdf/compress');
       const data = await compressPdfToTarget(file, {
         targetBytes, grayscale, signal: controller.signal, onProgress: setProgress,
       });
