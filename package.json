@@ -8,10 +8,11 @@
     "start": "npx serve out",
     "lint": "tsc --noEmit",
     "test:engine": "tsx scripts/test-engine.mjs",
+    "test:notice": "tsx scripts/test-notice-parser.mjs",
     "test:e2e": "node scripts/e2e-tools.mjs",
     "benchmark": "node scripts/benchmark-codecs.mjs",
-    "predev": "node scripts/copy-background-runtime.mjs",
-    "prebuild": "node scripts/copy-background-runtime.mjs"
+    "predev": "node scripts/copy-background-runtime.mjs && node scripts/copy-pdf-runtime.mjs",
+    "prebuild": "node scripts/copy-background-runtime.mjs && node scripts/copy-pdf-runtime.mjs"
   },
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",
@@ -25,6 +26,7 @@
     "next": "^15.3.0",
     "onnxruntime-web": "1.23.2",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "upng-js": "^2.1.0"
