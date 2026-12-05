@@ -3,11 +3,13 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   replaceFileExtension,
+  detectExifOrientationFromBlob,
   runBatchWithConcurrency,
   runImageTask,
   validateImageFile,
   type BatchItemResult,
 } from '@/lib/image-engine';
+import { Checkbox } from '@/components/ui';
 import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
@@ -17,6 +19,7 @@ import { CompareSlider } from './shared/CompareSlider';
 export function JpgCompressor() {
   const [autoMode, setAutoMode] = useState(true);
   const [quality, setQuality] = useState(82);
+  const [keepDpi, setKeepDpi] = useState(false);
   const [items, setItems] = useState<BatchItemResult[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -24,7 +27,7 @@ export function JpgCompressor() {
 
   const effectiveQuality = autoMode ? 0.82 : quality / 100;
 
-  const processBatch = useCallback(async (batch: BatchItemResult[], q: number) => {
+  const processBatch = useCallback(async (batch: BatchItemResult[], q: number, preserveDpi: boolean) => {
     if (batch.length === 0) return;
     abortRef.current?.abort();
     const ctrl = new AbortController();
@@ -44,17 +47,41 @@ export function JpgCompressor() {
           ctrl.signal
         );
         trackEvent({ name: 'process_success', tool: 'jpg-compressor', format: 'jpeg', durationMs: Math.round(performance.now() - start) });
-        return res;
+        if (!preserveDpi) {
+          const keptOriginal = res.blob.size > item.originalFile.size;
+          return { ...res, blob: keptOriginal ? item.originalFile : res.blob, keptOriginal, densityNote: '', protectedOutput: false };
+        }
+
+        const { clearJfifDensity, readDpi, readJpegDpiForCopy, writeJpegDpi } = await import('@/lib/image-engine/dpi');
+        const { stripJpegMetadataBytes } = await import('@/lib/image-engine/metadata');
+        const source = readJpegDpiForCopy(new Uint8Array(await item.originalFile.slice(0, 1_048_576).arrayBuffer()));
+        const orientation = await detectExifOrientationFromBlob(item.originalFile);
+        const swap = orientation >= 5 && orientation <= 8;
+        const x = swap ? source.y : source.x;
+        const y = swap ? source.x : source.y;
+        const known = [source.x, source.y].every((axis) => Number.isInteger(axis) && axis >= 1 && axis <= 65535);
+        const clean = stripJpegMetadataBytes(new Uint8Array(await res.blob.arrayBuffer()), {
+          stripExifGps: true, stripXmp: true, stripIptc: true, stripIcc: false, stripComments: true,
+        });
+        const bytes = known ? writeJpegDpi(clean, x, y) : clearJfifDensity(clean);
+        const output = readDpi(bytes, { requireBothAxes: true });
+        if (known ? output.x !== x || output.y !== y : output.source !== 'none') {
+          throw new Error('The exported JPG resolution could not be verified.');
+        }
+        const inputDpi = x === y ? `${x}` : `${x} × ${y}`;
+        const densityNote = known ? `Stored DPI kept: ${inputDpi}.` : 'No unambiguous stored DPI found; none was added.';
+        return { ...res, blob: new Blob([bytes], { type: 'image/jpeg' }), keptOriginal: false, densityNote, protectedOutput: true };
       },
       {
         signal: ctrl.signal,
         onItemComplete: (idx, res) => {
           const item = batch[idx];
-          const keptOriginal = res.blob.size > item.originalFile.size;
-          const finalBlob = keptOriginal ? item.originalFile : res.blob;
+          const { keptOriginal, blob: finalBlob } = res;
           const warn = keptOriginal
-            ? 'Original JPEG is already smaller than this quality setting; kept original bytes.'
-            : undefined;
+            ? 'Original JPEG is already smaller than this quality setting; original bytes and any embedded metadata such as EXIF or GPS were kept.'
+            : res.protectedOutput && finalBlob.size > item.originalFile.size
+              ? 'The output is larger; the original was not restored because it can contain other metadata.'
+              : undefined;
           setItems((prev) =>
             prev.map((x) =>
               x.id === item.id
@@ -69,7 +96,7 @@ export function JpgCompressor() {
                     outputWidth: res.width,
                     outputHeight: res.height,
                     meta: {
-                      note: keptOriginal ? 'Original kept, so no quality change was applied.' : `Compressed at ${Math.round(q * 100)}% quality.`,
+                      note: keptOriginal ? 'Original kept, so no quality change was applied.' : [`Compressed at ${Math.round(q * 100)}% quality.`, res.densityNote].filter(Boolean).join(' '),
                       encoder: keptOriginal ? 'Original passthrough' : res.encoder === 'mozjpeg-wasm' ? 'MozJPEG progressive' : 'JPEG',
                       ...(warn ? { warning: warn } : {}),
                     },
@@ -100,13 +127,20 @@ export function JpgCompressor() {
     }));
     setItems((prev) => [...prev, ...created]);
     if (!selectedId && created[0]) setSelectedId(created[0].id);
-    void processBatch(created, effectiveQuality);
+    void processBatch(created, effectiveQuality, keepDpi);
   };
 
   const reprocessAll = () => {
     const reset = items.map((i) => ({ ...i, status: 'queued' as const, error: undefined }));
     setItems(reset);
-    void processBatch(reset, effectiveQuality);
+    void processBatch(reset, effectiveQuality, keepDpi);
+  };
+
+  const changeDensityMode = (checked: boolean) => {
+    setKeepDpi(checked);
+    setItems((current) => current.map((item) => item.status === 'done' ? {
+      ...item, status: 'stale', outputBlob: undefined, outputFilename: undefined, outputBytes: undefined, meta: undefined,
+    } : item));
   };
 
   const activeItem = items.find((i) => i.id === selectedId && i.status === 'done') ?? items.find((i) => i.status === 'done');
@@ -164,6 +198,13 @@ export function JpgCompressor() {
               {isProcessing ? 'Working...' : 'Apply to all'}
             </button>
           )}
+        </div>
+        <div className="md:col-span-12 space-y-1">
+          <label className="inline-flex items-center gap-2 text-sm">
+            <Checkbox checked={keepDpi} disabled={isProcessing} onChange={(event) => changeDensityMode(event.target.checked)} />
+            Keep stored DPI only
+          </label>
+          {keepDpi && <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>Copies resolution when it exists, without copying GPS or other EXIF. A result may be larger than the original.</p>}
         </div>
       </div>
 

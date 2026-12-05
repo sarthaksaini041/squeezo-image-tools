@@ -752,6 +752,93 @@ async function run() {
     assert.ok(await page.getByText('Cancelled', { exact: true }).count() > 0);
     console.log('Tool 2 (JPG batch ZIP and cancellation): OK');
 
+    await page.goto(`${baseUrl}/tools/jpg-compressor/`, { waitUntil: 'networkidle' });
+    const dpiOnly = page.getByRole('checkbox', { name: 'Keep stored DPI only', exact: true });
+    assert.equal(await dpiOnly.isChecked(), false);
+    const defaultPrivateJpeg = await sharp(fixtures.largeJpg).jpeg({ quality: 4 }).withExifMerge({
+      IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '28 36 50', GPSLongitudeRef: 'E', GPSLongitude: '77 12 32' },
+    }).toBuffer();
+    await page.getByTestId('file-input').setInputFiles([
+      { name: 'default-gps-a.jpg', mimeType: 'image/jpeg', buffer: defaultPrivateJpeg },
+      { name: 'default-gps-b.jpg', mimeType: 'image/jpeg', buffer: defaultPrivateJpeg },
+    ]);
+    const firstDefault = page.getByTestId('batch-item').filter({ hasText: 'default-gps-a.jpg' });
+    await firstDefault.getByText(/embedded metadata such as EXIF or GPS were kept/).waitFor({ timeout: 30000 });
+    await page.getByTestId('download-single-btn').nth(1).waitFor({ timeout: 30000 });
+    const [defaultDpiDownload] = await Promise.all([page.waitForEvent('download'), firstDefault.getByTestId('download-single-btn').click()]);
+    assert.ok((await readDownloadBuffer(defaultDpiDownload)).buffer.equals(defaultPrivateJpeg));
+    assert.ok(await exifr.gps(defaultPrivateJpeg));
+    assert.equal(await page.getByTestId('download-zip-btn').count(), 1);
+    await dpiOnly.check();
+    assert.equal(await page.getByTestId('download-single-btn').count(), 0);
+    assert.equal(await page.getByTestId('download-zip-btn').count(), 0);
+    assert.equal(await page.getByText('Re-compress to download', { exact: true }).count(), 2);
+    await page.getByRole('button', { name: 'Apply to all', exact: true }).click();
+    await page.getByTestId('download-single-btn').nth(1).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    const taggedDpi = await sharp(fixtures.largeJpg).jpeg().withMetadata({ density: 300 }).withExifMerge({
+      IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '28 36 50', GPSLongitudeRef: 'E', GPSLongitude: '77 12 32' },
+    }).toBuffer();
+    assert.equal((await sharp(taggedDpi).metadata()).density, 300);
+    assert.ok(await exifr.gps(taggedDpi));
+    const untaggedDensity = await sharp(fixtures.smallJpg).jpeg().toBuffer();
+    const jfifDpi = (buffer) => {
+      const payload = buffer.indexOf(Buffer.from([74, 70, 73, 70, 0]));
+      return payload < 0 || buffer[payload + 7] !== 1 ? null
+        : [buffer.readUInt16BE(payload + 8), buffer.readUInt16BE(payload + 10)];
+    };
+    assert.equal(jfifDpi(untaggedDensity), null);
+    const asymmetric = Buffer.concat([
+      untaggedDensity.subarray(0, 2),
+      Buffer.from([0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 1, 44, 0, 200, 0, 0]),
+      untaggedDensity.subarray(2),
+    ]);
+    const rawRotated = await sharp(fixtures.smallJpg).resize(100, 65).jpeg().toBuffer();
+    const exifOrientationOnly = Buffer.from([
+      0xff, 0xe1, 0, 34, 69, 120, 105, 102, 0, 0,
+      0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    const rotatedDensity = Buffer.concat([rawRotated.subarray(0, 2), asymmetric.subarray(2, 20), exifOrientationOnly, rawRotated.subarray(2)]);
+    const conflictingJfif = Buffer.from(asymmetric.subarray(2, 20));
+    conflictingJfif.writeUInt16BE(96, 12);
+    conflictingJfif.writeUInt16BE(96, 14);
+    const conflictingDensity = Buffer.concat([taggedDpi.subarray(0, 2), conflictingJfif, taggedDpi.subarray(2)]);
+    await page.getByTestId('file-input').setInputFiles([
+      { name: 'private-tagged-dpi.jpg', mimeType: 'image/jpeg', buffer: taggedDpi },
+      { name: 'untagged-dpi.jpg', mimeType: 'image/jpeg', buffer: untaggedDensity },
+      { name: 'asymmetric-dpi.jpg', mimeType: 'image/jpeg', buffer: asymmetric },
+      { name: 'rotated-dpi.jpg', mimeType: 'image/jpeg', buffer: rotatedDensity },
+      { name: 'conflicting-dpi.jpg', mimeType: 'image/jpeg', buffer: conflictingDensity },
+    ]);
+    const expectedZippedDpi = new Map();
+    for (const [name, expected, note] of [
+      ['private-tagged-dpi.jpg', [300, 300], 'Stored DPI kept: 300.'],
+      ['untagged-dpi.jpg', null, 'No unambiguous stored DPI found; none was added.'],
+      ['asymmetric-dpi.jpg', [300, 200], 'Stored DPI kept: 300 × 200.'],
+      ['rotated-dpi.jpg', [200, 300], 'Stored DPI kept: 200 × 300.'],
+      ['conflicting-dpi.jpg', null, 'No unambiguous stored DPI found; none was added.'],
+    ]) {
+      const row = page.getByTestId('batch-item').filter({ hasText: name });
+      await row.getByText(note, { exact: false }).waitFor({ timeout: 30000 });
+      const [densityDl] = await Promise.all([page.waitForEvent('download'), row.getByTestId('download-single-btn').click()]);
+      const densityOut = (await readDownloadBuffer(densityDl)).buffer;
+      assert.deepEqual(jfifDpi(densityOut), expected);
+      expectedZippedDpi.set(name.replace('.jpg', '-compressed.jpg'), expected);
+      const prepared = await sharp(densityOut).metadata();
+      assert.equal(prepared.exif, undefined, 'EXIF including GPS must not be copied');
+      if (name === 'rotated-dpi.jpg') assert.deepEqual([prepared.width, prepared.height], [65, 100]);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const [privateZip] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-zip-btn').click()]);
+    const zipDpi = await JSZip.loadAsync((await readDownloadBuffer(privateZip)).buffer);
+    assert.equal(Object.keys(zipDpi.files).length, expectedZippedDpi.size);
+    for (const [name, density] of expectedZippedDpi) {
+      const jpgInZip = await zipDpi.file(name).async('nodebuffer');
+      assert.deepEqual(jfifDpi(jpgInZip), density);
+      assert.equal((await sharp(jpgInZip).metadata()).exif, undefined, 'Opt-in ZIP must not restore original EXIF');
+    }
+    console.log('Optional JPG density: 300×300 and 300×200 retained, missing remains missing, EXIF/GPS not returned.');
+
     // TOOL 3: PNG Compressor (alpha preserved)
     await page.goto(`${baseUrl}/tools/png-compressor/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles(fixtures.alphaPng);
