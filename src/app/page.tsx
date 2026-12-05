@@ -7,9 +7,18 @@ import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH, SITE_NAME } from '@/data/sit
 import { TOOLS } from '@/data/tools';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 
-const title = 'Free Online Image Tools: Compress, Resize, Crop & Convert | Squeezo';
+const title = 'Free Online Image Tools: Compress, Resize, Remove Background & Convert | Squeezo';
 const description =
-  'Compress images to 20 KB or 50 KB, resize, crop, remove backgrounds, make passport photos and convert HEIC, PNG and WebP. Free tools that run privately in your browser.';
+  'Compress images to 20 KB or 50 KB, resize, crop, remove backgrounds, add watermarks, blur faces, merge photos and convert HEIC, PNG and WebP. Free, no sign-up, and private: files never leave your browser.';
+
+const POPULAR = [
+  { href: '/tools/compress-image-to-kb/50-kb/', label: 'Compress to 50 KB' },
+  { href: '/tools/remove-image-background/', label: 'Remove background' },
+  { href: '/tools/image-resizer/', label: 'Resize image' },
+  { href: '/tools/passport-photo-maker/', label: 'Passport photo' },
+  { href: '/tools/heic-to-jpg/', label: 'HEIC to JPG' },
+  { href: '/tools/add-watermark/', label: 'Add watermark' },
+];
 
 export const metadata = pageMetadata('/', title, description);
 
@@ -20,6 +29,12 @@ export default function HomePage() {
     '@graph': [
       { '@type': 'WebSite', '@id': `${home}#website`, name: SITE_NAME, url: home, description, inLanguage: 'en' },
       { '@type': 'Organization', '@id': `${home}#org`, name: SITE_NAME, url: home, logo: siteUrl('/squeezo-logo.png') },
+      {
+        '@type': 'ItemList',
+        '@id': `${home}#tools`,
+        name: 'Free image tools',
+        itemListElement: TOOLS.map((tool, i) => ({ '@type': 'ListItem', position: i + 1, url: siteUrl(tool.route), name: tool.name })),
+      },
     ],
   };
 
@@ -30,7 +45,11 @@ export default function HomePage() {
         <section className="home-intro" aria-labelledby="home-h">
           <div className="wrap">
             <h1 id="home-h">Free image tools that work in your browser</h1>
-            <p>Compress, resize, crop and convert photos in seconds. Your files are never uploaded.</p>
+            <p>Compress, resize, edit and convert photos in seconds. No sign-up, no watermark, and your files are never uploaded.</p>
+            <nav className="home-popular" aria-label="Popular tools">
+              <span>Popular:</span>
+              {POPULAR.map(({ href, label }) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+            </nav>
           </div>
         </section>
 
@@ -107,7 +126,7 @@ export default function HomePage() {
         </section>
       </main>
       <SiteFooter />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd).replace(/</g, '\\u003c') }} />
     </>
   );
 }

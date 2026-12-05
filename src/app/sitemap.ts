@@ -22,6 +22,14 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/passport-photo-maker/': '2026-12-05', // #13: correct Passport Seva guidance
   '/tools/signature-resizer/': '2026-12-05', // #16: corrected SSC and NEET presets
   '/tools/photo-signature-joiner/': '2026-12-04', // #7: verify file-size range
+  // New tools.
+  '/tools/add-watermark/': '2026-12-05',
+  '/tools/rotate-image/': '2026-12-05',
+  '/tools/black-and-white-photo/': '2026-12-05',
+  '/tools/blur-image/': '2026-12-05',
+  '/tools/merge-images/': '2026-12-05',
+  '/tools/image-color-picker/': '2026-12-05',
+  '/tools/image-to-base64/': '2026-12-05',
 };
 
 export default function sitemap(): MetadataRoute.Sitemap {

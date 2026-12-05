@@ -1,6 +1,13 @@
 import React from 'react';
 import {
   AppWindow,
+  Binary,
+  Droplet,
+  Grid2x2,
+  Pipette,
+  RotateCw,
+  Stamp,
+  SunMoon,
   ArrowRightLeft,
   Combine,
   Crop,
@@ -39,6 +46,13 @@ const ICONS: Record<string, LucideIcon> = {
   'photo-signature-joiner': Combine,
   'remove-image-metadata': MapPinOff,
   'favicon-generator': AppWindow,
+  'add-watermark': Stamp,
+  'rotate-image': RotateCw,
+  'photo-filters': SunMoon,
+  'blur-image': Droplet,
+  'merge-images': Grid2x2,
+  'color-picker': Pipette,
+  'image-to-base64': Binary,
 };
 
 interface ToolIconProps {

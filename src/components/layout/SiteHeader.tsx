@@ -4,7 +4,7 @@ import { SITE_NAME, TOOLS_PATH } from '@/data/site';
 const NAV = [
   { href: '/tools/compress-image-to-kb/', label: 'Compress' },
   { href: '/tools/image-resizer/', label: 'Resize' },
-  { href: '/tools/crop-image/', label: 'Crop' },
+  { href: '/tools/remove-image-background/', label: 'Remove background' },
   { href: '/tools/heic-to-jpg/', label: 'Convert' },
   { href: '/tools/passport-photo-maker/', label: 'Passport photo' },
 ];

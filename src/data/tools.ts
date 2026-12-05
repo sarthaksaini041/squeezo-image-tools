@@ -2,7 +2,7 @@ import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
-export type ToolCategory = 'compress' | 'edit' | 'convert' | 'documents';
+export type ToolCategory = 'compress' | 'edit' | 'effects' | 'convert' | 'documents';
 
 export interface ToolFaq {
   question: string;
@@ -36,7 +36,8 @@ export interface ToolDefinition {
 
 export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; description: string }> = [
   { id: 'compress', label: 'Compress', description: 'Make image files smaller or bigger to fit an upload limit.' },
-  { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, remove backgrounds and clean up photos.' },
+  { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, rotate, merge and clean up photos.' },
+  { id: 'effects', label: 'Photo effects', description: 'Remove backgrounds, add watermarks, blur details, apply filters and pick colors.' },
   { id: 'convert', label: 'Convert', description: 'Change an image to JPG, PNG, WebP, PDF or ICO.' },
   { id: 'documents', label: 'Forms & ID photos', description: 'Passport photos and signatures sized for applications.' },
 ];
@@ -336,7 +337,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Background Remover',
     shortName: 'Remove Background',
     cardSummary: 'Remove a photo background and save a transparent PNG.',
-    category: 'edit',
+    category: 'effects',
     seoTitle: 'Remove Background from Image Free (Transparent PNG) | Squeezo',
     seoDescription:
       'Remove the background from a photo automatically and save a transparent PNG, or replace it with white or any color. Free, no sign-up, and private in your browser.',
@@ -903,6 +904,250 @@ export const TOOLS: ToolDefinition[] = [
     ],
     relatedSlugs: ['signature-resizer', 'passport-photo-maker', 'compress-image-to-kb', 'crop-image'],
     guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
+  },
+  // ─────────────────────────────────────────────── Edit (new)
+  {
+    slug: 'add-watermark',
+    route: '/tools/add-watermark/',
+    name: 'Add Watermark to Photo',
+    shortName: 'Add watermark',
+    cardSummary: 'Put your name or © text on photos, one image or a whole batch.',
+    category: 'effects',
+    seoTitle: 'Add Watermark to Photo Online Free (Text, Batch, No Upload) | Squeezo',
+    seoDescription:
+      'Add a text watermark to photos for free. Choose position, size, opacity and color, or repeat it across the image. Watermark many photos at once, privately in your browser.',
+    h1: 'Add a watermark to your photos',
+    intro: 'Type your name or brand, place it where you like, and download one photo or a ZIP of all of them.',
+    keywords: [
+      'add watermark to photo', 'watermark image online free', 'add text to image', 'batch watermark photos',
+      'copyright watermark', 'watermark maker', 'put name on photo', 'logo watermark',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'A watermark shows who owns a photo and discourages people from reusing it without credit. Photographers, online sellers and creators add one before sharing pictures on Instagram, marketplaces or a portfolio.',
+      'Choose one of nine positions, or repeat the text diagonally across the whole image so it cannot simply be cropped out. The size is set as a share of the photo, so the watermark looks the same on every image in a batch, whatever its resolution.',
+    ],
+    steps: [
+      'Add one or more photos.',
+      'Type your watermark text and choose its position, size, opacity and color.',
+      'Download the current photo, or all of them as a ZIP.',
+    ],
+    technicalNotes: [
+      'A repeated, semi-transparent watermark at 30–50% opacity is the hardest to remove while keeping the photo visible.',
+      'White text with a shadow reads well on most photos. Use black on very bright images.',
+      'Photos are saved at their full original resolution.',
+    ],
+    faqs: [
+      { question: 'Can I watermark many photos at once?', answer: 'Yes. Add as many photos as you like; the same watermark is applied to each, and “Download all” saves them as a ZIP.' },
+      { question: 'Does Squeezo add its own watermark?', answer: 'No. Only the text you type is added, and there are no limits or sign-up.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['blur-image', 'image-resizer', 'jpg-compressor', 'remove-image-metadata'],
+  },
+  {
+    slug: 'rotate-image',
+    route: '/tools/rotate-image/',
+    name: 'Rotate & Flip Image',
+    shortName: 'Rotate & flip',
+    cardSummary: 'Rotate by 90°, straighten a tilted photo, or mirror an image.',
+    category: 'edit',
+    seoTitle: 'Rotate Image Online Free (90°, Any Angle, Flip & Mirror) | Squeezo',
+    seoDescription:
+      'Rotate a photo 90° left or right, straighten it by any angle, or flip and mirror it. Works on JPG, PNG, WebP and HEIC, in batches, without uploading your files.',
+    h1: 'Rotate, straighten or flip an image',
+    intro: 'Turn a sideways photo upright, fix a tilted horizon, or mirror a selfie. Batch rotate many images at once.',
+    keywords: [
+      'rotate image', 'rotate photo online', 'flip image', 'mirror image', 'rotate jpg', 'straighten photo',
+      'rotate picture 90 degrees', 'flip photo horizontally', 'rotate pdf image',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Phone photos and scans often come out sideways or upside down, and selfies are mirrored. This tool turns the actual pixels, so the image stays the right way up in every app, form and website, not just on your phone.',
+      'Use Left and Right for 90° turns, Mirror and Flip to reverse the image, and the Straighten slider to fix a slightly tilted horizon or document. Corners created by straightening can be transparent, white or black.',
+    ],
+    steps: ['Add one or more images.', 'Rotate, flip or straighten until the preview looks right.', 'Download the image, or all of them as a ZIP.'],
+    technicalNotes: [
+      'The image is drawn upright using its EXIF orientation first, so phone photos are never rotated twice.',
+      'Choose PNG or WebP to keep transparent corners after straightening. JPG fills them with white.',
+    ],
+    faqs: [
+      { question: 'Does rotating reduce quality?', answer: '90° turns and flips keep every pixel. Saving as JPG re-encodes the image at high quality; choose PNG for a lossless copy.' },
+      { question: 'Why does my photo look rotated in one app but not another?', answer: 'Many phones store a rotation flag instead of turning the pixels. Saving it here bakes the correct orientation into the image itself.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['crop-image', 'image-resizer', 'add-watermark', 'photo-filters'],
+  },
+  {
+    slug: 'photo-filters',
+    route: '/tools/black-and-white-photo/',
+    name: 'Black & White Photo & Filters',
+    shortName: 'Black & white / filters',
+    cardSummary: 'Make a photo black and white, sepia or vintage, and adjust brightness.',
+    category: 'effects',
+    seoTitle: 'Black and White Photo Converter & Photo Filters Online Free | Squeezo',
+    seoDescription:
+      'Convert a photo to black and white, sepia or vintage in one click, and adjust brightness, contrast, saturation and warmth. Free photo filters that run in your browser.',
+    h1: 'Black and white photo converter and filters',
+    intro: 'Turn any picture black and white or apply a quick filter, then fine-tune brightness and contrast.',
+    keywords: [
+      'black and white photo', 'convert image to black and white', 'grayscale image', 'sepia filter',
+      'photo filters online', 'brighten photo', 'increase contrast', 'vintage filter', 'invert image colors', 'photo editor',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Black and white photos remove distracting color and make portraits, scanned documents and signatures look cleaner. The conversion uses perceptual brightness weights, so skin tones and skies keep natural contrast instead of turning flat grey.',
+      'Pick a filter such as Black & white, Sepia, Vintage, Vivid, Warm or Cool, then adjust brightness, contrast, saturation and warmth. The same settings can be applied to a whole batch.',
+    ],
+    steps: ['Add one or more photos.', 'Choose a filter and adjust the sliders until the preview looks right.', 'Download the photo, or all of them as a ZIP.'],
+    technicalNotes: [
+      'For a scanned document or signature, B&W high contrast makes the paper whiter and the ink darker.',
+      'Saving as PNG keeps transparent areas; JPG fills them with white.',
+    ],
+    faqs: [
+      { question: 'Is grayscale the same as black and white?', answer: 'Yes, in everyday use. Grayscale keeps every shade from black to white; it is what most people mean by a black and white photo.' },
+      { question: 'Can I brighten a dark photo?', answer: 'Yes. Start with Original and raise Brightness, then add a little Contrast so the photo does not look washed out.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['rotate-image', 'crop-image', 'blur-image', 'add-watermark'],
+  },
+  {
+    slug: 'blur-image',
+    route: '/tools/blur-image/',
+    name: 'Blur & Pixelate Image',
+    shortName: 'Blur / pixelate',
+    cardSummary: 'Blur or pixelate faces, number plates and private details.',
+    category: 'effects',
+    seoTitle: 'Blur Image Online: Blur Faces, Pixelate or Censor Part of a Photo | Squeezo',
+    seoDescription:
+      'Blur or pixelate faces, license plates, addresses and other private details in a photo, or blur the whole image. Free, and your photo never leaves your device.',
+    h1: 'Blur or pixelate part of an image',
+    intro: 'Drag over a face, number plate or text to hide it, or blur the whole photo for a soft background.',
+    keywords: [
+      'blur image', 'blur face in photo', 'pixelate image', 'censor image', 'blur license plate', 'hide text in screenshot',
+      'blur background', 'redact image', 'blur part of image',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Before posting a photo or screenshot, you may need to hide faces, number plates, addresses, email addresses or account numbers. Drag a box over each detail and choose Blur, Pixelate or a solid Black box.',
+      'Because the tool runs entirely in your browser, the sensitive original is never sent to a server, which matters most for exactly the images you need to censor.',
+    ],
+    steps: ['Add a photo or screenshot.', 'Drag over each area you want to hide, and choose Blur, Pixelate or Black box.', 'Check the preview and download.'],
+    technicalNotes: [
+      'For text such as passwords or account numbers, use Black box. Light blur can sometimes be partly reversed.',
+      'Use “Whole image” to soften a photo for use as a background or wallpaper.',
+    ],
+    faqs: [
+      { question: 'Can a blurred area be un-blurred?', answer: 'The original pixels are replaced in the saved file, so they cannot be restored from it. For text, a black box is the safest choice.' },
+      { question: 'Can I hide more than one area?', answer: 'Yes. Drag as many boxes as you need, and remove any with its × button.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['remove-image-metadata', 'add-watermark', 'crop-image', 'remove-image-background'],
+  },
+  {
+    slug: 'merge-images',
+    route: '/tools/merge-images/',
+    name: 'Merge Images (Combine Photos)',
+    shortName: 'Merge images',
+    cardSummary: 'Combine photos side by side, stacked, or in a grid collage.',
+    category: 'edit',
+    seoTitle: 'Merge Images Online: Combine Photos Side by Side or in a Grid | Squeezo',
+    seoDescription:
+      'Combine two or more images into one: side by side, one above the other, or as a grid collage. Set spacing and background, then download as JPG, PNG or WebP. Free and private.',
+    h1: 'Merge images into one',
+    intro: 'Put photos side by side, stack them, or build a simple grid collage, then download a single image.',
+    keywords: [
+      'merge images', 'combine images', 'combine photos into one', 'join images', 'photo collage maker',
+      'put two pictures side by side', 'stitch images', 'image grid', 'before and after photo',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
+    howItWorks: [
+      'Combine screenshots into one tall image, place before-and-after photos side by side, or make a quick collage for social media. Images are scaled to match, so a side-by-side layout has equal heights and a stacked layout has equal widths.',
+      'Grid layouts crop each photo to the same cell size so the collage stays neat. Reorder images with the arrows, add spacing, and pick a background color or keep it transparent.',
+    ],
+    steps: ['Add two or more images.', 'Choose Side by side, Stacked or Grid, and set the spacing and background.', 'Reorder if needed and download the merged image.'],
+    technicalNotes: [
+      'To join a passport photo with a signature for an application form, use the Photo and Signature Joiner, which also controls the file size.',
+      'The merged image can be up to 16,384 pixels on its longest side.',
+    ],
+    faqs: [
+      { question: 'How do I put two pictures side by side?', answer: 'Add both images and choose Side by side. They are scaled to the same height automatically.' },
+      { question: 'Can I combine screenshots into one long image?', answer: 'Yes. Choose Stacked to place them one above the other at the same width.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['photo-signature-joiner', 'image-to-pdf', 'image-resizer', 'crop-image'],
+  },
+  {
+    slug: 'color-picker',
+    route: '/tools/image-color-picker/',
+    name: 'Image Color Picker',
+    shortName: 'Color picker',
+    cardSummary: 'Get the HEX, RGB and HSL color of any pixel, plus a palette.',
+    category: 'effects',
+    seoTitle: 'Image Color Picker: Get HEX & RGB Codes from an Image | Squeezo',
+    seoDescription:
+      'Pick any color from an image and copy its HEX, RGB or HSL code. Also extracts the main color palette from a photo, logo or screenshot. Free and private.',
+    h1: 'Pick a color from an image',
+    intro: 'Click any pixel to get its HEX, RGB and HSL code, and see the main colors of the image.',
+    keywords: [
+      'image color picker', 'color picker from image', 'get color from image', 'hex color from image',
+      'rgb color picker', 'color palette from image', 'eyedropper online', 'find color code',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF', 'GIF', 'BMP'],
+    outputFormats: ['HEX', 'RGB', 'HSL'],
+    howItWorks: [
+      'Designers, developers and sellers often need the exact color from a logo, product photo or screenshot. Click a pixel and copy its code in HEX for CSS, RGB or HSL.',
+      'The tool also finds the image’s most common distinct colors and shows them as a palette you can copy in one go, ready for a brand kit or design file.',
+    ],
+    steps: ['Add an image.', 'Click anywhere on it to pick that color.', 'Copy the HEX, RGB or HSL value, or the whole palette.'],
+    technicalNotes: [
+      'Colors are read from the full-resolution original, not the scaled preview.',
+      'Zoom into a screenshot of the exact area for the most precise pick on very small details.',
+    ],
+    faqs: [
+      { question: 'What is a HEX color code?', answer: 'A six-character code such as #F5C518 that describes a color’s red, green and blue values. It is used in CSS, design tools and brand guides.' },
+      { question: 'Can I get a color palette from a photo?', answer: 'Yes. The main colors are extracted automatically as soon as you add an image.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['image-to-base64', 'favicon-generator', 'photo-filters', 'crop-image'],
+  },
+  {
+    slug: 'image-to-base64',
+    route: '/tools/image-to-base64/',
+    name: 'Image to Base64 Converter',
+    shortName: 'Image ⇄ Base64',
+    cardSummary: 'Encode images to Base64 data URIs, or decode Base64 back to an image.',
+    category: 'convert',
+    seoTitle: 'Image to Base64 Converter (and Base64 to Image) Online | Squeezo',
+    seoDescription:
+      'Convert JPG, PNG, SVG, GIF or WebP images to Base64 data URIs with ready-to-paste HTML and CSS, or decode Base64 back to an image file. Free, instant and private.',
+    h1: 'Convert an image to Base64, or Base64 to an image',
+    intro: 'Get a data URI, raw Base64, an HTML <img> tag or a CSS background, or paste Base64 to download the image.',
+    keywords: [
+      'image to base64', 'base64 to image', 'png to base64', 'jpg to base64', 'svg to base64', 'data uri generator',
+      'base64 image encoder', 'base64 decoder image', 'convert base64 to jpg',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'GIF', 'SVG', 'AVIF', 'BMP', 'Base64 text'],
+    outputFormats: ['Data URI', 'Base64', 'HTML', 'CSS', 'Image file'],
+    howItWorks: [
+      'Base64 turns an image into plain text, so it can be embedded directly in HTML, CSS, JSON or an email template without a separate file. It is useful for small icons, logos and placeholders.',
+      'In the other direction, paste a Base64 string or a full data URI to preview it and download it as a normal image file. The image type is detected automatically.',
+    ],
+    steps: ['Choose Image → Base64 or Base64 → Image.', 'Add images, or paste your Base64 text.', 'Copy the format you need, or download the decoded image.'],
+    technicalNotes: [
+      'Base64 makes files about 33% larger, so it is best for images under about 10 KB. Compress the image first for smaller output.',
+      'Decoded SVG files are shown as images only, so any scripts inside them never run.',
+    ],
+    faqs: [
+      { question: 'What is a data URI?', answer: 'A data URI starts with data:image/png;base64, followed by the encoded image. Browsers can display it anywhere a normal image URL is accepted.' },
+      { question: 'Why is the Base64 bigger than my file?', answer: 'Base64 uses 4 text characters for every 3 bytes, adding about a third to the size.' },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['png-compressor', 'favicon-generator', 'color-picker', 'jpg-to-webp'],
   },
 ];
 
