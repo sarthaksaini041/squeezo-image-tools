@@ -686,7 +686,7 @@ export const TOOLS: ToolDefinition[] = [
     route: '/tools/image-to-pdf/',
     name: 'Image to PDF Converter',
     shortName: 'Image to PDF',
-    cardSummary: 'Combine JPG and PNG images into one PDF.',
+    cardSummary: 'Combine JPG, PNG, WebP and HEIC/HEIF stills into one PDF.',
     category: 'convert',
     seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
     seoDescription:
