@@ -783,7 +783,7 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP'],
     outputFormats: ['JPG digital photo', 'JPG 4×6 print sheet', 'JPG A4 print sheet'],
     howItWorks: [
-      'Passport and visa photos have strict rules for size, head position and background. Pick a preset and the frame, face guides and file-size limit are set for you.',
+      'Passport and visa photos have rules for size, head position and background. A preset sets the frame and guides; check the official instructions for additional limits and permitted edits.',
       'Line up your eyes and chin with the guides by dragging, zooming and straightening the photo. Then download a single photo for an online application, or a sheet of photos to print at a photo shop or at home.',
     ],
     steps: [
@@ -792,14 +792,14 @@ export const TOOLS: ToolDefinition[] = [
       'Drag and zoom until your face fits the guides, then download the photo or a print sheet.',
     ],
     technicalNotes: [
-      'Indian Passport Seva online uploads use a 630 × 810 pixel JPG between 10 KB and 250 KB. Printed photos are 35 × 45 mm.',
+      'Passport Seva specifies a 630 × 810 pixel unaltered color photo on white. Its photo guideline does not give a KB range; check your specific application before submitting.',
       'When printing a sheet, set the printer to Actual size or 100%, not Fit to page.',
       'Rules change. Check the latest official instructions for your application.',
     ],
     faqs: [
       {
         question: 'What size is an Indian passport photo?',
-        answer: 'For online applications, 630 × 810 pixels, between 10 KB and 250 KB. For printing, 35 × 45 mm with a white background.',
+        answer: 'The Passport Seva photo guide specifies 630 × 810 pixels. Upload and print instructions can differ by application or mission, so follow the instructions that apply to yours.',
       },
       {
         question: 'How do I print the sheet at the right size?',
@@ -807,11 +807,11 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Can I change the background to white?',
-        answer: 'Use the background remover first to replace the background with white, then make the passport photo from that image.',
+        answer: 'For Passport Seva, retake the photo against a plain white background instead of replacing it digitally. For other documents, check the official rules on photo edits before uploading.',
       },
       PRIVACY_FAQ,
     ],
-    relatedSlugs: ['signature-resizer', 'photo-signature-joiner', 'remove-image-background', 'crop-image'],
+    relatedSlugs: ['signature-resizer', 'photo-signature-joiner', 'crop-image', 'compress-image-to-kb'],
     guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
   },
   {

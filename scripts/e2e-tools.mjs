@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import JSZip from 'jszip';
 import exifr from 'exifr';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const phoneWidth = Number(process.env.E2E_PHONE_WIDTH) || 0;
 const OUT_DIR = path.resolve(process.cwd(), 'out');
@@ -931,15 +931,16 @@ async function run() {
       pdfFiles[0], pdfFiles[1],
       { name: 'upright.heic', mimeType: 'image/heic', buffer: heicStill },
       { name: 'rotated.heif', mimeType: 'image/heif', buffer: rotatedStill },
+      { name: 'small-alpha.webp', mimeType: 'image/webp', buffer: await sharp(fixtures.alphaPng).resize(120, 180).webp().toBuffer() },
       { name: 'bad-pixels.heic', mimeType: 'image/heic', buffer: heicStill.subarray(0, 440) },
       { name: 'too-wide.heic', mimeType: 'image/heic', buffer: oversizedStill },
     ];
     await page.goto(`${baseUrl}/tools/image-to-pdf/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles(normalizedUploads);
-    await pdfCards.nth(3).waitFor({ timeout: 30000 });
+    await pdfCards.nth(4).waitFor({ timeout: 30000 });
     await page.getByText(/Could not open bad-pixels\.heic/).waitFor();
     await page.getByText(/limit for too-wide\.heic/).waitFor();
-    assert.equal(await pdfCards.count(), 4);
+    assert.equal(await pdfCards.count(), 5);
     await settings8.selectOption('fit');
     await page.getByLabel('Fit resolution (pixels per inch)').fill('72');
     await page.getByLabel('Margins', { exact: true }).selectOption('0');
@@ -950,8 +951,11 @@ async function run() {
     const mixedPdf = await PDFDocument.load((await readDownloadBuffer(mixedPdfDownload)).buffer);
     assert.deepEqual(mixedPdf.getPages().map((p) => p.getSize()), [
       { width: 800, height: 1000 }, { width: 400, height: 400 },
-      { width: 256, height: 384 }, { width: 384, height: 256 },
+      { width: 256, height: 384 }, { width: 384, height: 256 }, { width: 120, height: 180 },
     ]);
+    const imageStreams = mixedPdf.getPage(0).node.normalizedEntries().XObject;
+    const originalJpeg = mixedPdf.context.lookup(imageStreams.get(imageStreams.keys()[0]), PDFRawStream);
+    assert.ok(Buffer.from(originalJpeg.getContents()).equals(pdfFiles[0].buffer), 'Original JPG must stay byte-identical when embedded');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log('Real HEIC and rotated HEIF remained renderable, ordered and correctly sized with PNG/JPG; corrupt and oversized inputs skipped.');
 
@@ -970,7 +974,12 @@ async function run() {
     const meta9Single = await sharp(res9Single.buffer).metadata();
     assert.equal(meta9Single.width, 630);
     assert.equal(meta9Single.height, 810);
-    assert.ok(res9Single.buffer.length >= 10 * 1024 && res9Single.buffer.length <= 250 * 1024);
+    await page.getByText(/Passpor[t] Seva specifies 630×810 pixels and an unaltered color photo/).waitFor();
+    const officialPhotoSource = page.getByRole('link', { name: 'Passport Seva photo guidelines (PDF)', exact: true });
+    assert.match(await officialPhotoSource.getAttribute('href'), /Guidelines_for_ICAO_Compliant_Photographs_for_Passport_Applications\.pdf$/);
+    await page.getByText('Can I change the background to white?', { exact: true }).click();
+    await page.getByText(/retake the photo against a plain white background instead of replacing it digitally/).waitFor();
+    assert.equal(await page.getByText(/between 10 KB and 250 KB/).count(), 0);
 
     const [dl9Sheet] = await Promise.all([
       page.waitForEvent('download'),

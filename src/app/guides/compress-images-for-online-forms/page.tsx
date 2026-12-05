@@ -70,7 +70,6 @@ export default function FormImageGuide() {
       <h2>4. Set DPI last, if your form asks for it</h2>
       <p>Compression can change the DPI stored in the image without changing its pixel dimensions. After cropping, resizing and compressing, open the final JPG or PNG in the <Link href="/tools/change-image-dpi/">DPI changer</Link> to check or set the required DPI. Then check the updated file size again. If it exceeds the limit, compress with a little room below the cap, set DPI again, and recheck both.</p>
 
-
       <h2>Fixing common upload errors</h2>
       <h3>“File size exceeds the limit” even though it is under</h3>
       <p>Some forms count 1 KB as 1,000 bytes instead of 1,024. Squeezo’s 20 KB, 50 KB and 100 KB presets use that stricter count by default. For a custom limit, turn on “Use strict form limit” in Compression options, then check the exact bytes next to the result. If the portal rejects a file exactly at the limit, try a slightly smaller target.</p>

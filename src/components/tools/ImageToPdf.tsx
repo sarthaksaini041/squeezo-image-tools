@@ -371,7 +371,7 @@ export function ImageToPdf() {
             value={embedMode}
             onChange={(e) => setEmbedMode(e.target.value as EmbedMode)}
           >
-            <option value="original">Original (no recompression)</option>
+            <option value="original">Keep originals when possible</option>
             <option value="recompress">Optimize size (MozJPEG)</option>
           </Select>
         </div>
@@ -465,7 +465,7 @@ export function ImageToPdf() {
         onFilesAccepted={handleFilesAccepted}
       />
 
-      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device (up to 25 MB and 24 megapixels each).</p>
+      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device in either mode (up to 25 MB and 24 megapixels each).</p>
 
       {preparing && <p role="status" className="text-sm">Opening images…</p>}
 
