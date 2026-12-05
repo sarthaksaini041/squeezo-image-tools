@@ -43,6 +43,7 @@ export type WorkerTaskPayload =
       blob: Blob;
       quality: number;
       generatePreviewPng?: boolean;
+      maxDecodedPixels?: number;
     };
 
 export async function executeImageTask(payload: WorkerTaskPayload) {
@@ -55,6 +56,9 @@ export async function executeImageTask(payload: WorkerTaskPayload) {
     try {
       const w = bitmap.width;
       const h = bitmap.height;
+      if (payload.maxDecodedPixels && (w > 16_384 || h > 16_384 || w * h > payload.maxDecodedPixels)) {
+        throw new Error('HEIC decoded dimensions exceed this tool’s limit.');
+      }
       const imgData = bitmapToImageData(bitmap, '#ffffff');
       const { blob, encoder } = await encodeJpegRgba(imgData.data, w, h, {
         quality: payload.quality,

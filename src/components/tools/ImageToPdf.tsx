@@ -11,9 +11,11 @@ import {
   encodeJpegRgba,
   formatBytes,
   optimizePngRgba,
+  runImageTask,
   triggerBlobDownload,
   type DetectedFormat,
 } from '@/lib/image-engine';
+import { readHeifSpatialExtents } from '@/lib/image-engine/heif-pdf-limits';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 
@@ -24,11 +26,11 @@ type EmbedMode = 'original' | 'recompress';
 interface PdfPageItem {
   id: string;
   file: File;
+  embedBlob: Blob;
   format: DetectedFormat;
   previewUrl: string;
   width: number;
   height: number;
-  hasAlpha: boolean;
 }
 
 const PAGE_SIZES_PT: Record<'a4' | 'a3' | 'letter', { width: number; height: number; label: string }> = {
@@ -39,6 +41,8 @@ const PAGE_SIZES_PT: Record<'a4' | 'a3' | 'letter', { width: number; height: num
 
 const MM_TO_PT = 72 / 25.4;
 const MAX_PAGE_PT = 14_000;
+const HEIC_MAX_BYTES = 25 * 1024 * 1024;
+const HEIC_MAX_PIXELS = 24_000_000;
 const formatMm = (points: number) => (points / MM_TO_PT).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 interface PdfLayout {
@@ -91,6 +95,7 @@ export function ImageToPdf() {
   const busy = building || preparing;
   const previewUrls = useRef(new Set<string>());
   const mounted = useRef(false);
+  const preparation = useRef<AbortController | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastPdfInfo, setLastPdfInfo] = useState<{ blob: Blob; pages: number; key: string } | null>(null);
@@ -121,43 +126,79 @@ export function ImageToPdf() {
     const urls = previewUrls.current;
     return () => {
       mounted.current = false;
+      preparation.current?.abort();
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
   }, []);
 
   const handleFilesAccepted = async (files: File[], formats: DetectedFormat[]) => {
+    if (preparation.current) return;
+    const request = new AbortController();
+    preparation.current = request;
     setErrorMsg(null);
     setPreparing(true);
     trackEvent({ name: 'files_added', tool: 'image-to-pdf', count: files.length });
     const nextPages: PdfPageItem[] = [];
     const failures: string[] = [];
+    const oversized: string[] = [];
 
     for (const [index, file] of files.entries()) {
       try {
-        const { bitmap, width, height, hasAlpha } = await decodeImageBlob(file);
-        bitmap.close();
-        if (!mounted.current) return;
-        const previewUrl = URL.createObjectURL(file);
+        const format = formats[index];
+        const isHeic = format === 'heic' || format === 'heif';
+        let embedBlob: Blob = file;
+        let width: number;
+        let height: number;
+        if (isHeic) {
+          if (file.size > HEIC_MAX_BYTES) {
+            oversized.push(file.name);
+            continue;
+          }
+          const declared = await readHeifSpatialExtents(file);
+          if (!declared.length) throw new Error('HEIC/HEIF dimensions could not be verified before decoding.');
+          if (declared.some(({ width, height }) => !width || !height || width > 16_384 || height > 16_384 || width * height > HEIC_MAX_PIXELS)) {
+            oversized.push(file.name);
+            continue;
+          }
+          const result = await runImageTask<{ blob: Blob; width: number; height: number }>({
+            type: 'heic-to-jpg', blob: file, quality: 0.95, generatePreviewPng: false, maxDecodedPixels: HEIC_MAX_PIXELS,
+          }, request.signal);
+          ({ blob: embedBlob, width, height } = result);
+        } else {
+          const decoded = await decodeImageBlob(file);
+          ({ width, height } = decoded);
+          decoded.bitmap.close();
+        }
+        if (!mounted.current || request.signal.aborted) return;
+        const previewUrl = URL.createObjectURL(embedBlob);
         previewUrls.current.add(previewUrl);
         nextPages.push({
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           file,
-          format: formats[index],
+          format: isHeic ? 'jpeg' : format,
+          embedBlob,
           previewUrl,
           width,
           height,
-          hasAlpha,
         });
-      } catch {
-        failures.push(file.name);
+      } catch (error) {
+        if (!mounted.current || request.signal.aborted) return;
+        if (error instanceof Error && error.message === 'HEIC decoded dimensions exceed this tool’s limit.') oversized.push(file.name);
+        else failures.push(file.name);
       }
     }
 
-    if (!mounted.current) return;
+    if (!mounted.current || request.signal.aborted) return;
+    preparation.current = null;
     setPages((previous) => [...previous, ...nextPages]);
     if (nextPages.length) setLastPdfInfo(null);
-    if (failures.length) setErrorMsg(`Could not open ${failures.join(', ')}. ${nextPages.length ? 'The other images were added.' : 'Choose a readable JPG, PNG, or WebP.'}`);
+    const notices = [
+      failures.length ? `Could not open ${failures.join(', ')}. Choose a readable JPG, PNG, WebP, or HEIC/HEIF still.` : '',
+      oversized.length ? `HEIC/HEIF pixels or file size exceed the limit for ${oversized.join(', ')}. Use a still up to 25 MB and 24 megapixels (maximum 16,384 pixels per side).` : '',
+      (failures.length || oversized.length) && nextPages.length ? 'The other images were added.' : '',
+    ].filter(Boolean);
+    if (notices.length) setErrorMsg(notices.join(' '));
     setPreparing(false);
   };
 
@@ -205,16 +246,16 @@ export function ImageToPdf() {
         let embeddedImg;
 
         if (embedMode === 'original' && pageItem.format === 'jpeg') {
-          const exifOrient = await detectExifOrientationFromBlob(pageItem.file);
+          const exifOrient = await detectExifOrientationFromBlob(pageItem.embedBlob);
           if (exifOrient === 1) {
-            embeddedImg = await pdfDoc.embedJpg(await pageItem.file.arrayBuffer());
+            embeddedImg = await pdfDoc.embedJpg(await pageItem.embedBlob.arrayBuffer());
           }
         } else if (embedMode === 'original' && pageItem.format === 'png') {
-          embeddedImg = await pdfDoc.embedPng(await pageItem.file.arrayBuffer());
+          embeddedImg = await pdfDoc.embedPng(await pageItem.embedBlob.arrayBuffer());
         }
 
         if (!embeddedImg) {
-          const decoded = await decodeImageBlob(pageItem.file);
+          const decoded = await decodeImageBlob(pageItem.embedBlob);
           try {
             const imgData = bitmapToImageData(
               decoded.bitmap,
@@ -415,14 +456,16 @@ export function ImageToPdf() {
       {layoutError && <p role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">{layoutError}</p>}
 
       <DropZone
-        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
         multiple
-        allowedFormats={['jpeg', 'png', 'webp']}
-        formatHint="JPG, PNG, WebP (one image per PDF page)"
+        allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
+        formatHint="JPG, PNG, WebP, HEIC/HEIF stills"
         compact={pages.length > 0}
         disabled={busy}
         onFilesAccepted={handleFilesAccepted}
       />
+
+      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device (up to 25 MB and 24 megapixels each).</p>
 
       {preparing && <p role="status" className="text-sm">Opening images…</p>}
 

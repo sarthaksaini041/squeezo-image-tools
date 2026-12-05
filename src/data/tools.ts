@@ -57,7 +57,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'Compress Image to KB Online (20 KB, 50 KB, 100 KB) | Squeezo',
     seoDescription:
-      'Reduce an image to an exact KB size such as 20 KB, 50 KB or 100 KB. Works with JPG, PNG, WebP and HEIC, keeps quality where it can, and runs privately in your browser.',
+      'Compress an image to a maximum size such as 20 KB, 50 KB or 100 KB. Works with JPG, PNG, WebP and HEIC, keeps quality where it can, and runs privately in your browser.',
     h1: 'Compress an image to a KB limit',
     intro:
       'Set a limit such as 20 KB, 50 KB, or 100 KB, add your images, and check the final size before downloading.',
@@ -105,7 +105,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'Increase Image Size in KB Online (Without Changing Pixels) | Squeezo',
     seoDescription:
-      'Increase a photo or signature from 8 KB to 20 KB, 50 KB or more without changing its width and height. Fixes "file too small" errors on exam and job forms.',
+      'Increase a photo or signature from 8 KB to 20 KB, 50 KB or more without changing its width and height. Pads JPGs to a chosen byte target for forms.',
     h1: 'Increase image size in KB',
     intro:
       'Raise a JPG to a minimum file size, such as 20 KB or 50 KB, without changing its pixel dimensions.',
@@ -125,18 +125,18 @@ export const TOOLS: ToolDefinition[] = [
       'Check the new size next to the file and download it.',
     ],
     technicalNotes: [
-      'Aim slightly above the minimum. For a 20 to 50 KB range, 25 KB is a safe target.',
-      'The tool never goes above the target you set, so the result still fits a maximum limit.',
+      'If a form does not define KB, choose a size comfortably within its published range. Check the resulting bytes before upload.',
+      'A JPG already at or above the target is kept unchanged. Check the result against the actual form’s maximum.',
       'Increasing the size does not make a blurry photo sharper. Start with the clearest photo you have.',
     ],
     faqs: [
       {
         question: 'Will increasing the KB size change the photo dimensions?',
-        answer: 'No. The width and height stay exactly the same. Only the file size changes.',
+        answer: 'Padding a JPG preserves its pixels and stored metadata. Converting PNG, WebP or HEIC to JPG can change its appearance or remove stored DPI.',
       },
       {
         question: 'Is it safe to upload a file that has been padded?',
-        answer: 'Yes. The result is a standard JPG that opens in every browser and image viewer. The extra bytes are stored in a comment section that image viewers ignore.',
+        answer: 'Padding does not change the visible image. Some portals strip padding or validate files differently, so acceptance is not guaranteed.',
       },
       {
         question: 'Why is my photo too small in KB in the first place?',
@@ -690,20 +690,20 @@ export const TOOLS: ToolDefinition[] = [
     category: 'convert',
     seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
     seoDescription:
-      'Combine JPG, PNG and WebP into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
+      'Combine JPG, PNG, WebP and HEIC stills into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
     h1: 'Convert images to PDF',
     intro: 'Put your photos or scans in order, choose a page size, and save them as one PDF.',
     keywords: [
       'jpg to pdf', 'image to pdf', 'png to pdf', 'combine images into one pdf', 'photos to pdf', 'multiple images to pdf',
     ],
-    supportedInputs: ['JPG', 'PNG', 'WebP'],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC/HEIF'],
     outputFormats: ['PDF'],
     howItWorks: [
       'Use this tool to send several photos or scanned pages as a single document, for example certificates, receipts or ID scans for an application.',
       'Each image becomes one page without cropping. Choose a standard or custom paper size, or use Fit to each image and set the pixels per inch to control its printed size. Page previews show the resulting dimensions.',
     ],
     steps: [
-      'Add your images.',
+      'Add your JPG, PNG, WebP or HEIC/HEIF still images.',
       'Drag them into the right order, or use the arrow buttons.',
       'Choose a page size, orientation and margins, then create the PDF.',
     ],

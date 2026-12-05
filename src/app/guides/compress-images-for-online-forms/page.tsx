@@ -41,6 +41,8 @@ export default function FormImageGuide() {
       lead="A file can be under the size limit and still be rejected if its format or dimensions are wrong. Here’s the order to prepare and check the file before you upload."
       after={jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
     >
+      <p>Already have a file? <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>check the format, exact bytes and pixel dimensions</Link> before editing or uploading it.</p>
+
       <h2>1. Read the form’s requirements</h2>
       <ul>
         <li><strong>File type.</strong> Most forms ask for JPG (also written JPEG). Renaming a PNG to .jpg does not change its format. Convert it with the <Link href="/tools/png-to-jpg/">PNG to JPG converter</Link>.</li>
@@ -67,7 +69,7 @@ export default function FormImageGuide() {
 
       <h2>4. Set DPI last, if your form asks for it</h2>
       <p>Compression can change the DPI stored in the image without changing its pixel dimensions. After cropping, resizing and compressing, open the final JPG or PNG in the <Link href="/tools/change-image-dpi/">DPI changer</Link> to check or set the required DPI. Then check the updated file size again. If it exceeds the limit, compress with a little room below the cap, set DPI again, and recheck both.</p>
-      <p>Before submitting, <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>check the format, exact bytes and pixel dimensions</Link> of the file you’ll actually upload.</p>
+
 
       <h2>Fixing common upload errors</h2>
       <h3>“File size exceeds the limit” even though it is under</h3>
