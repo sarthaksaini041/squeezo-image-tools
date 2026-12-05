@@ -12,6 +12,7 @@ import {
   Combine,
   Crop,
   Eraser,
+  FileDown,
   FileImage,
   FileText,
   FoldVertical,
@@ -19,8 +20,11 @@ import {
   MapPinOff,
   PenLine,
   Printer,
+  ScanText,
   Scaling,
+  ScanFace,
   Smartphone,
+  PackageCheck,
   SquareUser,
   UnfoldVertical,
   type LucideIcon,
@@ -31,6 +35,8 @@ const ICONS: Record<string, LucideIcon> = {
   'increase-image-size-in-kb': UnfoldVertical,
   'jpg-compressor': FileImage,
   'png-compressor': Layers,
+  'compress-pdf-to-kb': FileDown,
+  'form-notice-reader': ScanText,
   'image-resizer': Scaling,
   'crop-image': Crop,
   'remove-image-background': Eraser,
@@ -53,6 +59,8 @@ const ICONS: Record<string, LucideIcon> = {
   'merge-images': Grid2x2,
   'color-picker': Pipette,
   'image-to-base64': Binary,
+  'photo-checker': ScanFace,
+  'application-kit': PackageCheck,
 };
 
 interface ToolIconProps {

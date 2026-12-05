@@ -1,4 +1,5 @@
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
+import { KIT_BUILDER_PATH, NOTICE_READER_PATH, PDF_COMPRESSOR_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
@@ -39,7 +40,7 @@ export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; descripti
   { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, rotate, merge and clean up photos.' },
   { id: 'effects', label: 'Photo effects', description: 'Remove backgrounds, add watermarks, blur details, apply filters and pick colors.' },
   { id: 'convert', label: 'Convert', description: 'Change an image to JPG, PNG, WebP, PDF or ICO.' },
-  { id: 'documents', label: 'Forms & ID photos', description: 'Passport photos and signatures sized for applications.' },
+  { id: 'documents', label: 'Forms & ID photos', description: 'Build a complete upload kit, read a notice’s rules, check photos and size signatures for applications.' },
 ];
 
 const PRIVACY_FAQ: ToolFaq = {
@@ -234,6 +235,62 @@ export const TOOLS: ToolDefinition[] = [
       PRIVACY_FAQ,
     ],
     relatedSlugs: ['compress-image-to-kb', 'png-to-jpg', 'remove-image-background', 'favicon-generator'],
+  },
+  {
+    slug: 'compress-pdf-to-kb',
+    route: PDF_COMPRESSOR_PATH,
+    name: 'Compress PDF to KB',
+    shortName: 'Compress PDF',
+    cardSummary: 'Shrink a certificate or marksheet PDF under 100 KB, 200 KB, 500 KB or 1 MB.',
+    category: 'compress',
+    seoTitle: 'Compress PDF to 100 KB, 200 KB or 500 KB Online | Squeezo',
+    seoDescription:
+      'Reduce a PDF to a size limit such as 100 KB, 200 KB, 500 KB or 1 MB for exam, job and passport forms. Runs in your browser, so your documents are not uploaded. Also turns a JPG or PNG into a PDF under the limit.',
+    h1: 'Compress a PDF to a KB limit',
+    intro: 'Pick the limit your form asks for, add your PDF, and download a file that fits. Nothing leaves your device.',
+    keywords: [
+      'compress pdf to 100kb', 'compress pdf to 200kb', 'compress pdf to 500kb', 'reduce pdf size in kb', 'pdf size reducer for form',
+      'compress certificate pdf', 'reduce pdf file size online', 'compress pdf to 1mb', 'jpg to pdf under 200kb',
+    ],
+    supportedInputs: ['PDF', 'JPG', 'PNG'],
+    outputFormats: ['PDF'],
+    howItWorks: [
+      'Application portals often accept a certificate or marksheet only if the PDF is under a fixed size, such as 200 KB. This tool first tries to shrink the file without touching the pages, so text stays selectable. If that is not enough, it redraws the pages as images and searches for the sharpest resolution and quality that still fit under your limit.',
+      'It stops as close under the limit as it can instead of squashing the pages more than needed. If a limit is not possible, it tells you the smallest size it reached, so you can decide what to do next.',
+      'You can also add a JPG or PNG photo of a document. It is placed on an A4 page and compressed to the same limit.',
+    ],
+    steps: [
+      'Choose your PDF (or a JPG or PNG of the document).',
+      'Pick the limit from the form, such as 200 KB, or type your own. Choose how the form counts 1 KB.',
+      'Press Compress, check the first page in the preview, then download.',
+    ],
+    technicalNotes: [
+      'When the pages must be redrawn as images, the text in the PDF is no longer selectable or searchable. Forms that only need to be read by a person are not affected.',
+      'Black and white mode is much smaller for printed or typed documents. Leave it off for colour photos or stamps that must stay in colour.',
+      'Very small limits on long PDFs may not be possible. Upload fewer pages, or ask whether the portal accepts a larger file.',
+      'Some portals count 1 KB as 1,000 bytes. If a file just under the limit is rejected, choose the 1000 option and compress again.',
+      'Password-protected PDFs cannot be opened. Remove the password in your PDF viewer first.',
+    ],
+    faqs: [
+      {
+        question: 'Will my PDF still look good?',
+        answer: 'The tool keeps the pages as sharp as the limit allows. Small limits on many pages mean lower resolution, so check the preview and zoom in on small print before you upload.',
+      },
+      {
+        question: 'Why is the text no longer selectable?',
+        answer: 'To go below a certain size, pages have to be turned into images. The result says clearly whether the text stayed selectable. If the file already fits after a lossless clean-up, the pages are not changed at all.',
+      },
+      {
+        question: 'What if my PDF is already under the limit?',
+        answer: 'Then it is returned unchanged. The tool never makes a file bigger.',
+      },
+      {
+        question: 'Is there a file size or page limit?',
+        answer: 'Files up to 100 MB are accepted. Long PDFs take longer and use more memory on your device, so very large files may work better on a computer than on a phone.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['image-to-pdf', 'compress-image-to-kb', 'form-notice-reader', 'photo-signature-joiner'],
   },
 
   // ─────────────────────────────────────────────── Resize & edit
@@ -766,6 +823,60 @@ export const TOOLS: ToolDefinition[] = [
 
   // ─────────────────────────────────────────────── Forms & ID photos
   {
+    slug: 'form-notice-reader',
+    route: NOTICE_READER_PATH,
+    name: 'Form Notice Reader',
+    shortName: 'Notice Reader',
+    cardSummary: 'Paste an exam or job notice and get the photo, signature and document rules as a clear list.',
+    category: 'documents',
+    seoTitle: 'Form Notice Reader: Find Photo, Signature and KB Rules | Squeezo',
+    seoDescription:
+      'Paste the upload section of an exam, job or passport notice, or upload its PDF, and get the photo, signature, thumb impression and document size rules in a clear, editable list. Reads text in your browser.',
+    h1: 'Read the photo and signature rules from a notice',
+    intro: 'Paste the upload instructions or add the notice PDF. We list the size, pixel and file type rules for you to check and use.',
+    keywords: [
+      'photo size requirement from notice', 'signature size in kb', 'exam form photo size', 'extract photo signature size from pdf',
+      'notice photo upload instructions', 'application form image requirements', 'thumb impression size',
+    ],
+    supportedInputs: ['Pasted text', 'PDF with text', 'Screenshot (only when the AI service is on)'],
+    outputFormats: ['Editable rule list'],
+    howItWorks: [
+      'Exam and job notices bury the upload rules in long paragraphs: "20 KB to 50 KB", "3.5 cm x 4.5 cm", "140 x 60 pixels", "JPG only". This tool finds those numbers and sorts them under Photo, Signature, Thumb impression and Documents, so you can see them at a glance.',
+      'It works inside your browser with a reader built for the way Indian notices are written. If the site has switched on its optional AI service, the AI reads the text as well and the two readings are compared, so any disagreement is flagged for you to check.',
+      'It only lists what the notice says. If a rule is missing, it shows "Not found" instead of guessing. Every value can be edited, and you should always confirm the numbers against the official notice.',
+    ],
+    steps: [
+      'Paste the photo and signature section of the notice, or upload the notice PDF and let the tool find the right pages.',
+      'Press Find the upload rules and check each card. Fix any value that looks wrong, and choose how the notice counts 1 KB.',
+      'Open the application kit builder with these rules, or jump straight to the compress tools with your KB limit.',
+    ],
+    technicalNotes: [
+      'Paste only the upload section for the best result. A whole notice contains many numbers that are not about files.',
+      'A scanned notice (a PDF made of pictures) has no text to read. Take a screenshot instead, which needs the AI service, or type the text in.',
+      'Rules like black ink, recent photographs or no cap are shown as notes, because they cannot be applied to a file automatically.',
+      'When a notice does not say whether 1 KB is 1024 or 1000 bytes, leave a few KB of room under the limit.',
+    ],
+    faqs: [
+      {
+        question: 'Is my notice sent to a server?',
+        answer: 'By default no: the text is read in your browser. If the site has the optional AI service switched on, the page says so, and only the notice text (or the notice screenshot) is sent to it. Your own photos, signatures and documents are never sent by this tool.',
+      },
+      {
+        question: 'How accurate is it?',
+        answer: 'Notices are written in many styles, so a reader can miss or misread a rule. That is why every value is editable, missing values stay empty, and the page asks you to confirm against the official notice before you upload anything.',
+      },
+      {
+        question: 'Can it read a scanned PDF or a photo of the notice?',
+        answer: 'A PDF made of scanned pictures has no text to extract. A screenshot can be read only when the AI service is switched on. Otherwise paste the text or type the numbers into the cards.',
+      },
+      {
+        question: 'Does it work for every exam?',
+        answer: 'It is not tied to any exam or board. It looks for common wording such as file size ranges, pixel sizes, centimetres, DPI and file types under photograph, signature, thumb impression and document headings.',
+      },
+    ],
+    relatedSlugs: ['compress-image-to-kb', 'signature-resizer', 'passport-photo-maker', 'compress-pdf-to-kb'],
+  },
+  {
     slug: 'passport-photo-maker',
     route: '/tools/passport-photo-maker/',
     name: 'Passport Photo Maker',
@@ -1149,6 +1260,131 @@ export const TOOLS: ToolDefinition[] = [
     ],
     relatedSlugs: ['png-compressor', 'favicon-generator', 'color-picker', 'jpg-to-webp'],
   },
+  // ─────────────────────────────────────────────── Photo checker and application kit
+  {
+    slug: 'photo-checker',
+    route: PHOTO_CHECKER_PATH,
+    name: 'AI Photo Checker',
+    shortName: 'Photo checker',
+    cardSummary: 'Check a selfie like an official reviewer, then fix it in one tap.',
+    category: 'documents',
+    seoTitle: 'AI Photo Checker for Passport, Exam & Form Photos | Squeezo',
+    seoDescription:
+      'Check your photo against Indian passport, OCI, US, UK and Schengen rules or your own notice. Finds head size, eye line, tilt, background, blur and light, then fixes the crop, size and KB in one tap. Runs in your browser.',
+    h1: 'Check your photo before the portal rejects it',
+    intro:
+      'Add a selfie, choose the form, and the checker reviews it the way an official reviewer would. Then fix the crop, size and file size in one tap.',
+    keywords: [
+      'passport photo checker', 'photo checker online', 'check passport photo', 'passport photo size checker',
+      'exam photo checker', 'photo rejected passport seva', 'photo background white check', 'head size passport photo',
+      'ai photo check for form', 'check photo for application',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Portals and passport offices reject photos for small reasons: the head is too small, the eyes are too low, the face is tilted, the wall behind you is not plain, or the file is the wrong size. This tool finds your face, measures each of these, and tells you what is wrong in plain language, with the number it measured.',
+      'Pick a passport or visa preset, rules saved from the Form Notice Reader, or your own size and KB limit. Every check shows a green tick, a yellow warning or a red cross. Press "Fix it for me" and the tool levels your head, crops so the eyes and head size land where the form wants them, can paint a plain background behind you, and saves a JPG at the exact pixel size inside the KB range.',
+      'It then checks the new photo again, so you can compare before and after. A face model of about 0.5 MB runs inside your browser. Nothing is uploaded.',
+    ],
+    steps: [
+      'Choose what the photo is for: a passport or visa preset, your saved notice rules, or a custom size.',
+      'Add a front-facing photo. Take one now with your phone camera or choose one from your gallery.',
+      'Read the checks. Press "Fix it for me", look at the before and after, then download the JPG.',
+    ],
+    technicalNotes: [
+      'The tool finds 68 points on your face (eyes, brows, nose, jaw). The chin comes from the jaw points. The top of the head is estimated as 1.6 times the distance from the top of the eyebrows to the chin, because hair and turbans hide the real crown. Treat head size as accurate to a few percent.',
+      'Head size and eye line come from the verified preset. The eye line may be off by 4 points of the photo height before a warning and 8 before a failure. A custom size uses general ID-photo guidance (head 55% to 78% of the height), not an official rule.',
+      'Head tilt is the angle between your eyes (warning above 3 degrees, failure above 7). A turned face is read from the nose position against the jaw (warning above 8%, failure above 16%) and cannot be fixed without a new photo.',
+      'Background: the tool samples the left, right and top edges and ignores the area where your head and shoulders can be. It checks the average colour and how much the brightness varies (warning above 7, failure above 14 on a 0 to 255 scale) and flags a darker side.',
+      'Sharpness is the variance of the Laplacian on your face, resampled to 160 pixels. Light uses the average brightness of the face (best between 85 and 195 out of 255), pure white or black pixels, and the difference between the two halves of the face.',
+      'Blur, glare and shadows on the face cannot be repaired. Retake the photo in soft daylight facing a window.',
+      'The file size range uses 1,000-byte KB for the maximum and 1,024-byte KB for the minimum when the unit is not known, so the file passes whichever way the portal counts.',
+    ],
+    faqs: [
+      {
+        question: 'Does the checker upload my face anywhere?',
+        answer: 'No. The face model and the checks run inside your browser, on your own device. The model files are downloaded once from Squeezo and then cached, but your photo is never sent anywhere.',
+      },
+      {
+        question: 'Is this an official approval?',
+        answer: 'No. It checks the rules published by each office and warns about the common reasons for rejection, but only the portal or office can approve a photo. Always read the current instructions on the application page.',
+      },
+      {
+        question: 'Why does it say my head is too small when the photo looks fine?',
+        answer: 'Official photos are cropped close. Passport Seva, OCI and visa photos need the head to fill most of the height. Press "Fix it for me" and the crop is made for you.',
+      },
+      {
+        question: 'Can it change the background to white?',
+        answer: 'Yes. Tick "Make the background plain" before fixing. An on-device cut-out model separates you from the wall. It works best with a clear outline, so check hair edges in the preview.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['passport-photo-maker', 'application-kit', 'remove-image-background', 'compress-image-to-kb'],
+  },
+  {
+    slug: 'application-kit',
+    route: KIT_BUILDER_PATH,
+    name: 'Application Kit Builder',
+    shortName: 'Application kit',
+    cardSummary: 'Photo, signature, thumb and documents for one form, sized and named, in one ZIP.',
+    category: 'documents',
+    seoTitle: 'Application Kit: Photo, Signature & Documents in One ZIP | Squeezo',
+    seoDescription:
+      'Pick your exam or form and get the photo, signature, left thumb and documents sized to the exact pixels and KB, named correctly and packed in one ZIP. Works on your phone and runs privately in your browser.',
+    h1: 'Make every file for your application in one go',
+    intro:
+      'Choose your form, add your photo, signature, thumb impression and documents, and download one ZIP with every file sized and named for the upload page.',
+    keywords: [
+      'application photo and signature in one', 'exam form photo signature resize', 'ssc photo signature size',
+      'ibps photo signature thumb', 'resize photo signature for form', 'photo signature kb converter',
+      'prepare documents for online form', 'application form images zip', 'photo signature thumb impression resize',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'PDF (documents)'],
+    outputFormats: ['JPG', 'PDF', 'ZIP'],
+    howItWorks: [
+      'An application form usually needs several files, each with its own pixel size and KB range. Doing them one by one in different tools is slow. This builder asks which form you are filling, shows the rules, then fits every file to them.',
+      'Choose a saved exam or passport preset, use the rules from a notice you read with the Form Notice Reader, or type the rules yourself. Add your photo, signature, left thumb impression and any documents. The photo is cropped around your face, signatures are trimmed and whitened, and every file is saved at the exact pixel size inside the KB range.',
+      'Each file shows its final size and a green tick, or a clear problem with a button to adjust it. When everything is ticked, download one ZIP with clear names such as photo.jpg, signature.jpg and document-1.pdf, or download files one at a time.',
+    ],
+    steps: [
+      'Choose your form, use the rules from your notice, or enter the rules yourself.',
+      'Add your files. On a phone, take the photo and signature straight from the camera.',
+      'Check the ticks, adjust anything marked, and download the ZIP.',
+    ],
+    technicalNotes: [
+      'Presets come from the verified Squeezo preset lists. A preset that only covers the signature leaves the photo rules empty, and you can fill them in. Pixel sizes marked as Squeezo defaults are not official rules, so read your notice.',
+      'Named presets use 1,000-byte KB so a file never lands above a decimal limit. When a notice does not say which KB it means, the minimum is counted in 1,024 bytes and the maximum in 1,000 bytes so the file passes both ways.',
+      'Photos are cropped around your face with the same on-device face model as the Photo Checker. If no face is found, the photo is centre-cropped and marked so you can adjust it.',
+      'Signatures and thumb impressions work best as dark ink on white paper photographed in daylight. Use Ink darkness if a result looks faint.',
+      'Images added as documents become single-page PDFs under the limit. PDFs that are already under the limit are kept as they are. A PDF over the limit is flagged, because it cannot be rebuilt without recompressing every page.',
+      'Everything runs in the browser and nothing is uploaded. The kit is kept in memory while you move between the steps and is cleared when you leave the page.',
+    ],
+    faqs: [
+      {
+        question: 'Which forms are supported?',
+        answer: 'Presets for SSC, IBPS, SBI, RRB, UPSC, NTA exams, GATE and the passport and visa photos in Squeezo are included. For any other form use the rules from your notice, or type the pixel size and KB range yourself.',
+      },
+      {
+        question: 'What if my form needs a different file name?',
+        answer: 'The ZIP uses simple names: photo.jpg, signature.jpg, thumb.jpg and document-1.pdf. Rename the file after downloading if the portal asks for a specific name.',
+      },
+      {
+        question: 'Why is my signature slot showing a problem?',
+        answer: 'Usually the ink is faint or the page is not plain white. Retake it in daylight with a dark pen, or raise Ink darkness under Adjust.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['photo-checker', 'signature-resizer', 'passport-photo-maker', 'image-to-pdf'],
+  },
 ];
+
+// The form tools lead their group: the Kit Builder first, then the tools that feed it.
+const FEATURED_ORDER = ['application-kit', 'form-notice-reader', 'photo-checker'];
+const originalIndex = new Map(TOOLS.map((tool, index) => [tool.slug, index]));
+const rank = (slug: string) => {
+  const featured = FEATURED_ORDER.indexOf(slug);
+  return featured >= 0 ? featured - FEATURED_ORDER.length : originalIndex.get(slug)!;
+};
+TOOLS.sort((a, b) => rank(a.slug) - rank(b.slug));
 
 export const TOOL_MAP: Record<string, ToolDefinition> = Object.fromEntries(TOOLS.map((t) => [t.slug, t]));
