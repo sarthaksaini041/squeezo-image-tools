@@ -22,7 +22,7 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
 };
 
 const BACKGROUND_TEXT = { white: 'White', light: 'Light colour', any: 'Any' } as const;
-const COLOR_TEXT = { color: 'Colour', grayscale: 'Black and white', any: 'Any' } as const;
+const COLOR_TEXT = { color: 'Colour photo', grayscale: 'Black and white', any: 'Any' } as const;
 
 /** One rule as plain text, or undefined when the notice does not give it. */
 export function fieldText(slot: SlotKey, field: FieldKey, req: FormRequirements): string | undefined {
@@ -36,7 +36,7 @@ export function fieldText(slot: SlotKey, field: FieldKey, req: FormRequirements)
     case 'dpi': return r.dpi === undefined ? undefined : `${r.dpi} DPI`;
     case 'formats': return r.formats?.length ? r.formats.map((f) => f.toUpperCase()).join(', ') : undefined;
     case 'background': return r.background ? BACKGROUND_TEXT[r.background] : undefined;
-    case 'colorMode': return r.colorMode ? COLOR_TEXT[r.colorMode] : undefined;
+    case 'colorMode': return r.colorMode && r.colorMode !== 'any' ? COLOR_TEXT[r.colorMode] : undefined;
   }
 }
 

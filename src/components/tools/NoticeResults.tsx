@@ -88,12 +88,11 @@ function NotesList({ notes, onRemove }: { notes: string[] | undefined; onRemove:
   );
 }
 
-function SlotCard({ slot, req, onChange, agreement, edited, aiUsed }: ResultsProps & { slot: SlotKey }) {
+function SlotCard({ slot, req, onChange, agreement, edited, aiUsed, editing, onToggleEdit }: ResultsProps & { slot: SlotKey; editing: boolean; onToggleEdit: () => void }) {
   const isDoc = slot === 'documents';
   const value = (req[slot] ?? {}) as ImageRequirement & DocumentRequirement;
   const uid = React.useId();
-  const found = (['minKb', 'maxKb', 'pixels', 'physical', 'dpi', 'formats', 'background', 'colorMode'] as FieldKey[])
-    .some((f) => (isDoc && !['minKb', 'maxKb', 'formats'].includes(f) ? false : fieldText(slot, f, req) !== undefined));
+  const found = slotFound(slot, req);
 
   const update = (patch: Partial<ImageRequirement & DocumentRequirement>, field: string) => {
     const merged = { ...value, ...patch } as Record<string, unknown>;
@@ -129,10 +128,22 @@ function SlotCard({ slot, req, onChange, agreement, edited, aiUsed }: ResultsPro
           <h3 id={`${uid}-title`}>{SLOT_LABELS[slot]}</h3>
           <p>{SLOT_HELP[slot]}</p>
         </div>
-        <span className={`nr-badge ${found ? 'is-found' : ''}`}>{found ? 'Found' : 'Not found in the text'}</span>
+        <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" aria-expanded={editing}
+          aria-label={`${editing ? 'Done editing' : 'Edit'} ${SLOT_LABELS[slot]}`} onClick={onToggleEdit}>
+          {editing ? 'Done' : 'Edit'}
+        </button>
       </header>
 
-      <div className="nr-rows">
+      {!editing && (
+        <ul className="nr-summary" aria-label={`${SLOT_LABELS[slot]} rules`}>
+          {summaryChips(slot, req, agreement).map((c) => (
+            <li key={c.key} className={c.warn ? 'is-warn' : ''} title={c.warn}>{c.text}{c.warn ? ' (check)' : ''}</li>
+          ))}
+          {!found && <li className="is-none">Nothing set yet</li>}
+        </ul>
+      )}
+
+      {editing && <div className="nr-rows">
         <Row id="size" label="File size (KB)" htmlFor={`${uid}-min`} hint={null}>
           <div className="nr-pair">
             <input id={`${uid}-min`} className="tool-input" type="number" inputMode="decimal" min={0} step="any" placeholder="Smallest"
@@ -214,14 +225,14 @@ function SlotCard({ slot, req, onChange, agreement, edited, aiUsed }: ResultsPro
               <select id={`${uid}-color`} className="tool-select nr-select" value={value.colorMode ?? ''}
                 onChange={(e) => update({ colorMode: (e.target.value || undefined) as ImageRequirement['colorMode'] }, 'colorMode')}>
                 <option value="">Not stated</option>
-                <option value="color">Colour</option>
+                <option value="color">Colour photo</option>
                 <option value="grayscale">Black and white</option>
                 <option value="any">Any</option>
               </select>
             </Row>
           </>
         )}
-      </div>
+      </div>}
 
       <NotesList notes={value.notes} onRemove={(index) => {
         const rest = (value.notes ?? []).filter((_, i) => i !== index);
@@ -249,12 +260,59 @@ function SlotCard({ slot, req, onChange, agreement, edited, aiUsed }: ResultsPro
   );
 }
 
+const ALL_SLOTS: SlotKey[] = ['photo', 'signature', 'thumb', 'documents'];
+const SUMMARY_FIELDS: FieldKey[] = ['pixels', 'physical', 'dpi', 'formats', 'background', 'colorMode'];
+
+function slotFound(slot: SlotKey, req: FormRequirements) {
+  return (slot === 'documents' ? ['minKb', 'maxKb', 'formats'] as FieldKey[] : ['minKb', 'maxKb', 'pixels', 'physical', 'dpi', 'formats', 'background', 'colorMode'] as FieldKey[])
+    .some((f) => fieldText(slot, f, req) !== undefined);
+}
+
+/** Short readable pieces such as "20-50 KB", "200 x 230 px", "JPG". */
+function summaryChips(slot: SlotKey, req: FormRequirements, agreement: Map<string, Agreement> | null) {
+  const warnFor = (field: FieldKey) => {
+    const a = agreement?.get(`${slot}.${field}`);
+    if (!a || a.kind === 'agree') return undefined;
+    return a.kind === 'differ' ? `The other reader found ${a.other}` : 'Only one reader found this';
+  };
+  const chips: Array<{ key: string; text: string; warn?: string }> = [];
+  const min = fieldText(slot, 'minKb', req);
+  const max = fieldText(slot, 'maxKb', req);
+  const r = req[slot] as { minKb?: number; maxKb?: number } | undefined;
+  if (r?.minKb !== undefined && r.maxKb !== undefined) chips.push({ key: 'kb', text: `${r.minKb}-${r.maxKb} KB`, warn: warnFor('minKb') ?? warnFor('maxKb') });
+  else if (max) chips.push({ key: 'kb', text: `Up to ${max}`, warn: warnFor('maxKb') });
+  else if (min) chips.push({ key: 'kb', text: `At least ${min}`, warn: warnFor('minKb') });
+  for (const field of SUMMARY_FIELDS) {
+    if (slot === 'documents' && field !== 'formats') continue;
+    const text = fieldText(slot, field, req);
+    if (text) chips.push({ key: field, text: field === 'background' ? `${text} background` : text, warn: warnFor(field) });
+  }
+  return chips;
+}
+
 export function NoticeCards(props: ResultsProps) {
+  const [open, setOpen] = React.useState<Set<SlotKey>>(new Set());
+  const [added, setAdded] = React.useState<Set<SlotKey>>(new Set());
+  const toggle = (slot: SlotKey) => setOpen((prev) => { const n = new Set(prev); if (n.has(slot)) n.delete(slot); else n.add(slot); return n; });
+  const visible = ALL_SLOTS.filter((s) => slotFound(s, props.req) || added.has(s));
+  const missing = ALL_SLOTS.filter((s) => !visible.includes(s));
   return (
-    <div className="nr-cards">
-      {(['photo', 'signature', 'thumb', 'documents'] as SlotKey[]).map((slot) => (
-        <SlotCard key={slot} slot={slot} {...props} />
-      ))}
+    <div className="nr-cards-wrap">
+      <div className="nr-cards">
+        {visible.map((slot) => (
+          <SlotCard key={slot} slot={slot} {...props} editing={open.has(slot)} onToggleEdit={() => toggle(slot)} />
+        ))}
+      </div>
+      {missing.length > 0 && (
+        <p className="nr-missing">
+          Not in the notice: {missing.map((slot, i) => (
+            <React.Fragment key={slot}>
+              {i > 0 && ', '}{SLOT_LABELS[slot]} (<button type="button" className="nr-linkbtn" aria-label={`Add rules for ${SLOT_LABELS[slot]}`}
+                onClick={() => { setAdded((p) => new Set(p).add(slot)); setOpen((p) => new Set(p).add(slot)); }}>add rules</button>)
+            </React.Fragment>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

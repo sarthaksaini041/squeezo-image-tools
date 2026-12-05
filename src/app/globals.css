@@ -2069,3 +2069,36 @@ label:hover > .tool-checkbox:not(:disabled) {
   .nr-card__head { grid-template-columns: auto minmax(0, 1fr); }
   .nr-badge { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Notice Reader & PDF compressor: compact summary view (v2) */
+.nr-results__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.nr-results__head h2 { margin: 0; }
+.nr-confirm { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.8125rem; line-height: 1.4; }
+.nr-confirm svg { flex: none; }
+.nr-unit-pick { font-size: var(--text-sm); }
+.nr-unit-pick summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.nr-unit-pick .editor-chips { margin: 6px 0; }
+.nr-cards-wrap { display: grid; gap: var(--s-3); }
+.nr-card { gap: 10px; padding: 14px; }
+.nr-card__head { grid-template-columns: auto minmax(0, 1fr) auto; }
+.nr-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.nr-summary li { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: var(--text-sm); font-weight: 600; }
+.nr-summary li.is-warn { background: #fffbeb; color: #92400e; box-shadow: inset 0 0 0 1px #fde68a; }
+.nr-summary li.is-none { background: transparent; color: var(--muted); font-weight: 400; padding-left: 0; }
+.nr-missing { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.nr-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+.nr-actions { border-top: 0; padding-top: 0; }
+.pdfc-preview-wrap { max-height: 440px; overflow: hidden; }
+.pdfc-preview { max-height: 420px; width: auto; object-fit: contain; }
+@media (max-width: 760px) {
+  .nr-card__head p { display: none; }
+  .nr-results__head .nr-build-top { width: 100%; }
+  .nr-actions {
+    position: sticky; bottom: calc(var(--tabbar) + 8px); z-index: 5; padding: 8px;
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-radius: var(--r-md); box-shadow: 0 4px 20px rgb(21 23 28 / 12%);
+  }
+  .pdfc-preview-wrap { max-height: 340px; padding: var(--s-3); }
+  .pdfc-preview { max-height: 320px; }
+}

@@ -335,21 +335,21 @@ export function NoticeReader() {
 
       {req && analysis && (
         <div className="nr-results" ref={resultRef} tabIndex={-1} aria-label="Rules found in the notice">
-          <div role="status" className="nr-results__head">
-            <h2>What we found</h2>
-            <p>
-              {nothingFound
-                ? 'We could not find any photo, signature or document rules in this text. Check that you copied the upload section, or type the values yourself below.'
-                : aiUsed
-                  ? 'Read by AI and double-checked by the in-browser reader. Fix anything that looks wrong.'
-                  : 'Read by the in-browser reader. Fix anything that looks wrong.'}
-            </p>
+          <div className="nr-results__head">
+            <div role="status">
+              <h2>What we found</h2>
+              <p>
+                {nothingFound
+                  ? 'We could not find any photo, signature or document rules in this text. Check that you copied the upload section.'
+                  : aiUsed ? 'Read by AI and double-checked by the in-browser reader.' : 'Read by the in-browser reader.'}
+              </p>
+            </div>
+            <button type="button" className="tool-btn tool-btn--primary nr-build-top" disabled={nothingFound ?? true} onClick={buildKit}>
+              Build my application kit
+            </button>
           </div>
 
-          <p className="tool-alert-warn nr-note" role="note">
-            <AlertTriangle size={17} aria-hidden="true" />
-            <span>Always confirm these numbers against the official notice before you upload. Notices change, and a reader can misread a table.</span>
-          </p>
+          <p className="nr-confirm" role="note"><AlertTriangle size={15} aria-hidden="true" /> Confirm these numbers with the official notice before you upload.</p>
 
           {analysis.message && <p className="tool-alert-warn nr-note" role="status">{analysis.message}</p>}
 
@@ -366,16 +366,16 @@ export function NoticeReader() {
             </div>
           )}
 
-          <div className="nr-unit-pick editor-field">
-            <span className="editor-field__label">How does the notice count 1 KB?</span>
+          <details className="nr-unit-pick">
+            <summary>How the notice counts 1 KB: {currentUnit ? `1 KB = ${currentUnit} bytes` : 'not stated (we assume 1024)'}</summary>
             <div className="editor-chips" role="group" aria-label="KB definition">
               {([[undefined, 'Not stated'], [1024, '1 KB = 1024 bytes'], [1000, '1 KB = 1000 bytes']] as Array<[KbUnit | undefined, string]>).map(([unit, label]) => (
                 <button key={label} type="button" className={`tool-chip ${currentUnit === unit ? 'is-active' : ''}`}
                   aria-pressed={currentUnit === unit} onClick={() => setKbUnit(unit)}>{label}</button>
               ))}
             </div>
-            <p className="editor-hint">If it is not stated, we assume 1024 and you should leave a few KB of room under each limit.</p>
-          </div>
+            <p className="editor-hint">If it is not stated, leave a few KB of room under each limit.</p>
+          </details>
 
           <NoticeCards req={req} onChange={onChange} agreement={analysis.agreement} edited={edited} aiUsed={aiUsed} />
 
@@ -383,7 +383,6 @@ export function NoticeReader() {
             <button type="button" className="tool-btn tool-btn--primary" disabled={nothingFound ?? true} onClick={buildKit}>
               Build my application kit
             </button>
-            <p className="editor-hint">Opens the kit builder with these rules, so you can prepare your photo, signature and documents in one go.</p>
           </div>
         </div>
       )}
