@@ -15,7 +15,7 @@ import {
 } from '../src/lib/image-engine/metadata';
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
-import { signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
+import { gateSignaturePixelIssues, signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
 import { optimizeStrictPng } from '../src/lib/image-engine/strict-png';
 import { readDpi as readVerifiedDpi } from '../src/lib/image-engine/dpi';
 import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image-engine/photo-preflight';
@@ -36,6 +36,14 @@ const jeeRange = signatureByteRange(jeePreset.minKb, jeePreset.maxKb, true);
 assert.deepEqual(jeeRange, { minBytes: 10_000, maxBytes: 100_000 });
 for (const [bytes, ok] of [[9999, false], [10000, true], [100000, true], [100001, false]]) {
   assert.equal(signatureFileIssues('jpeg', bytes, jeeRange).length === 0, ok);
+}
+const gate = SIGNATURE_PRESETS.find(({ id }) => id === 'gate-signature');
+assert.equal(gate.officialSourceUrl, 'https://gate2027.iitm.ac.in/photograph_and_signature');
+for (const [w, h] of [[450, 150], [275, 100], [375, 100], [250, 80], [580, 180]]) {
+  assert.deepEqual(gateSignaturePixelIssues(w, h), [], `${w}x${h}`);
+}
+for (const [w, h] of [[274, 100], [376, 100], [249, 80], [581, 180], [250, 79], [580, 181]]) {
+  assert.equal(gateSignaturePixelIssues(w, h).length, 1, `${w}x${h}`);
 }
 const sscRange = signatureByteRange(10, 20, true);
 assert.equal(signatureFileIssues('jpeg', 20_000, sscRange).length, 0);

@@ -15,7 +15,7 @@ import {
   validateImageFile,
 } from '@/lib/image-engine';
 import type { DetectedFormat } from '@/lib/image-engine/types';
-import { signatureByteRange, signatureFileIssues } from '@/lib/image-engine/signature-check';
+import { gateSignaturePixelIssues, signatureByteRange, signatureFileIssues } from '@/lib/image-engine/signature-check';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 
@@ -238,7 +238,9 @@ export function SignatureResizer() {
   const validDimension = (v: number) => Number.isInteger(v) && v >= 20 && v <= 4000;
   const sscStarter = activePreset?.id === 'ssc-signature';
   const neetStarter = activePreset?.id === 'nta-neet-signature';
-  const editable = sscStarter || neetStarter;
+  const cuetStarter = activePreset?.id === 'nta-cuet-signature';
+  const gate2027 = activePreset?.id === 'gate-signature';
+  const editable = sscStarter || neetStarter || cuetStarter || gate2027;
   const editorWidth = presetDimensions[presetId]?.width ?? activePreset?.widthPx ?? customW;
   const editorHeight = presetDimensions[presetId]?.height ?? activePreset?.heightPx ?? customH;
   const targetW = validDimension(editorWidth) ? editorWidth : 140;
@@ -253,7 +255,11 @@ export function SignatureResizer() {
     Number.isFinite(minKb) && Number.isFinite(maxKb) && minKb >= 1 && maxKb >= minKb && maxKb <= 5000 &&
     ruleRange.minBytes <= ruleRange.maxBytes
   );
-  const inputIssues = source && validSettings ? signatureFileIssues(source.format, source.file.size, ruleRange) : [];
+  const gateTargetIssues = gate2027 && validSettings ? gateSignaturePixelIssues(targetW, targetH) : [];
+  const inputIssues = source && validSettings ? [
+    ...signatureFileIssues(source.format, source.file.size, ruleRange),
+    ...(gate2027 ? gateSignaturePixelIssues(source.width, source.height) : []),
+  ] : [];
   const settingsKey = JSON.stringify([presetId, targetW, targetH, minKb, maxKb, cropBox, whiteCleanup, inkContrast]);
   const result = validSettings && resultInfo?.key === settingsKey ? resultInfo : null;
   const byteText = (bytes: number) => bytes.toLocaleString('en-US');
@@ -416,6 +422,7 @@ export function SignatureResizer() {
       decoded.bitmap.close();
       if (!mounted.current) return;
       const issues = signatureFileIssues(signature.format, finalBlob.size, ruleRange);
+      if (gate2027) issues.push(...gateSignaturePixelIssues(width, height));
       if (width !== targetW || height !== targetH) issues.push('Export pixels do not match the selected editing dimensions.');
       setResultInfo({ blob: finalBlob, key: settingsKey, width, height, issues });
       trackEvent({ name: 'process_success', tool: 'signature-resizer', format: 'jpeg' });
@@ -486,6 +493,7 @@ export function SignatureResizer() {
                   <p className="m-0" style={{ color: 'var(--muted)' }}>
                     {sscStarter ? '709 × 236 px is an editable starting size, not an SSC upload rule.'
                       : neetStarter ? 'NEET UG 2026 does not specify signature pixel dimensions. These are editable Squeezo defaults.'
+                        : cuetStarter ? '350 × 150 px is an editable Squeezo starting size, not a CUET upload rule.'
                         : 'The export dimensions are an editor default, not an NTA upload rule.'}
                   </p>
                 )}
@@ -510,6 +518,13 @@ export function SignatureResizer() {
                     ))}
                   </div>
                 )}
+                {gate2027 && validSettings && (gateTargetIssues.length ? (
+                  <ul className="m-0 pl-5 text-amber-800" aria-live="polite" data-testid="sig-gate-dimension-issues">
+                    {gateTargetIssues.map((issue) => <li key={issue}>{issue}</li>)}
+                  </ul>
+                ) : (
+                  <p className="m-0" data-testid="sig-gate-dimensions-ok">Selected pixels and ratio match GATE 2027.</p>
+                ))}
                 <details className="border-t border-black/10">
                   <summary className="py-2 cursor-pointer">Photo and ink requirements</summary>
                   <p className="m-0 leading-relaxed" style={{ color: 'var(--muted)' }}>
@@ -526,6 +541,7 @@ export function SignatureResizer() {
                       Official source: {activePreset.officialSourceName}
                       <ExternalLink size={12} />
                     </a>
+                    {activePreset.supplementarySource && <a href={activePreset.supplementarySource.url} target="_blank" rel="noopener noreferrer" className="block underline">{activePreset.supplementarySource.name}</a>}
                     {sscStarter && <a href="https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_adv_cgl_2026.pdf#page=71" target="_blank" rel="noopener noreferrer" className="block underline">Annexure IV walk-through (page 71)</a>}
                   </div>
                 </details>
@@ -616,9 +632,9 @@ export function SignatureResizer() {
                   {inputIssues.map((issue) => <li key={issue}>{issue}</li>)}
                 </ul>
               ) : (
-                <p className="m-0">Matches the selected file type and byte range.</p>
+                <p className="m-0">{gate2027 ? 'Matches the JPG, byte range and displayed pixel checks.' : 'Matches the selected file type and byte range.'}</p>
               ))}
-              <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>Pixels are reported for reference. Check legibility and any other requirements in your application instructions. Nothing is uploaded.</p>
+              <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>{gate2027 ? 'Pixel checks use the image as displayed; check ink, signature coverage and legibility yourself. Nothing is uploaded.' : 'Pixels are reported for reference. Check legibility and any other requirements in your application instructions. Nothing is uploaded.'}</p>
             </div>
           )}
 

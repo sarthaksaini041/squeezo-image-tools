@@ -41,6 +41,7 @@ export default async function PresetPage({ params }: Props) {
     >
       <ExactKbCompressor
         key={preset.pathSegment}
+        showFormFormatHint={preset.pathSegment === '20-kb'}
         initialSettings={{ targetKb: preset.targetKb, outputFormat: preset.outputFormat, strictFormLimit: true }}
       />
     </ToolPageLayout>

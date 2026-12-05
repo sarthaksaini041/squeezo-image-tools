@@ -31,7 +31,8 @@ function compressionSettingsKey(targetBytes: number, format: 'auto' | OutputForm
   return JSON.stringify([targetBytes, format, resize, aggressive, format === 'jpeg' ? background : null]);
 }
 
-export function ExactKbCompressor({ initialSettings }: {
+export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
+  showFormFormatHint?: boolean;
   initialSettings?: { targetKb: number; outputFormat: 'auto' | OutputFormat; strictFormLimit?: boolean };
 }) {
   const [targetKb, setTargetKb] = useState(initialSettings?.targetKb ?? 50);
@@ -374,6 +375,7 @@ export function ExactKbCompressor({ initialSettings }: {
             <Select
               id="kb-format-select"
               name="outputFormat"
+              aria-describedby={showFormFormatHint ? 'kb-form-format-hint' : undefined}
               className="kb-format-select"
               value={outputFormat}
               onChange={(e) => setOutputFormat(e.target.value as 'auto' | OutputFormat)}
@@ -384,6 +386,7 @@ export function ExactKbCompressor({ initialSettings }: {
               <option value="webp">WebP</option>
               <option value="png">PNG</option>
             </Select>
+            {showFormFormatHint && <p id="kb-form-format-hint" className="m-0 mt-1 text-xs">If your form asks for .jpg or .jpeg, choose JPG / JPEG. Auto may keep another format.</p>}
             {outputFormat === 'jpeg' && (
               <div className="flex items-center gap-3 mt-3">
                 <label htmlFor="kb-flatten-bg" className="text-xs" style={{ color: 'var(--muted)' }}>
