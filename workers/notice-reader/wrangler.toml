@@ -1,0 +1,20 @@
+name = "squeezo-notice-reader"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+# Workers AI. No API key is needed; the binding is created for you.
+[ai]
+binding = "AI"
+
+[vars]
+# Websites allowed to call this Worker, separated by commas. Exact origins only: no trailing slash.
+# Change this to your own site address before you deploy.
+ALLOWED_ORIGINS = "https://squeezo.example,http://localhost:3000"
+# How many requests one visitor (IP address) may make per minute.
+RATE_LIMIT_PER_MINUTE = "8"
+# Optional: swap the AI models without changing code.
+TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"
+
+# Optional secret (set with `npx wrangler secret put TURNSTILE_SECRET`, not here):
+#   TURNSTILE_SECRET - when set, every request must carry a valid Cloudflare Turnstile token.
