@@ -55,7 +55,7 @@ export default function HomePage() {
 
         <section className="home-section" id="tools" aria-label={`All ${TOOLS.length} image tools`}>
           <div className="wrap">
-            <HeroToolDirectory />
+            <HeroToolDirectory formShortcuts />
           </div>
         </section>
 

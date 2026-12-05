@@ -66,8 +66,9 @@ export function JpgToWebp() {
                     outputHeight: res.height,
                     meta: {
                       encoder: res.encoder === 'libwebp-wasm' ? 'libwebp WASM' : 'WebP',
+                      note: `Converted at ${q}% WebP quality`,
                       warning: sizeIncreased
-                        ? `WebP is larger than this pre-compressed JPG at Q${q}; lower quality slightly to shrink further.`
+                        ? `This WebP is larger than its JPG source. Try a lower quality and compare the preview, or keep the smaller JPG.`
                         : undefined,
                     },
                   }
@@ -114,7 +115,7 @@ export function JpgToWebp() {
         <div className="md:col-span-6 space-y-2">
           <div className="flex justify-between text-sm">
             <label htmlFor="jpg2webp-q" style={{ color: 'var(--ink)' }}>
-              WebP quality (80% matches web JPEG visually at lower weight)
+              WebP quality
             </label>
             <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%

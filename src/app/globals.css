@@ -1531,6 +1531,8 @@ label:hover > .tool-checkbox:not(:disabled) {
 
 /* ---------------------------------------------------------------- tool directory */
 .tool-directory { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+.tool-directory__quick-links { gap: 6px; }
+.tool-directory__quick-links a { min-height: 44px; padding-inline: 11px; }
 .tool-directory__bar { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; justify-content: space-between; }
 .tool-search { position: relative; flex: 1 1 320px; min-width: 0; max-width: 520px; }
 .tool-search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }

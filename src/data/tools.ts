@@ -449,12 +449,12 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['JPG', 'PNG', 'WebP'],
     howItWorks: [
       'Phones and cameras store extra information inside every photo, called EXIF metadata. It can include the exact GPS location where the photo was taken, the date and time, and the phone model. Anyone who downloads the original file can read it.',
-      'This tool shows what is stored, removes it, and then reads the new file again to confirm that nothing is left. The image itself is not re-compressed when it does not need to be, so it looks exactly the same.',
+      'This tool shows supported tags, removes the groups you choose, then reads the output again so you can check the result. Format information such as stored print density may remain.',
     ],
     steps: [
       'Add a photo to see the metadata it contains.',
-      'Choose to remove everything, or only specific groups such as location.',
-      'Check the result shows no remaining tags, then download the clean file.',
+      'Choose all supported groups, or only groups such as location.',
+      'Check GPS and the remaining detected tags before downloading.',
     ],
     technicalNotes: [
       'Many social networks remove location data when you post, but messaging apps that send the original file, and email, usually do not.',
@@ -463,7 +463,7 @@ export const TOOLS: ToolDefinition[] = [
     faqs: [
       {
         question: 'Does removing metadata reduce quality?',
-        answer: 'No. For normal JPG, PNG and WebP files, only the metadata is removed, and the image data is copied unchanged.',
+        answer: 'Ordinary JPG, PNG and WebP files can be cleaned without re-encoding pixels. HEIC/HEIF is converted to JPG, and files relying on a rotation tag may be re-encoded to stay upright. Removing a color profile can change how colors display.',
       },
       {
         question: 'How do I know the location was really removed?',
@@ -611,18 +611,18 @@ export const TOOLS: ToolDefinition[] = [
     route: '/tools/webp-to-jpg/',
     name: 'WebP to JPG Converter',
     shortName: 'WebP to JPG',
-    cardSummary: 'Convert WebP images to JPG that opens everywhere.',
+    cardSummary: 'Convert WebP to JPG for apps and forms that require JPG.',
     category: 'convert',
     seoTitle: 'WebP to JPG Converter: Convert WebP Free | Squeezo',
     seoDescription:
       'Convert WebP images downloaded from websites to JPG in bulk. Choose quality and a background color for transparent areas. Free and private.',
     h1: 'Convert WebP to JPG',
-    intro: 'Turn WebP images saved from websites into JPG files that work in every app and upload form.',
+    intro: 'Convert WebP to JPG for software or forms that require JPEG. Check the form’s size and pixel limits separately.',
     keywords: ['webp to jpg', 'webp to jpeg', 'convert webp to jpg', 'webp converter', 'open webp file', 'save webp as jpg'],
     supportedInputs: ['WebP'],
     outputFormats: ['JPG'],
     howItWorks: [
-      'Many websites serve images as WebP. When you save one, older programs and some forms will not accept it. Converting to JPG fixes that.',
+      'Some older programs and online forms ask for JPG instead of WebP. Conversion changes the file format, not whether a file meets a separate upload rule.',
       'If the WebP has transparent areas, they are filled with the background color you choose, because JPG cannot store transparency.',
     ],
     steps: [
@@ -634,7 +634,7 @@ export const TOOLS: ToolDefinition[] = [
     faqs: [
       {
         question: 'Why do I need a background color?',
-        answer: 'JPG cannot store transparent pixels. Without a fill color they would turn black, so the tool fills them with white or the color you choose.',
+        answer: 'JPG cannot store transparent pixels. Choose white or another fill color for transparent areas before converting.',
       },
       {
         question: 'Can I convert many WebP files at once?',
@@ -649,34 +649,34 @@ export const TOOLS: ToolDefinition[] = [
     route: '/tools/jpg-to-webp/',
     name: 'JPG to WebP Converter',
     shortName: 'JPG to WebP',
-    cardSummary: 'Convert JPG to WebP for faster websites.',
+    cardSummary: 'Convert JPG to WebP and compare the finished file sizes.',
     category: 'convert',
-    seoTitle: 'JPG to WebP Converter: Smaller Images for the Web | Squeezo',
+    seoTitle: 'JPG to WebP Converter: Compare File Sizes | Squeezo',
     seoDescription:
-      'Convert JPG photos to WebP to make web pages load faster. WebP files are typically 25 to 35 percent smaller at the same quality. Batch convert free and privately.',
+      'Convert JPG photos to WebP, preview the result and compare real file sizes. Adjust quality and download files individually or as a ZIP. Runs in your browser.',
     h1: 'Convert JPG to WebP',
-    intro: 'Convert JPG photos to WebP, which is usually 25 to 35 percent smaller at the same visual quality.',
+    intro: 'Convert JPG photos to WebP, then compare the new file size and preview before downloading.',
     keywords: ['jpg to webp', 'jpeg to webp', 'convert jpg to webp', 'webp converter', 'bulk jpg to webp'],
     supportedInputs: ['JPG', 'JPEG'],
     outputFormats: ['WebP'],
     howItWorks: [
-      'WebP is an image format designed for websites. It gives smaller files than JPG at the same quality, which makes pages load faster and can improve your Core Web Vitals scores.',
-      'Every current browser supports WebP, including Chrome, Safari, Edge and Firefox. Each result shows how much smaller it is than the original.',
+      'WebP can reduce the size of a photo, but converting a small or heavily compressed JPG can produce a larger file. The quality slider controls the new encoding, not the quality of your original.',
+      'Each result compares the actual input and output sizes so you can choose which version to keep.',
     ],
     steps: [
       'Add one or more JPG files.',
-      'Adjust the quality. 80% is a good default for websites.',
+      'Preview the result at the chosen WebP quality. Lower it if the file is too large.',
       'Download each WebP file or a ZIP of all of them.',
     ],
     technicalNotes: ['Keep a JPG copy if you also need to send the image to people using older software.'],
     faqs: [
       {
-        question: 'Do all browsers support WebP?',
-        answer: 'Yes. All current versions of Chrome, Safari, Edge and Firefox on desktop and mobile display WebP.',
+        question: 'Can WebP be larger than JPG?',
+        answer: 'Yes. A heavily compressed JPG may already be smaller than the converted WebP. Compare each result instead of assuming a saving.',
       },
       {
         question: 'What quality should I use?',
-        answer: 'Between 75% and 85% keeps photos looking sharp while giving much smaller files than JPG.',
+        answer: 'Start with the default and compare the preview. A quality value in WebP is not equivalent to the same number on a JPG quality slider.',
       },
       PRIVACY_FAQ,
     ],
@@ -689,7 +689,7 @@ export const TOOLS: ToolDefinition[] = [
     shortName: 'Image to PDF',
     cardSummary: 'Combine JPG, PNG, WebP and HEIC/HEIF stills into one PDF.',
     category: 'convert',
-    seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
+    seoTitle: 'Image to PDF: Combine Photos into One PDF | Squeezo',
     seoDescription:
       'Combine JPG, PNG, WebP and HEIC stills into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
     h1: 'Convert images to PDF',
