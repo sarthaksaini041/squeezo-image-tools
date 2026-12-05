@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import JSZip from 'jszip';
 import exifr from 'exifr';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const phoneWidth = Number(process.env.E2E_PHONE_WIDTH) || 0;
 const OUT_DIR = path.resolve(process.cwd(), 'out');
@@ -894,6 +894,71 @@ async function run() {
     const tinyDoc8 = await PDFDocument.load((await readDownloadBuffer(tiny8)).buffer);
     assert.deepEqual(tinyDoc8.getPage(2).getSize(), { width: 36, height: 12 }, 'A tiny scan must not be grown to a one inch page');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const heicStill = await fs.readFile(fixtures.heicPhoto);
+    // The checked-in real HEVC sample has four extent/codec/color properties and version-0 iloc.
+    // Add an actual HEIF 90-degree irot property and associate it with the primary item.
+    const rotatedSeed = Buffer.from(heicStill);
+    const metaAt = rotatedSeed.indexOf('meta') - 4;
+    const propsAt = rotatedSeed.indexOf('iprp') - 4;
+    const propertyContainerAt = rotatedSeed.indexOf('ipco') - 4;
+    const associationAt = rotatedSeed.indexOf('ipma') - 4;
+    const associationEnd = associationAt + rotatedSeed.readUInt32BE(associationAt);
+    const locationAt = rotatedSeed.indexOf('iloc') - 4;
+    assert.equal(rotatedSeed.readUInt32BE(propertyContainerAt), 184);
+    assert.equal(rotatedSeed[associationEnd - 5], 4);
+    for (const [box, offset] of [[metaAt, 10], [propsAt, 10], [propertyContainerAt, 9], [associationAt, 1]]) {
+      rotatedSeed.writeUInt32BE(rotatedSeed.readUInt32BE(box) + offset, box);
+    }
+    rotatedSeed[associationEnd - 5] = 5;
+    for (const loc of [locationAt + 20, locationAt + 38]) {
+      rotatedSeed.writeUInt32BE(rotatedSeed.readUInt32BE(loc) + 10, loc);
+    }
+    const rotatedStill = Buffer.concat([
+      rotatedSeed.subarray(0, associationAt),
+      Buffer.from([0, 0, 0, 9, 0x69, 0x72, 0x6f, 0x74, 1]),
+      rotatedSeed.subarray(associationAt, associationEnd), Buffer.from([5]),
+      rotatedSeed.subarray(associationEnd),
+    ]);
+    const typeBoxEnd = rotatedStill.readUInt32BE(0);
+    for (let brand = 8; brand + 4 <= typeBoxEnd; brand += 4) {
+      if (brand !== 12 && ['heic', 'heix', 'hevc', 'hevx'].includes(rotatedStill.toString('ascii', brand, brand + 4))) {
+        rotatedStill.write('mif1', brand, 'ascii');
+      }
+    }
+    const oversizedStill = Buffer.from(heicStill);
+    oversizedStill.writeUInt32BE(17000, oversizedStill.indexOf('ispe') + 8);
+    const normalizedUploads = [
+      pdfFiles[0], pdfFiles[1],
+      { name: 'upright.heic', mimeType: 'image/heic', buffer: heicStill },
+      { name: 'rotated.heif', mimeType: 'image/heif', buffer: rotatedStill },
+      { name: 'small-alpha.webp', mimeType: 'image/webp', buffer: await sharp(fixtures.alphaPng).resize(120, 180).webp().toBuffer() },
+      { name: 'bad-pixels.heic', mimeType: 'image/heic', buffer: heicStill.subarray(0, 440) },
+      { name: 'too-wide.heic', mimeType: 'image/heic', buffer: oversizedStill },
+    ];
+    await page.goto(`${baseUrl}/tools/image-to-pdf/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('file-input').setInputFiles(normalizedUploads);
+    await pdfCards.nth(4).waitFor({ timeout: 30000 });
+    await page.getByText(/Could not open bad-pixels\.heic/).waitFor();
+    await page.getByText(/limit for too-wide\.heic/).waitFor();
+    assert.equal(await pdfCards.count(), 5);
+    await settings8.selectOption('fit');
+    await page.getByLabel('Fit resolution (pixels per inch)').fill('72');
+    await page.getByLabel('Margins', { exact: true }).selectOption('0');
+    const rotatedCard = pdfCards.filter({ hasText: 'rotated.heif' });
+    await rotatedCard.getByRole('button', { name: 'Move rotated.heif earlier' }).click();
+    await pdfCards.nth(2).getByRole('img', { name: 'Page 3: rotated.heif' }).waitFor();
+    const [mixedPdfDownload] = await Promise.all([page.waitForEvent('download'), createPdf8.click()]);
+    const mixedPdf = await PDFDocument.load((await readDownloadBuffer(mixedPdfDownload)).buffer);
+    assert.deepEqual(mixedPdf.getPages().map((p) => p.getSize()), [
+      { width: 800, height: 1000 }, { width: 400, height: 400 },
+      { width: 256, height: 384 }, { width: 384, height: 256 }, { width: 120, height: 180 },
+    ]);
+    const imageStreams = mixedPdf.getPage(0).node.normalizedEntries().XObject;
+    const originalJpeg = mixedPdf.context.lookup(imageStreams.get(imageStreams.keys()[0]), PDFRawStream);
+    assert.ok(Buffer.from(originalJpeg.getContents()).equals(pdfFiles[0].buffer), 'Original JPG must stay byte-identical when embedded');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    console.log('Real HEIC and rotated HEIF remained renderable, ordered and correctly sized with PNG/JPG; corrupt and oversized inputs skipped.');
+
     console.log(`Tool 8 (Image to PDF): OK (2 pages, ${(res8.buffer.length / 1024).toFixed(1)} KB)`);
 
     // TOOL 9: Passport Photo Maker
@@ -909,7 +974,12 @@ async function run() {
     const meta9Single = await sharp(res9Single.buffer).metadata();
     assert.equal(meta9Single.width, 630);
     assert.equal(meta9Single.height, 810);
-    assert.ok(res9Single.buffer.length >= 10 * 1024 && res9Single.buffer.length <= 250 * 1024);
+    await page.getByText(/Passpor[t] Seva specifies 630×810 pixels and an unaltered color photo/).waitFor();
+    const officialPhotoSource = page.getByRole('link', { name: 'Passport Seva photo guidelines (PDF)', exact: true });
+    assert.match(await officialPhotoSource.getAttribute('href'), /Guidelines_for_ICAO_Compliant_Photographs_for_Passport_Applications\.pdf$/);
+    await page.getByText('Can I change the background to white?', { exact: true }).click();
+    await page.getByText(/retake the photo against a plain white background instead of replacing it digitally/).waitFor();
+    assert.equal(await page.getByText(/between 10 KB and 250 KB/).count(), 0);
 
     const [dl9Sheet] = await Promise.all([
       page.waitForEvent('download'),

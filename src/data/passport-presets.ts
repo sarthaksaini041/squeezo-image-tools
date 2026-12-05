@@ -37,14 +37,12 @@ export const PASSPORT_PRESETS: PassportPreset[] = [
     eyeLineRatioFromBottom: 0.6,
     crownRatioFromTop: 0.1,
     chinRatioFromTop: 0.84,
-    minKb: 10,
-    maxKb: 250,
     deliveryType: 'online-upload',
     notes:
-      'Updated ICAO specification for Indian Passport Seva online uploads: 630×810 pixels (7:9 aspect ratio), JPEG format, 10 KB to 250 KB. Standard applications no longer accept 2×2 inch digital crops.',
-    officialSourceName: 'Passport Seva / High Commission of India Guidelines',
-    officialSourceUrl: 'https://www.passportindia.gov.in/',
-    lastVerifiedDate: '2026-11-23',
+      'Passport Seva specifies 630×810 pixels and an unaltered color photo taken against a white background. Follow your application’s current instructions for any file-size or format limits.',
+    officialSourceName: 'Passport Seva photo guidelines (PDF)',
+    officialSourceUrl: 'https://mportal.passportindia.gov.in/pdf/Guidelines_for_ICAO_Compliant_Photographs_for_Passport_Applications.pdf',
+    lastVerifiedDate: '2026-12-05',
   },
   {
     id: 'india-passport-35x45-print',

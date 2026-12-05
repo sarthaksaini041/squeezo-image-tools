@@ -57,7 +57,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'Compress Image to KB Online (20 KB, 50 KB, 100 KB) | Squeezo',
     seoDescription:
-      'Reduce an image to an exact KB size such as 20 KB, 50 KB or 100 KB. Works with JPG, PNG, WebP and HEIC, keeps quality where it can, and runs privately in your browser.',
+      'Compress an image to a maximum size such as 20 KB, 50 KB or 100 KB. Works with JPG, PNG, WebP and HEIC, keeps quality where it can, and runs privately in your browser.',
     h1: 'Compress an image to a KB limit',
     intro:
       'Set a limit such as 20 KB, 50 KB, or 100 KB, add your images, and check the final size before downloading.',
@@ -105,7 +105,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'Increase Image Size in KB Online (Without Changing Pixels) | Squeezo',
     seoDescription:
-      'Increase a photo or signature from 8 KB to 20 KB, 50 KB or more without changing its width and height. Fixes "file too small" errors on exam and job forms.',
+      'Increase a photo or signature from 8 KB to 20 KB, 50 KB or more without changing its width and height. Pads JPGs to a chosen byte target for forms.',
     h1: 'Increase image size in KB',
     intro:
       'Raise a JPG to a minimum file size, such as 20 KB or 50 KB, without changing its pixel dimensions.',
@@ -125,18 +125,18 @@ export const TOOLS: ToolDefinition[] = [
       'Check the new size next to the file and download it.',
     ],
     technicalNotes: [
-      'Aim slightly above the minimum. For a 20 to 50 KB range, 25 KB is a safe target.',
-      'The tool never goes above the target you set, so the result still fits a maximum limit.',
+      'If a form does not define KB, choose a size comfortably within its published range. Check the resulting bytes before upload.',
+      'A JPG already at or above the target is kept unchanged. Check the result against the actual form’s maximum.',
       'Increasing the size does not make a blurry photo sharper. Start with the clearest photo you have.',
     ],
     faqs: [
       {
         question: 'Will increasing the KB size change the photo dimensions?',
-        answer: 'No. The width and height stay exactly the same. Only the file size changes.',
+        answer: 'Padding a JPG preserves its pixels and stored metadata. Converting PNG, WebP or HEIC to JPG can change its appearance or remove stored DPI.',
       },
       {
         question: 'Is it safe to upload a file that has been padded?',
-        answer: 'Yes. The result is a standard JPG that opens in every browser and image viewer. The extra bytes are stored in a comment section that image viewers ignore.',
+        answer: 'Padding does not change the visible image. Some portals strip padding or validate files differently, so acceptance is not guaranteed.',
       },
       {
         question: 'Why is my photo too small in KB in the first place?',
@@ -690,20 +690,20 @@ export const TOOLS: ToolDefinition[] = [
     category: 'convert',
     seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
     seoDescription:
-      'Combine JPG, PNG and WebP into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
+      'Combine JPG, PNG, WebP and HEIC stills into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
     h1: 'Convert images to PDF',
     intro: 'Put your photos or scans in order, choose a page size, and save them as one PDF.',
     keywords: [
       'jpg to pdf', 'image to pdf', 'png to pdf', 'combine images into one pdf', 'photos to pdf', 'multiple images to pdf',
     ],
-    supportedInputs: ['JPG', 'PNG', 'WebP'],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC/HEIF'],
     outputFormats: ['PDF'],
     howItWorks: [
       'Use this tool to send several photos or scanned pages as a single document, for example certificates, receipts or ID scans for an application.',
       'Each image becomes one page without cropping. Choose a standard or custom paper size, or use Fit to each image and set the pixels per inch to control its printed size. Page previews show the resulting dimensions.',
     ],
     steps: [
-      'Add your images.',
+      'Add your JPG, PNG, WebP or HEIC/HEIF still images.',
       'Drag them into the right order, or use the arrow buttons.',
       'Choose a page size, orientation and margins, then create the PDF.',
     ],
@@ -783,7 +783,7 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP'],
     outputFormats: ['JPG digital photo', 'JPG 4×6 print sheet', 'JPG A4 print sheet'],
     howItWorks: [
-      'Passport and visa photos have strict rules for size, head position and background. Pick a preset and the frame, face guides and file-size limit are set for you.',
+      'Passport and visa photos have rules for size, head position and background. A preset sets the frame and guides; check the official instructions for additional limits and permitted edits.',
       'Line up your eyes and chin with the guides by dragging, zooming and straightening the photo. Then download a single photo for an online application, or a sheet of photos to print at a photo shop or at home.',
     ],
     steps: [
@@ -792,14 +792,14 @@ export const TOOLS: ToolDefinition[] = [
       'Drag and zoom until your face fits the guides, then download the photo or a print sheet.',
     ],
     technicalNotes: [
-      'Indian Passport Seva online uploads use a 630 × 810 pixel JPG between 10 KB and 250 KB. Printed photos are 35 × 45 mm.',
+      'Passport Seva specifies a 630 × 810 pixel unaltered color photo on white. Its photo guideline does not give a KB range; check your specific application before submitting.',
       'When printing a sheet, set the printer to Actual size or 100%, not Fit to page.',
       'Rules change. Check the latest official instructions for your application.',
     ],
     faqs: [
       {
         question: 'What size is an Indian passport photo?',
-        answer: 'For online applications, 630 × 810 pixels, between 10 KB and 250 KB. For printing, 35 × 45 mm with a white background.',
+        answer: 'The Passport Seva photo guide specifies 630 × 810 pixels. Upload and print instructions can differ by application or mission, so follow the instructions that apply to yours.',
       },
       {
         question: 'How do I print the sheet at the right size?',
@@ -807,11 +807,11 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Can I change the background to white?',
-        answer: 'Use the background remover first to replace the background with white, then make the passport photo from that image.',
+        answer: 'For Passport Seva, retake the photo against a plain white background instead of replacing it digitally. For other documents, check the official rules on photo edits before uploading.',
       },
       PRIVACY_FAQ,
     ],
-    relatedSlugs: ['signature-resizer', 'photo-signature-joiner', 'remove-image-background', 'crop-image'],
+    relatedSlugs: ['signature-resizer', 'photo-signature-joiner', 'crop-image', 'compress-image-to-kb'],
     guide: { href: FORM_IMAGE_GUIDE_PATH, label: 'How to prepare photos for online forms' },
   },
   {
