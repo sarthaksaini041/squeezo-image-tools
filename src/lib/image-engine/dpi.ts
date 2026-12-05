@@ -108,8 +108,9 @@ export function readJpegDpi(b: Uint8Array, requireBothAxes = false): DpiInfo {
 }
 
 /** Returns a copy of the JPEG with JFIF and EXIF resolution set to `dpi`. Scan data is untouched. */
-export function writeJpegDpi(input: Uint8Array, dpi: number): Uint8Array<ArrayBuffer> {
+export function writeJpegDpi(input: Uint8Array, dpi: number, verticalDpi = dpi): Uint8Array<ArrayBuffer> {
   const value = Math.max(1, Math.min(65535, Math.round(dpi)));
+  const vertical = Math.max(1, Math.min(65535, Math.round(verticalDpi)));
   let b: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(input.length));
   b.set(input);
   let segs = jpegSegments(b);
@@ -119,11 +120,11 @@ export function writeJpegDpi(input: Uint8Array, dpi: number): Uint8Array<ArrayBu
     const d = jfif.dataStart;
     b[d + 7] = 1;
     b[d + 8] = value >> 8; b[d + 9] = value & 0xff;
-    b[d + 10] = value >> 8; b[d + 11] = value & 0xff;
+    b[d + 10] = vertical >> 8; b[d + 11] = vertical & 0xff;
   } else {
     // Insert a JFIF header right after SOI (the usual position, ahead of any EXIF block).
     const header = new Uint8Array([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01,
-      value >> 8, value & 0xff, value >> 8, value & 0xff, 0x00, 0x00]);
+      value >> 8, value & 0xff, vertical >> 8, vertical & 0xff, 0x00, 0x00]);
     const next = new Uint8Array(new ArrayBuffer(b.length + header.length));
     next.set(b.subarray(0, 2), 0);
     next.set(header, 2);
@@ -140,12 +141,41 @@ export function writeJpegDpi(input: Uint8Array, dpi: number): Uint8Array<ArrayBu
         if (e.tag === 0x0128 && e.type === 3) w16(b, e.entry + 8, 2, res.le);
         if ((e.tag === 0x011a || e.tag === 0x011b) && e.type === 5) {
           const off = res.tiff + u32(b, e.entry + 8, res.le);
-          if (off + 8 <= exif.end) { w32(b, off, value, res.le); w32(b, off + 4, 1, res.le); }
+          if (off + 8 <= exif.end) { w32(b, off, e.tag === 0x011b ? vertical : value, res.le); w32(b, off + 4, 1, res.le); }
         }
       }
     }
   }
   return b;
+}
+
+/** An explicitly disagreeing JFIF tag must not override or masquerade as unambiguous EXIF. */
+export function readJpegDpiForCopy(input: Uint8Array): DpiInfo {
+  const density = readJpegDpi(input, true);
+  for (const segment of jpegSegments(input)) {
+    const start = segment.dataStart;
+    if (!isJfif(input, segment) || start + 12 > segment.end) continue;
+    const units = input[start + 7];
+    const x = u16(input, start + 8, false), y = u16(input, start + 10, false);
+    if ((units !== 1 && units !== 2) || !x || !y) continue;
+    const rate = units === 2 ? 2.54 : 1;
+    if (Math.round(x * rate) !== density.x || Math.round(y * rate) !== density.y) {
+      return { x: 0, y: 0, source: 'none' };
+    }
+  }
+  return density;
+}
+
+/** Remove absolute JFIF density without touching the encoded image. Call only after stripping EXIF. */
+export function clearJfifDensity(input: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(input);
+  for (const segment of jpegSegments(copy)) {
+    if (isJfif(copy, segment) && segment.dataStart + 12 <= segment.end) {
+      const start = segment.dataStart + 7;
+      copy.set([0, 0, 1, 0, 1], start);
+    }
+  }
+  return copy;
 }
 
 // ─────────────────────────────────────────── PNG
