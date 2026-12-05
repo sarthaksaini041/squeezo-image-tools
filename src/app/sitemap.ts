@@ -6,6 +6,25 @@ import { indexable, siteUrl } from '@/lib/seo';
 
 export const dynamic = 'force-static';
 
+// UTC release dates for verified, significant changes to specific tool pages.
+// Update only the routes whose main content or workflow changed; omit uncertain dates.
+const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
+  // #11: stored DPI in the form checker on the main tool and all three presets.
+  '/tools/compress-image-to-kb/': '2026-12-04',
+  '/tools/compress-image-to-kb/20-kb/': '2026-12-04',
+  '/tools/compress-image-to-kb/50-kb/': '2026-12-04',
+  '/tools/compress-image-to-kb/jpg-to-100-kb/': '2026-12-04',
+  '/tools/increase-image-size-in-kb/': '2026-12-04', // #6: decimal byte targets
+  '/tools/jpg-compressor/': '2026-12-05', // #15: optional DPI-only retention
+  '/tools/png-compressor/': '2026-12-05', // #14: strict lossless mode
+  '/tools/remove-image-background/': '2026-12-03', // #3: copy edited PNG
+  '/tools/change-image-dpi/': '2026-12-04', // #5: inspect original density
+  '/tools/image-to-pdf/': '2026-12-05', // #13: HEIC/HEIF input
+  '/tools/passport-photo-maker/': '2026-12-05', // #13: correct Passport Seva guidance
+  '/tools/signature-resizer/': '2026-12-05', // #16: corrected SSC and NEET presets
+  '/tools/photo-signature-joiner/': '2026-12-04', // #7: verify file-size range
+};
+
 export default function sitemap(): MetadataRoute.Sitemap {
   if (!indexable) return [];
 
@@ -17,6 +36,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return pages.flatMap(({ route, exampleImages }) => {
     const url = siteUrl(route);
     const images = exampleImages?.flatMap(({ path }) => siteUrl(path) ?? []);
-    return url ? [{ url, images }] : [];
+    const lastModified = lastModifiedByRoute[route];
+    return url ? [{ url, images, ...(lastModified ? { lastModified } : {}) }] : [];
   });
 }
