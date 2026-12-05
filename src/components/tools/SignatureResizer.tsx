@@ -238,8 +238,9 @@ export function SignatureResizer() {
   const validDimension = (v: number) => Number.isInteger(v) && v >= 20 && v <= 4000;
   const sscStarter = activePreset?.id === 'ssc-signature';
   const neetStarter = activePreset?.id === 'nta-neet-signature';
+  const cuetStarter = activePreset?.id === 'nta-cuet-signature';
   const gate2027 = activePreset?.id === 'gate-signature';
-  const editable = sscStarter || neetStarter || gate2027;
+  const editable = sscStarter || neetStarter || cuetStarter || gate2027;
   const editorWidth = presetDimensions[presetId]?.width ?? activePreset?.widthPx ?? customW;
   const editorHeight = presetDimensions[presetId]?.height ?? activePreset?.heightPx ?? customH;
   const targetW = validDimension(editorWidth) ? editorWidth : 140;
@@ -492,6 +493,7 @@ export function SignatureResizer() {
                   <p className="m-0" style={{ color: 'var(--muted)' }}>
                     {sscStarter ? '709 × 236 px is an editable starting size, not an SSC upload rule.'
                       : neetStarter ? 'NEET UG 2026 does not specify signature pixel dimensions. These are editable Squeezo defaults.'
+                        : cuetStarter ? '350 × 150 px is an editable Squeezo starting size, not a CUET upload rule.'
                         : 'The export dimensions are an editor default, not an NTA upload rule.'}
                   </p>
                 )}
@@ -539,6 +541,7 @@ export function SignatureResizer() {
                       Official source: {activePreset.officialSourceName}
                       <ExternalLink size={12} />
                     </a>
+                    {activePreset.supplementarySource && <a href={activePreset.supplementarySource.url} target="_blank" rel="noopener noreferrer" className="block underline">{activePreset.supplementarySource.name}</a>}
                     {sscStarter && <a href="https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_adv_cgl_2026.pdf#page=71" target="_blank" rel="noopener noreferrer" className="block underline">Annexure IV walk-through (page 71)</a>}
                   </div>
                 </details>

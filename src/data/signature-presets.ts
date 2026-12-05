@@ -13,6 +13,7 @@ export interface SignaturePreset {
   inkRuleNote: string;
   officialSourceName: string;
   officialSourceUrl: string;
+  supplementarySource?: { name: string; url: string };
   lastVerifiedDate: string;
 }
 
@@ -127,18 +128,23 @@ export const SIGNATURE_PRESETS: SignaturePreset[] = [
   },
   {
     id: 'nta-cuet-signature',
-    examName: 'NTA CUET (UG / PG) Signature',
+    examName: 'NTA CUET UG / PG 2026 Signature',
     category: 'NTA / Entrance',
     widthPx: 350,
     heightPx: 150,
     minKb: 10,
     maxKb: 50,
     acceptedFormats: ['JPG', 'JPEG'],
-    dimensionRuleNote: 'Approx. 350 × 150 px (3.5 cm × 1.5 cm)',
-    inkRuleNote: 'Black or dark blue ink on plain white paper; no capital letters.',
-    officialSourceName: 'NTA CUET Portal',
-    officialSourceUrl: 'https://cuet.nta.nic.in/',
-    lastVerifiedDate: '2026-11-23',
+    dimensionRuleNote: 'The 2026 UG and PG signature upload clauses do not give a fixed pixel size',
+    dimensionIsEditorDefaultOnly: true,
+    inkRuleNote: 'Use a clearly legible scan of your own signature and check the active application instructions.',
+    officialSourceName: 'CUET UG 2026 Information Bulletin (PDF page 10)',
+    officialSourceUrl: 'https://cdnbbsr.s3waas.gov.in/s3d1a21da7bca4abff8b0b61b87597de73/uploads/2026/01/202601031633478370.pdf#page=10',
+    supplementarySource: {
+      name: 'CUET PG 2026 Information Bulletin (PDF page 6)',
+      url: 'https://cdnbbsr.s3waas.gov.in/s388a839f2f6f1427879fc33ee4acf4f66/uploads/2025/12/202512131214057027.pdf#page=6',
+    },
+    lastVerifiedDate: '2026-12-05',
   },
   {
     id: 'gate-signature',
