@@ -1330,7 +1330,7 @@ async function run() {
     assert.match(await page.getByRole('link', { name: /NEET UG 2026 Information Bulletin/ }).getAttribute('href'), /202602231394640855\.pdf#page=21$/);
     await page.getByTestId('file-input').setInputFiles({ name: 'neet-too-small.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(9_999) });
     await page.getByText(/JPG · 9,999 bytes/).waitFor();
-    await page.getByTestId('sig-input-issues').getByText(/10,000 bytes/).waitFor();
+    await page.getByTestId('sig-input-issues').getByText('The file is smaller than the minimum.', { exact: true }).waitFor();
     await page.getByTestId('file-input').setInputFiles({ name: 'neet-50k.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(50_000) });
     await page.getByText(/JPG · 50,000 bytes/).waitFor();
     await page.getByText('Matches the selected file type and byte range.', { exact: true }).waitFor();
@@ -1339,7 +1339,7 @@ async function run() {
     await page.getByText('Matches the selected file type and byte range.', { exact: true }).waitFor();
     await page.getByTestId('file-input').setInputFiles({ name: 'neet-above-limit.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(100_001) });
     await page.getByText(/JPG · 100,001 bytes/).waitFor();
-    await page.getByTestId('sig-input-issues').getByText(/100,000 bytes/).waitFor();
+    await page.getByTestId('sig-input-issues').getByText('The file is larger than the maximum.', { exact: true }).waitFor();
     await width10.fill('300');
     await height10.fill('130');
     const [neetEnc] = await Promise.all([page.waitForEvent('download'), page.getByTestId('sig-download-btn').click()]);
