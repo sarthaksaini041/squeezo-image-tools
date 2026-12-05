@@ -1488,7 +1488,7 @@ label:hover > .tool-checkbox:not(:disabled) {
 }
 .site-footer__grid {
   display: grid; gap: var(--s-6) var(--s-5);
-  grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.3fr) repeat(5, minmax(0, 1fr));
 }
 .site-footer__identity p { margin-top: var(--s-3); color: var(--muted); max-width: 30ch; }
 .site-footer__col h2 { font-size: var(--text-sm); letter-spacing: 0; font-weight: 600; margin-bottom: var(--s-3); }
@@ -1748,3 +1748,221 @@ label:hover > .tool-checkbox:not(:disabled) {
 .cutout-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .cutout-quality legend { float: left; margin-inline-end: 4px; font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
 .cutout-quality p { flex: 1 1 260px; margin: 0; font-size: var(--text-sm); color: var(--muted); }
+
+/* ---------------------------------------------------------------- shared image editor
+   Preview on the left, one settings column on the right; stacks on phones. */
+.editor { display: grid; gap: var(--s-4); }
+.editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--s-5); align-items: start; }
+.editor-stage {
+  display: grid; justify-items: center; gap: 8px; padding: var(--s-4);
+  background: var(--surface); border-radius: var(--r-md); min-width: 0;
+}
+.editor-canvas { display: block; max-width: 100%; max-height: min(62vh, 620px); width: auto; height: auto; border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
+.editor-canvas.is-drawable { cursor: crosshair; touch-action: none; }
+.editor-canvas.is-pickable { cursor: crosshair; touch-action: none; }
+.editor-meta { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.editor-panel { display: grid; gap: var(--s-4); align-content: start; }
+.editor-field { display: grid; gap: 8px; font-size: var(--text-sm); min-width: 0; }
+.editor-field > label, .editor-field__label, .editor-field__head label { font-weight: 600; color: var(--ink); }
+.editor-field__head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.editor-field__head output { color: var(--muted); }
+.editor-field--inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.editor-field--inline > label { margin-right: auto; }
+.editor-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.editor-chips .tool-chip { min-height: 36px; font-size: var(--text-sm); }
+.editor-range { width: 100%; accent-color: var(--action); min-height: 28px; }
+.editor-color { inline-size: 44px; block-size: 36px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: #fff; cursor: pointer; }
+.editor-swatch { inline-size: 28px; block-size: 28px; border-radius: 50%; border: 1px solid var(--line-strong); cursor: pointer; }
+.editor-check { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
+.editor-hint { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.editor-reset { justify-self: start; border: 0; background: none; padding: 0; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.editor-actions { display: grid; gap: 8px; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.editor-actions__row { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor-files { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.editor-file {
+  display: inline-flex; align-items: center; flex: none; max-width: 220px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm); background: var(--bg); font-size: var(--text-sm);
+}
+.editor-file.is-active { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
+.editor-file button { border: 0; background: none; min-height: 36px; cursor: pointer; color: var(--ink); }
+.editor-file > button:first-child { padding: 0 4px 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-file__remove { padding: 0 10px; color: var(--muted) !important; }
+
+.editor-position { display: grid; grid-template-columns: repeat(3, 36px); gap: 4px; }
+.editor-position button {
+  block-size: 30px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); cursor: pointer; position: relative;
+}
+.editor-position button::after { content: ""; position: absolute; inset: 10px 12px; border-radius: 2px; background: var(--line-strong); }
+.editor-position button.is-active { border-color: var(--action); background: var(--action); }
+.editor-position button.is-active::after { background: var(--action-ink); }
+
+.blur-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; user-select: none; -webkit-user-select: none; }
+.blur-area { position: absolute; outline: 2px dashed #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); pointer-events: none; }
+.blur-area.is-draft { outline-color: var(--accent); }
+.blur-area button {
+  position: absolute; top: -11px; right: -11px; display: grid; place-items: center; inline-size: 22px; block-size: 22px;
+  border: 0; border-radius: 50%; background: var(--action); color: var(--action-ink); pointer-events: auto; cursor: pointer;
+}
+
+.color-loupe {
+  position: absolute; inline-size: 34px; block-size: 34px; margin: -48px 0 0 10px; border-radius: 50%;
+  border: 3px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 35%); pointer-events: none;
+}
+.color-current { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; }
+.color-swatch-lg { block-size: 64px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+.color-values { display: grid; gap: 4px; }
+.color-value {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); cursor: pointer; color: var(--ink);
+  font-size: var(--text-sm); text-align: left; min-width: 0;
+}
+.color-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-value:hover { background: var(--surface); }
+.color-palette { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.color-chip {
+  display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg); cursor: pointer; font-size: 0.8125rem; color: var(--ink);
+}
+.color-chip span:first-child { inline-size: 26px; block-size: 26px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+
+.merge-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: merge; }
+.merge-list li {
+  display: flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--bg); counter-increment: merge;
+}
+.merge-list li::before { content: counter(merge) "."; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.merge-list__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.merge-list .tool-icon-button { min-width: 34px; min-height: 34px; border: 0; background: none; cursor: pointer; color: var(--muted); }
+.merge-list .tool-icon-button:disabled { opacity: 0.3; cursor: default; }
+
+.b64-item { display: grid; gap: var(--s-3); padding: var(--s-4); background: var(--surface); border-radius: var(--r-md); }
+.b64-item__head { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.b64-item__head strong { overflow-wrap: anywhere; }
+.b64-thumb { inline-size: 56px; block-size: 56px; object-fit: contain; border-radius: var(--r-sm); box-shadow: 0 0 0 1px var(--line); flex: none; }
+.b64-preview { max-width: 100%; max-height: 420px; justify-self: start; box-shadow: 0 0 0 1px var(--line); border-radius: 4px; }
+.b64-block { display: grid; gap: 6px; }
+.b64-block__head { display: flex; justify-content: space-between; align-items: center; font-size: var(--text-sm); font-weight: 600; }
+.b64-text {
+  inline-size: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg); font-size: 0.8125rem; line-height: 1.45; resize: vertical; word-break: break-all;
+}
+
+@media (max-width: 860px) {
+  .editor-layout { grid-template-columns: 1fr; }
+  .editor-stage { padding: var(--s-3); }
+  .editor-canvas { max-height: 52vh; }
+}
+
+.home-popular { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: var(--s-5); font-size: var(--text-sm); }
+.home-popular span { color: var(--muted); margin-right: 2px; }
+.home-popular a {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--bg); font-weight: 500;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.home-popular a:hover { background: var(--surface); border-color: var(--ink); }
+
+/* ================================================================
+   App-style layout on phones: compact header, bottom tab bar,
+   app-icon tool grid and safe-area padding for notched screens.
+================================================================ */
+.mobile-tabbar, .site-nav a.site-nav__search { display: none; }
+
+@media (max-width: 760px) {
+  :root { --nav: 52px; --tabbar: calc(62px + env(safe-area-inset-bottom)); }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { padding-bottom: var(--tabbar); overscroll-behavior-y: none; }
+
+  /* Header: slim app bar with brand and search. */
+  .site-header { padding-top: env(safe-area-inset-top); }
+  .site-header__inner { min-height: var(--nav); }
+  .site-header .site-logo { width: 28px; height: 28px; }
+  .site-nav .site-nav__all { display: none; }
+  .site-nav a.site-nav__search {
+    display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0;
+    border-radius: 50%; color: var(--ink);
+  }
+
+  /* Bottom tab bar. */
+  .mobile-tabbar {
+    position: fixed; inset: auto 0 0 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
+    border-top: 1px solid var(--line);
+  }
+  .mobile-tabbar a {
+    display: grid; justify-items: center; gap: 2px; padding: 2px 0; min-height: 50px;
+    color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.01em;
+  }
+  .mobile-tabbar__icon {
+    display: grid; place-items: center; inline-size: 52px; block-size: 30px; border-radius: 999px;
+    transition: background-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .mobile-tabbar a.is-active { color: var(--ink); }
+  .mobile-tabbar a.is-active .mobile-tabbar__icon { background: var(--accent); }
+  .mobile-tabbar a:active .mobile-tabbar__icon { transform: scale(0.92); }
+
+  /* Footer: the tab bar handles navigation, so keep only the base links. */
+  .site-footer { padding-block: var(--s-5); }
+  .site-footer__grid { display: none; }
+  .site-footer__base { margin-top: 0; padding-top: 0; border-top: 0; justify-content: center; text-align: center; }
+  .site-footer__base nav { justify-content: center; gap: var(--s-2) var(--s-4); }
+
+  /* Home: tighter hero, swipeable shortcuts. */
+  .home-intro { padding-block: var(--s-5) var(--s-3); }
+  .home-intro h1 { font-size: 2rem; line-height: 1.08; }
+  .home-intro p { font-size: 1rem; margin-top: var(--s-3); }
+  .home-popular {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1);
+    padding-inline: var(--gut); scroll-snap-type: x proximity;
+  }
+  .home-popular::-webkit-scrollbar { display: none; }
+  .home-popular a { flex: none; scroll-snap-align: start; }
+  .home-popular span { display: none; }
+  .home-section { padding-block: var(--s-4) var(--s-5); }
+  .home-section + .home-section { padding-top: var(--s-5); }
+
+  /* Tools as an app-icon grid: icon tile with a short label. */
+  .tool-grid-list, .tool-related-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; }
+  .tool-card {
+    grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px;
+    padding: 4px 0; border: 0; background: none; border-radius: var(--r-md);
+  }
+  .tool-card:hover { background: none; }
+  .tool-card:active { transform: scale(0.95); }
+  .tool-card__icon {
+    grid-row: auto; width: 58px; height: 58px; border-radius: 16px;
+    background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .tool-card__icon svg { width: 26px; height: 26px; }
+  .tool-card__title {
+    font-size: 0.75rem; font-weight: 600; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  }
+  .tool-card__desc { display: none; }
+  .tool-group__title, .hub-category__head h2 { font-size: 1rem; color: var(--ink); }
+  .hub-category__head p { display: none; }
+  .hub-intro h1 { font-size: 2rem; line-height: 1.1; }
+  .hub-intro p { font-size: 1rem; }
+
+  /* Tool pages: app screen feel, full-width workspace. */
+  .tool-breadcrumb { display: none; }
+  .tool-header h1 { font-size: 1.625rem; line-height: 1.15; }
+  .tool-header__lead { font-size: 0.9375rem; }
+  .tool-workspace { margin-inline: calc(var(--gut) * -1); margin-bottom: var(--s-6); border-inline: 0; border-radius: 20px; padding: var(--s-4) var(--gut); }
+  .editor-actions {
+    position: sticky; bottom: calc(var(--tabbar) + 8px); z-index: 5;
+    padding: 8px; margin-inline: -8px; border-top: 0;
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-radius: var(--r-md); box-shadow: 0 4px 20px rgb(21 23 28 / 12%);
+  }
+  .tool-btn { min-height: 48px; }
+}
+
+/* Installed as an app (Add to Home Screen): hide web-only chrome. */
+@media (display-mode: standalone) and (max-width: 760px) {
+  .site-footer { display: none; }
+}

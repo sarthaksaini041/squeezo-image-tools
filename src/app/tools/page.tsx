@@ -8,7 +8,7 @@ import Link from 'next/link';
 
 const title = `All ${TOOLS.length} Free Image Tools | Squeezo`;
 const description =
-  'Every Squeezo image tool in one place: compress to KB, resize, crop, remove backgrounds, change DPI, convert HEIC, PNG, JPG and WebP, and make passport photos.';
+  'Every Squeezo image tool in one place: compress to KB, resize, crop, rotate, remove backgrounds, add watermarks, blur, merge, convert HEIC, PNG, JPG and WebP, and make passport photos.';
 
 export const metadata = pageMetadata(TOOLS_PATH, title, description);
 

@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { Search } from 'lucide-react';
 import { SITE_NAME, TOOLS_PATH } from '@/data/site';
 
 const NAV = [
   { href: '/tools/compress-image-to-kb/', label: 'Compress' },
   { href: '/tools/image-resizer/', label: 'Resize' },
-  { href: '/tools/crop-image/', label: 'Crop' },
+  { href: '/tools/remove-image-background/', label: 'Remove background' },
   { href: '/tools/heic-to-jpg/', label: 'Convert' },
   { href: '/tools/passport-photo-maker/', label: 'Passport photo' },
 ];
@@ -26,6 +27,9 @@ export function SiteHeader({ currentPath }: { currentPath?: string }) {
           ))}
           <Link className="site-nav__all" href={TOOLS_PATH} aria-current={currentPath === TOOLS_PATH ? 'page' : undefined}>
             All tools
+          </Link>
+          <Link className="site-nav__search" href="/#tools" aria-label="Search all tools">
+            <Search size={20} aria-hidden="true" />
           </Link>
         </nav>
       </div>
