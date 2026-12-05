@@ -30,6 +30,8 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/merge-images/': '2026-12-05',
   '/tools/image-color-picker/': '2026-12-05',
   '/tools/image-to-base64/': '2026-12-05',
+  '/tools/compress-pdf-to-kb/': '2026-12-05',
+  '/tools/form-notice-reader/': '2026-12-05',
 };
 
 export default function sitemap(): MetadataRoute.Sitemap {
