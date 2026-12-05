@@ -704,10 +704,11 @@ export const TOOLS: ToolDefinition[] = [
     ],
     steps: [
       'Add your JPG, PNG, WebP or HEIC/HEIF still images.',
-      'Drag them into the right order, or use the arrow buttons.',
+      'Use the arrow buttons to put pages in order. Select the rotate button next to a sideways scan to turn just that page.',
       'Choose a page size, orientation and margins, then create the PDF.',
     ],
     technicalNotes: [
+      'For a 4 × 6 inch PDF from a 1200 × 1800 px image, choose Fit to each image, enter 300 PPI and set margins to 0 mm. Added margins make the page larger. For printing, choose Actual size or 100% in your PDF viewer instead of Fit, and use paper that can hold the page.',
       'If the PDF must be under a size limit, choose Optimize size and lower the image quality before creating it.',
       'No watermark is added. You can add up to 50 images at a time; large jobs also depend on your device’s memory.',
     ],
