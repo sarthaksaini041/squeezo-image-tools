@@ -3,7 +3,7 @@
 import { Select } from '@/components/ui';
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Trash2, FileText, Download } from 'lucide-react';
+import { ArrowUp, ArrowDown, Trash2, FileText, Download, RotateCw } from 'lucide-react';
 import {
   bitmapToImageData,
   decodeImageBlob,
@@ -31,6 +31,7 @@ interface PdfPageItem {
   previewUrl: string;
   width: number;
   height: number;
+  quarterTurns: number;
 }
 
 const PAGE_SIZES_PT: Record<'a4' | 'a3' | 'letter', { width: number; height: number; label: string }> = {
@@ -52,6 +53,10 @@ interface PdfLayout {
   orientation: OrientationMode;
   marginMm: number;
   fitDpi: number;
+}
+
+function rotatedSize(width: number, height: number, quarterTurns: number) {
+  return quarterTurns % 2 ? { width: height, height: width } : { width, height };
 }
 
 function pageGeometry(imageWidth: number, imageHeight: number, layout: PdfLayout) {
@@ -109,13 +114,14 @@ export function ImageToPdf() {
       : '';
   const geometries = layoutError ? [] : pages.map((p) => {
     try {
-      return pageGeometry(p.width, p.height, layout);
+      const { width, height } = rotatedSize(p.width, p.height, p.quarterTurns);
+      return pageGeometry(width, height, layout);
     } catch (error) {
       layoutError ||= error instanceof Error ? error.message : 'Invalid page size.';
       return null;
     }
   });
-  const settingsKey = JSON.stringify([pages.map((p) => p.id), layout, embedMode, quality]);
+  const settingsKey = JSON.stringify([pages.map((p) => [p.id, p.quarterTurns]), layout, embedMode, quality]);
   const currentSettings = useRef(settingsKey);
   const currentPdf = lastPdfInfo?.key === settingsKey && !layoutError ? lastPdfInfo : null;
   useLayoutEffect(() => { currentSettings.current = settingsKey; }, [settingsKey]);
@@ -181,6 +187,7 @@ export function ImageToPdf() {
           previewUrl,
           width,
           height,
+          quarterTurns: 0,
         });
       } catch (error) {
         if (!mounted.current || request.signal.aborted) return;
@@ -214,6 +221,14 @@ export function ImageToPdf() {
     });
   };
 
+  const rotatePage = (id: string) => {
+    if (busy || buildBusy.current) return;
+    setLastPdfInfo(null);
+    setPages((previous) => previous.map((page) => page.id === id
+      ? { ...page, quarterTurns: (page.quarterTurns + 1) % 4 }
+      : page));
+  };
+
   const removePage = (id: string) => {
     const removed = pages.find((page) => page.id === id);
     if (!removed || busy) return;
@@ -239,7 +254,7 @@ export function ImageToPdf() {
 
     try {
       const start = performance.now();
-      const { PDFDocument } = await import('pdf-lib');
+      const { PDFDocument, degrees } = await import('pdf-lib');
       const pdfDoc = await PDFDocument.create();
 
       for (const pageItem of pages) {
@@ -279,10 +294,18 @@ export function ImageToPdf() {
           }
         }
 
-        const geometry = pageGeometry(embeddedImg.width, embeddedImg.height, layout);
+        const turns = pageItem.quarterTurns;
+        const oriented = rotatedSize(embeddedImg.width, embeddedImg.height, turns);
+        const geometry = pageGeometry(oriented.width, oriented.height, layout);
         const page = pdfDoc.addPage([geometry.width, geometry.height]);
+        // PDF coordinates start at bottom left. Move the origin so clockwise turns
+        // keep the bounding box centred without changing the embedded image bytes.
         page.drawImage(embeddedImg, {
-          x: geometry.x, y: geometry.y, width: geometry.drawWidth, height: geometry.drawHeight,
+          x: geometry.x + (turns >= 2 ? geometry.drawWidth : 0),
+          y: geometry.y + (turns === 1 || turns === 2 ? geometry.drawHeight : 0),
+          width: turns % 2 ? geometry.drawHeight : geometry.drawWidth,
+          height: turns % 2 ? geometry.drawWidth : geometry.drawHeight,
+          rotate: degrees(-90 * turns),
         });
       }
 
@@ -379,7 +402,7 @@ export function ImageToPdf() {
         <div>
           <div className="flex justify-between text-sm mb-1.5">
             <label htmlFor="pdf-quality" style={{ color: 'var(--ink)' }}>
-              {embedMode === 'original' ? 'WebP/rotated quality' : 'Export quality'}
+              {embedMode === 'original' ? 'Quality when re-encoding' : 'Export quality'}
             </label>
             <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {quality}%
@@ -466,7 +489,7 @@ export function ImageToPdf() {
         onFilesAccepted={handleFilesAccepted}
       />
 
-      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device in either mode.</p>
+      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. Rotate pages independently before exporting. HEIC/HEIF stills are converted to JPG on this device in either mode.</p>
 
       {preparing && <p role="status" className="text-sm">Opening images…</p>}
 
@@ -519,8 +542,10 @@ export function ImageToPdf() {
           )}
 
           <div className="tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pages.map((p, index) => (
-              <div
+            {pages.map((p, index) => {
+              const rotated = rotatedSize(p.width, p.height, p.quarterTurns);
+              const alt = `Page ${index + 1}: ${p.file.name}`;
+              return <div
                 key={p.id}
                 draggable={!busy}
                 onDragStart={() => setDragIndex(index)}
@@ -545,7 +570,7 @@ export function ImageToPdf() {
                     Page {index + 1}
                   </span>
                   <span>
-                    {p.width}×{p.height}px
+                    {rotated.width}×{rotated.height}px{p.quarterTurns > 0 && ` · ${p.quarterTurns * 90}° clockwise`}
                   </span>
                 </div>
 
@@ -559,18 +584,31 @@ export function ImageToPdf() {
                   className="pdf-page-preview bg-white rounded border border-black/10 flex items-center justify-center overflow-hidden mx-auto w-full"
                   style={{ '--pdf-preview-padding': `${Math.min(20, marginMm * 0.7)}px` } as React.CSSProperties}
                 >
-                  <img
-                    src={p.previewUrl}
-                    alt={`Page ${index + 1}: ${p.file.name}`}
-                    className="max-w-full max-h-full object-contain"
-                  />
+                  {p.quarterTurns === 0 ? (
+                    <img src={p.previewUrl} alt={alt} className="max-w-full max-h-full object-contain" />
+                  ) : (
+                    <svg role="img" aria-label={alt} viewBox={`0 0 ${rotated.width} ${rotated.height}`} className="w-full h-full">
+                      <image href={p.previewUrl} width={p.width} height={p.height}
+                        transform={`translate(${rotated.width / 2} ${rotated.height / 2}) rotate(${p.quarterTurns * 90}) translate(${-p.width / 2} ${-p.height / 2})`} />
+                    </svg>
+                  )}
                 </div>
 
                 <div className="pdf-page-actions flex items-center justify-between gap-2 pt-1">
                   <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink)' }}>
                     {p.file.name}
                   </span>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => rotatePage(p.id)}
+                      disabled={busy}
+                      aria-label={`Rotate ${p.file.name} clockwise`}
+                      title="Rotate clockwise"
+                      className="tool-btn tool-btn--secondary tool-btn--sm"
+                    >
+                      <RotateCw size={13} aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => movePage(index, -1)}
@@ -600,8 +638,8 @@ export function ImageToPdf() {
                     </button>
                   </div>
                 </div>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>
         </div>
       )}
