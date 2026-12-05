@@ -17,7 +17,6 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/increase-image-size-in-kb/': '2026-12-04', // #6: decimal byte targets
   '/tools/jpg-compressor/': '2026-12-05', // #15: optional DPI-only retention
   '/tools/png-compressor/': '2026-12-05', // #14: strict lossless mode
-  '/tools/remove-image-background/': '2026-12-03', // #3: copy edited PNG
   '/tools/change-image-dpi/': '2026-12-04', // #5: inspect original density
   '/tools/image-to-pdf/': '2026-12-05', // #13: HEIC/HEIF input
   '/tools/passport-photo-maker/': '2026-12-05', // #13: correct Passport Seva guidance
@@ -36,7 +35,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return pages.flatMap(({ route, exampleImages }) => {
     const url = siteUrl(route);
     const images = exampleImages?.flatMap(({ path }) => siteUrl(path) ?? []);
-    const lastModified = lastModifiedByRoute[route];
+    // Next writes image extensions before lastmod; the sitemap schema requires the reverse.
+    const lastModified = images?.length ? undefined : lastModifiedByRoute[route];
     return url ? [{ url, images, ...(lastModified ? { lastModified } : {}) }] : [];
   });
 }
