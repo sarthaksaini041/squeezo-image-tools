@@ -1284,6 +1284,72 @@ async function run() {
     await page.setViewportSize({ width: phoneWidth || 1440, height: 780 });
     console.log('Signature browser preflight, decimal boundaries, mobile export, and failed-download guard: OK');
 
+    await page.goto(`${baseUrl}/tools/signature-resizer/`, { waitUntil: 'networkidle' });
+    const preset10 = page.getByTestId('sig-preset-select');
+    const width10 = page.getByLabel('Editor width (px)', { exact: true });
+    const height10 = page.getByLabel('Editor height (px)', { exact: true });
+    await preset10.selectOption('ssc-signature');
+    await page.getByText('709 × 236 px is an editable starting size, not an SSC upload rule.', { exact: true }).waitFor();
+    assert.equal(await width10.inputValue(), '709');
+    assert.equal(await height10.inputValue(), '236');
+    await page.getByText('Photo and ink requirements', { exact: true }).click();
+    await page.getByText(/§9\.6 says about 6 × 2 cm, while the Annexure IV walk-through says about 4 × 2 cm/).waitFor();
+    assert.match(await page.getByRole('link', { name: /CGL 2026 notice, §9\.6/ }).getAttribute('href'), /Notice_of_adv_cgl_2026\.pdf#page=18$/);
+    assert.match(await page.getByRole('link', { name: 'Annexure IV walk-through (page 71)' }).getAttribute('href'), /Notice_of_adv_cgl_2026\.pdf#page=71$/);
+    await width10.fill('600');
+    await height10.fill('200');
+    await page.getByTestId('file-input').setInputFiles(fixtures.sigJpg);
+    const [sscEnc] = await Promise.all([page.waitForEvent('download'), page.getByTestId('sig-download-btn').click()]);
+    const sscFinal = (await readDownloadBuffer(sscEnc)).buffer;
+    const sscMeta = await sharp(sscFinal).metadata();
+    assert.deepEqual([sscMeta.format, sscMeta.width, sscMeta.height], ['jpeg', 600, 200]);
+    assert.ok(sscFinal.length >= 10_000 && sscFinal.length <= 20_000);
+    console.log(`SSC edited-size output: ${sscMeta.width}×${sscMeta.height}, ${sscFinal.length} bytes`);
+
+    await preset10.selectOption('nta-neet-signature');
+    assert.equal(await width10.inputValue(), '275');
+    assert.equal(await height10.inputValue(), '118');
+    await page.getByText('NEET UG 2026 does not specify signature pixel dimensions. These are editable Squeezo defaults.', { exact: true }).waitFor();
+    const sourceSig = await sharp(fixtures.sigJpg).resize(240).jpeg({ quality: 60 }).toBuffer();
+    const withSignatureBytes = (bytes) => {
+      let remaining = bytes - sourceSig.length;
+      const parts = [sourceSig.subarray(0, 2)];
+      while (remaining > 0) {
+        const length = remaining > 65537 ? 60_000 : remaining;
+        assert.ok(length >= 4);
+        const padding = Buffer.alloc(length);
+        padding.set([255, 254]);
+        padding.writeUInt16BE(length - 2, 2);
+        parts.push(padding);
+        remaining -= length;
+      }
+      return Buffer.concat([...parts, sourceSig.subarray(2)]);
+    };
+    const neetDetails = page.locator('details').filter({ hasText: 'Photo and ink requirements' });
+    if (!await neetDetails.evaluate((details) => details.open)) await neetDetails.locator('summary').click();
+    assert.match(await page.getByRole('link', { name: /NEET UG 2026 Information Bulletin/ }).getAttribute('href'), /202602231394640855\.pdf#page=21$/);
+    await page.getByTestId('file-input').setInputFiles({ name: 'neet-too-small.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(9_999) });
+    await page.getByText(/JPG · 9,999 bytes/).waitFor();
+    await page.getByTestId('sig-input-issues').getByText('The file is smaller than the minimum.', { exact: true }).waitFor();
+    await page.getByTestId('file-input').setInputFiles({ name: 'neet-50k.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(50_000) });
+    await page.getByText(/JPG · 50,000 bytes/).waitFor();
+    await page.getByText('Matches the selected file type and byte range.', { exact: true }).waitFor();
+    await page.getByTestId('file-input').setInputFiles({ name: 'neet-at-limit.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(100_000) });
+    await page.getByText(/JPG · 100,000 bytes/).waitFor();
+    await page.getByText('Matches the selected file type and byte range.', { exact: true }).waitFor();
+    await page.getByTestId('file-input').setInputFiles({ name: 'neet-above-limit.jpg', mimeType: 'image/jpeg', buffer: withSignatureBytes(100_001) });
+    await page.getByText(/JPG · 100,001 bytes/).waitFor();
+    await page.getByTestId('sig-input-issues').getByText('The file is larger than the maximum.', { exact: true }).waitFor();
+    await width10.fill('300');
+    await height10.fill('130');
+    const [neetEnc] = await Promise.all([page.waitForEvent('download'), page.getByTestId('sig-download-btn').click()]);
+    const neetFinal = (await readDownloadBuffer(neetEnc)).buffer;
+    const neetMeta = await sharp(neetFinal).metadata();
+    assert.deepEqual([neetMeta.format, neetMeta.width, neetMeta.height], ['jpeg', 300, 130]);
+    assert.ok(neetFinal.length >= 10_000 && neetFinal.length <= 100_000);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    console.log(`NEET UG 2026: real 50,000-byte input passed, 9,999 failed; ${neetMeta.width}×${neetMeta.height} JPG ${neetFinal.length} bytes`);
+
     // TOOL 11: Metadata Remover (EXIF + GPS verification)
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
     await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);

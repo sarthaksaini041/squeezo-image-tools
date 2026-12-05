@@ -837,7 +837,7 @@ export const TOOLS: ToolDefinition[] = [
       'If you need to make a new file, the editor trims extra space, lightens shadows and saves a JPG. It checks the result first and warns if it is outside the selected limits.',
     ],
     steps: [
-      'Sign in black or dark blue ink on plain white paper, and take a well-lit photo.',
+      'Use the ink color and paper specified by your form, and take a well-lit photo.',
       'Add the photo and choose your exam or form, or enter a custom size.',
       'If you need a new JPG, adjust the crop and cleanup, check the result, then download.',
     ],
@@ -852,7 +852,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Can I use blue ink?',
-        answer: 'Yes, unless your form asks for black ink. The ink darkening keeps blue strokes clear.',
+        answer: 'Use blue ink only if your form permits it. Some notices explicitly require black ink.',
       },
       PRIVACY_FAQ,
     ],
