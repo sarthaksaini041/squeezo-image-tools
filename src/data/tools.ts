@@ -1,4 +1,5 @@
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
+import { KIT_BUILDER_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
@@ -1148,6 +1149,122 @@ export const TOOLS: ToolDefinition[] = [
       PRIVACY_FAQ,
     ],
     relatedSlugs: ['png-compressor', 'favicon-generator', 'color-picker', 'jpg-to-webp'],
+  },
+  // ─────────────────────────────────────────────── Photo checker and application kit
+  {
+    slug: 'photo-checker',
+    route: PHOTO_CHECKER_PATH,
+    name: 'AI Photo Checker',
+    shortName: 'Photo checker',
+    cardSummary: 'Check a selfie like an official reviewer, then fix it in one tap.',
+    category: 'documents',
+    seoTitle: 'AI Photo Checker for Passport, Exam & Form Photos | Squeezo',
+    seoDescription:
+      'Check your photo against Indian passport, OCI, US, UK and Schengen rules or your own notice. Finds head size, eye line, tilt, background, blur and light, then fixes the crop, size and KB in one tap. Runs in your browser.',
+    h1: 'Check your photo before the portal rejects it',
+    intro:
+      'Add a selfie, choose the form, and the checker reviews it the way an official reviewer would. Then fix the crop, size and file size in one tap.',
+    keywords: [
+      'passport photo checker', 'photo checker online', 'check passport photo', 'passport photo size checker',
+      'exam photo checker', 'photo rejected passport seva', 'photo background white check', 'head size passport photo',
+      'ai photo check for form', 'check photo for application',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'AVIF'],
+    outputFormats: ['JPG'],
+    howItWorks: [
+      'Portals and passport offices reject photos for small reasons: the head is too small, the eyes are too low, the face is tilted, the wall behind you is not plain, or the file is the wrong size. This tool finds your face, measures each of these, and tells you what is wrong in plain language, with the number it measured.',
+      'Pick a passport or visa preset, rules saved from the Form Notice Reader, or your own size and KB limit. Every check shows a green tick, a yellow warning or a red cross. Press "Fix it for me" and the tool levels your head, crops so the eyes and head size land where the form wants them, can paint a plain background behind you, and saves a JPG at the exact pixel size inside the KB range.',
+      'It then checks the new photo again, so you can compare before and after. A face model of about 0.5 MB runs inside your browser. Nothing is uploaded.',
+    ],
+    steps: [
+      'Choose what the photo is for: a passport or visa preset, your saved notice rules, or a custom size.',
+      'Add a front-facing photo. Take one now with your phone camera or choose one from your gallery.',
+      'Read the checks. Press "Fix it for me", look at the before and after, then download the JPG.',
+    ],
+    technicalNotes: [
+      'The tool finds 68 points on your face (eyes, brows, nose, jaw). The chin comes from the jaw points. The top of the head is estimated as 1.6 times the distance from the top of the eyebrows to the chin, because hair and turbans hide the real crown. Treat head size as accurate to a few percent.',
+      'Head size and eye line come from the verified preset. The eye line may be off by 4 points of the photo height before a warning and 8 before a failure. A custom size uses general ID-photo guidance (head 55% to 78% of the height), not an official rule.',
+      'Head tilt is the angle between your eyes (warning above 3 degrees, failure above 7). A turned face is read from the nose position against the jaw (warning above 8%, failure above 16%) and cannot be fixed without a new photo.',
+      'Background: the tool samples the left, right and top edges and ignores the area where your head and shoulders can be. It checks the average colour and how much the brightness varies (warning above 7, failure above 14 on a 0 to 255 scale) and flags a darker side.',
+      'Sharpness is the variance of the Laplacian on your face, resampled to 160 pixels. Light uses the average brightness of the face (best between 85 and 195 out of 255), pure white or black pixels, and the difference between the two halves of the face.',
+      'Blur, glare and shadows on the face cannot be repaired. Retake the photo in soft daylight facing a window.',
+      'The file size range uses 1,000-byte KB for the maximum and 1,024-byte KB for the minimum when the unit is not known, so the file passes whichever way the portal counts.',
+    ],
+    faqs: [
+      {
+        question: 'Does the checker upload my face anywhere?',
+        answer: 'No. The face model and the checks run inside your browser, on your own device. The model files are downloaded once from Squeezo and then cached, but your photo is never sent anywhere.',
+      },
+      {
+        question: 'Is this an official approval?',
+        answer: 'No. It checks the rules published by each office and warns about the common reasons for rejection, but only the portal or office can approve a photo. Always read the current instructions on the application page.',
+      },
+      {
+        question: 'Why does it say my head is too small when the photo looks fine?',
+        answer: 'Official photos are cropped close. Passport Seva, OCI and visa photos need the head to fill most of the height. Press "Fix it for me" and the crop is made for you.',
+      },
+      {
+        question: 'Can it change the background to white?',
+        answer: 'Yes. Tick "Make the background plain" before fixing. An on-device cut-out model separates you from the wall. It works best with a clear outline, so check hair edges in the preview.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['passport-photo-maker', 'application-kit', 'remove-image-background', 'compress-image-to-kb'],
+  },
+  {
+    slug: 'application-kit',
+    route: KIT_BUILDER_PATH,
+    name: 'Application Kit Builder',
+    shortName: 'Application kit',
+    cardSummary: 'Photo, signature, thumb and documents for one form, sized and named, in one ZIP.',
+    category: 'documents',
+    seoTitle: 'Application Kit: Photo, Signature & Documents in One ZIP | Squeezo',
+    seoDescription:
+      'Pick your exam or form and get the photo, signature, left thumb and documents sized to the exact pixels and KB, named correctly and packed in one ZIP. Works on your phone and runs privately in your browser.',
+    h1: 'Make every file for your application in one go',
+    intro:
+      'Choose your form, add your photo, signature, thumb impression and documents, and download one ZIP with every file sized and named for the upload page.',
+    keywords: [
+      'application photo and signature in one', 'exam form photo signature resize', 'ssc photo signature size',
+      'ibps photo signature thumb', 'resize photo signature for form', 'photo signature kb converter',
+      'prepare documents for online form', 'application form images zip', 'photo signature thumb impression resize',
+    ],
+    supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC', 'PDF (documents)'],
+    outputFormats: ['JPG', 'PDF', 'ZIP'],
+    howItWorks: [
+      'An application form usually needs several files, each with its own pixel size and KB range. Doing them one by one in different tools is slow. This builder asks which form you are filling, shows the rules, then fits every file to them.',
+      'Choose a saved exam or passport preset, use the rules from a notice you read with the Form Notice Reader, or type the rules yourself. Add your photo, signature, left thumb impression and any documents. The photo is cropped around your face, signatures are trimmed and whitened, and every file is saved at the exact pixel size inside the KB range.',
+      'Each file shows its final size and a green tick, or a clear problem with a button to adjust it. When everything is ticked, download one ZIP with clear names such as photo.jpg, signature.jpg and document-1.pdf, or download files one at a time.',
+    ],
+    steps: [
+      'Choose your form, use the rules from your notice, or enter the rules yourself.',
+      'Add your files. On a phone, take the photo and signature straight from the camera.',
+      'Check the ticks, adjust anything marked, and download the ZIP.',
+    ],
+    technicalNotes: [
+      'Presets come from the verified Squeezo preset lists. A preset that only covers the signature leaves the photo rules empty, and you can fill them in. Pixel sizes marked as Squeezo defaults are not official rules, so read your notice.',
+      'Named presets use 1,000-byte KB so a file never lands above a decimal limit. When a notice does not say which KB it means, the minimum is counted in 1,024 bytes and the maximum in 1,000 bytes so the file passes both ways.',
+      'Photos are cropped around your face with the same on-device face model as the Photo Checker. If no face is found, the photo is centre-cropped and marked so you can adjust it.',
+      'Signatures and thumb impressions work best as dark ink on white paper photographed in daylight. Use Ink darkness if a result looks faint.',
+      'Images added as documents become single-page PDFs under the limit. PDFs that are already under the limit are kept as they are. A PDF over the limit is flagged, because it cannot be rebuilt without recompressing every page.',
+      'Everything runs in the browser and nothing is uploaded. The kit is kept in memory while you move between the steps and is cleared when you leave the page.',
+    ],
+    faqs: [
+      {
+        question: 'Which forms are supported?',
+        answer: 'Presets for SSC, IBPS, SBI, RRB, UPSC, NTA exams, GATE and the passport and visa photos in Squeezo are included. For any other form use the rules from your notice, or type the pixel size and KB range yourself.',
+      },
+      {
+        question: 'What if my form needs a different file name?',
+        answer: 'The ZIP uses simple names: photo.jpg, signature.jpg, thumb.jpg and document-1.pdf. Rename the file after downloading if the portal asks for a specific name.',
+      },
+      {
+        question: 'Why is my signature slot showing a problem?',
+        answer: 'Usually the ink is faint or the page is not plain white. Retake it in daylight with a dark pen, or raise Ink darkness under Adjust.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['photo-checker', 'signature-resizer', 'passport-photo-maker', 'image-to-pdf'],
   },
 ];
 

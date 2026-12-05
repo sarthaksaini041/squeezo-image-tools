@@ -14,3 +14,4 @@ test-results/
 
 # Generated ONNX Runtime assets
 /public/models/ort-*/
+/public/models/face-api/

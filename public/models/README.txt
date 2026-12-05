@@ -10,3 +10,9 @@ license: https://github.com/microsoft/onnxruntime/blob/v1.23.2/LICENSE
 
 The optional coffee photo is a CC0 image from the existing layout assets.
 Source: https://commons.wikimedia.org/wiki/File:Beans-coffee-hand-morning_(24326707285).jpg
+
+The generated face-api directory is created by scripts/copy-background-runtime.mjs from the
+@vladmandic/face-api npm package (MIT license, copied next to the models as LICENSE-face-api.txt).
+It holds the TinyFaceDetector (about 190 KB) and 68-point face landmark (about 357 KB) weights from
+the face-api.js project by Vincent Muhler, used by the Photo Checker. They run in the browser
+with TensorFlow.js and are never sent anywhere.

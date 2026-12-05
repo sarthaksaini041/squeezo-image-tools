@@ -20,7 +20,9 @@ import {
   PenLine,
   Printer,
   Scaling,
+  ScanFace,
   Smartphone,
+  PackageCheck,
   SquareUser,
   UnfoldVertical,
   type LucideIcon,
@@ -53,6 +55,8 @@ const ICONS: Record<string, LucideIcon> = {
   'merge-images': Grid2x2,
   'color-picker': Pipette,
   'image-to-base64': Binary,
+  'photo-checker': ScanFace,
+  'application-kit': PackageCheck,
 };
 
 interface ToolIconProps {
