@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
+import { inflateSync } from 'node:zlib';
 import JSZip from 'jszip';
 import exifr from 'exifr';
 import { PDFDocument, PDFRawStream } from 'pdf-lib';
@@ -764,6 +765,49 @@ async function run() {
     assert.equal(meta3.format, 'png');
     assert.equal(meta3.hasAlpha, true);
     console.log(`Tool 3 (PNG quantized alpha): OK (${(res3.buffer.length / 1024).toFixed(1)} KB)`);
+
+    const samples = Buffer.alloc(256 * 128 * 4);
+    for (let i = 0; i < samples.length; i += 4) {
+      samples[i] = 119; samples[i + 1] = 207; samples[i + 2] = 37;
+      samples[i + 3] = [0, 1, 127, 255][(i >>> 2) % 4];
+    }
+    const sourceRgba = () => sharp(samples, { raw: { width: 256, height: 128, channels: 4 } });
+    const dpiPng = await sourceRgba().png({ compressionLevel: 0 }).withMetadata({ density: 300 }).toBuffer();
+    const interlacedPng = await sourceRgba().png({ progressive: true }).withMetadata({ density: 300 }).toBuffer();
+    assert.equal(interlacedPng[28], 1);
+    const readPngChunks = (input) => {
+      const parts = [];
+      for (let at = 8; at + 12 <= input.length;) {
+        const end = at + 12 + input.readUInt32BE(at);
+        parts.push({ kind: input.toString('ascii', at + 4, at + 8), raw: input.subarray(at, end), payload: input.subarray(at + 8, end - 4) });
+        at = end;
+      }
+      return parts;
+    };
+    await page.goto(`${baseUrl}/tools/png-compressor/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('png-mode-lossless').click();
+    const strictPngInput = page.getByTestId('file-input');
+    await strictPngInput.setInputFiles([
+      { name: 'strict-partial-alpha.png', mimeType: 'image/png', buffer: dpiPng },
+      { name: 'strict-interlaced.png', mimeType: 'image/png', buffer: interlacedPng },
+    ]);
+    const strictRow = page.getByTestId('batch-item').filter({ hasText: 'strict-partial-alpha.png' });
+    const [strictPngDownload] = await Promise.all([page.waitForEvent('download'), strictRow.getByTestId('download-single-btn').click()]);
+    const optimizedPng = (await readDownloadBuffer(strictPngDownload)).buffer;
+    assert.ok(optimizedPng.length < dpiPng.length, 'Strict must still shrink an intentionally under-compressed PNG');
+    const beforeChunks = readPngChunks(dpiPng), afterChunks = readPngChunks(optimizedPng);
+    assert.deepEqual(afterChunks.filter((c) => c.kind !== 'IDAT').map((c) => c.raw), beforeChunks.filter((c) => c.kind !== 'IDAT').map((c) => c.raw));
+    const inflatePng = (parts) => inflateSync(Buffer.concat(parts.filter((c) => c.kind === 'IDAT').map((c) => c.payload)));
+    assert.ok(inflatePng(beforeChunks).equals(inflatePng(afterChunks)), 'Filtered PNG samples must be identical including hidden RGB');
+    assert.ok((await sharp(dpiPng).raw().toBuffer()).equals(await sharp(optimizedPng).raw().toBuffer()));
+    assert.equal((await sharp(optimizedPng).metadata()).density, 300);
+    const keptRow = page.getByTestId('batch-item').filter({ hasText: 'strict-interlaced.png' });
+    await keptRow.getByText(/kept byte-for-byte/).waitFor();
+    await keptRow.getByText('(unchanged size)', { exact: true }).waitFor();
+    const [keptPngDownload] = await Promise.all([page.waitForEvent('download'), keptRow.getByTestId('download-single-btn').click()]);
+    assert.ok((await readDownloadBuffer(keptPngDownload)).buffer.equals(interlacedPng));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    console.log(`Strict PNG: ${dpiPng.length} → ${optimizedPng.length} bytes with unchanged samples, density and metadata; interlaced fallback exact`);
 
     // TOOL 4: Image Resizer (exact 512x512 + upscale guard)
     await page.goto(`${baseUrl}/tools/image-resizer/`, { waitUntil: 'networkidle' });

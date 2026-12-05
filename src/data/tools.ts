@@ -200,9 +200,9 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'PNG Compressor: Reduce PNG Size, Keep Transparency | Squeezo',
     seoDescription:
-      'Compress PNG screenshots, logos and transparent images. Choose lossless or smaller reduced-color output, and keep transparency intact. Free and private.',
+      'Compress PNG screenshots, logos and transparent images. Choose strict lossless to preserve pixels and metadata, or reduce colors for smaller files. Free and private.',
     h1: 'Compress PNG images',
-    intro: 'Make PNG files smaller while keeping transparent backgrounds. Choose lossless, or reduce colors for much smaller files.',
+    intro: 'Keep all original pixels and metadata in Strict Lossless, or reduce colors for a smaller file.',
     keywords: [
       'png compressor', 'compress png', 'reduce png file size', 'compress png without losing transparency',
       'lossless png compression', 'optimize png for website',
@@ -210,8 +210,8 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['PNG'],
     outputFormats: ['PNG'],
     howItWorks: [
-      'PNG is great for logos, screenshots and images with transparency, but the files can be large. Lossless mode repacks the file more efficiently without changing a single pixel.',
-      'Reduced-color mode limits the image to a palette of up to 256 colors. Screenshots, icons and illustrations usually look the same and become 50 to 75 percent smaller. Transparent edges stay smooth in both modes.',
+      'PNG is great for logos, screenshots and images with transparency, but the files can be large. Strict Lossless repacks the original pixel data without changing colors, transparency, DPI or metadata. It keeps the original when no smaller output is verified.',
+      'Reduced-color mode limits the image to a palette of up to 256 colors. Reduced-color output can change pixel colors at transparent edges; compare the result with your original.',
     ],
     steps: [
       'Add one or more PNG files.',
@@ -224,7 +224,7 @@ export const TOOLS: ToolDefinition[] = [
     faqs: [
       {
         question: 'Will compression remove my transparent background?',
-        answer: 'No. Both modes keep transparency, so logos and cutouts stay transparent.',
+        answer: 'Strict Lossless preserves transparency exactly. Reducing colors can alter some edges or shades.',
       },
       {
         question: 'When should I use lossy mode?',

@@ -16,6 +16,7 @@ import {
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
 import { signatureByteRange, signatureFileIssues } from '../src/lib/image-engine/signature-check';
+import { optimizeStrictPng } from '../src/lib/image-engine/strict-png';
 import { readDpi as readVerifiedDpi } from '../src/lib/image-engine/dpi';
 import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image-engine/photo-preflight';
 import { readJpegStoredDimensions } from '../src/lib/image-engine/compression-estimate';
@@ -94,6 +95,11 @@ async function run() {
     .toBuffer();
 
   const pngDensity = await sharp(pngBuf).png().withMetadata({ density: 300 }).toBuffer();
+  const verifiedPng = await optimizeStrictPng(new Blob([pngDensity], { type: 'image/png' }));
+  assert.ok(verifiedPng.blob.size <= pngDensity.length);
+  const badIdat = Buffer.from(pngDensity);
+  badIdat[badIdat.indexOf('IDAT') + 4] ^= 1;
+  await assert.rejects(optimizeStrictPng(new Blob([badIdat], { type: 'image/png' })), /PNG could not be verified/);
   const densityAt = pngDensity.indexOf('pHYs');
   assert.ok(densityAt > 4);
   assert.deepEqual(readVerifiedDpi(pngDensity, { requireBothAxes: true }), { x: 300, y: 300, source: 'png' });

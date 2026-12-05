@@ -46,12 +46,13 @@ export function PngCompressor() {
       },
       {
         signal: ctrl.signal,
+        ...(optMode === 'lossless' ? { concurrency: 1 } : {}),
         onItemComplete: (idx, res) => {
           const item = batch[idx];
           const warn = res.usedOriginalFallback
-            ? 'Input PNG is already smaller than lossless recompression; kept clean original PNG.'
+            ? 'No smaller strict-lossless output was verified. The original PNG was kept byte-for-byte.'
             : optMode === 'lossy' && res.modeUsed === 'lossless'
-              ? 'Lossless PNG produced an even smaller file than palette quantization; kept bit-exact lossless PNG.'
+              ? 'Unquantized re-encoding was smaller than palette quantization.'
               : undefined;
           setItems((prev) =>
             prev.map((x) =>
@@ -110,7 +111,7 @@ export function PngCompressor() {
       <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-5 space-y-2">
           <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
-            PNG optimization mode (RGBA alpha preserved)
+            PNG optimization mode
           </span>
           <div className="flex flex-wrap gap-2">
             <button
@@ -119,7 +120,7 @@ export function PngCompressor() {
               className={`tool-chip ${mode === 'lossy' ? 'is-active' : ''}`}
               data-testid="png-mode-lossy"
             >
-              Palette Quantized (60–75% smaller)
+              Palette Quantized
             </button>
             <button
               type="button"

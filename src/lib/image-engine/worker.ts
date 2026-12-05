@@ -2,6 +2,7 @@ import { decodeHeicSmart, encodeJpegRgba, encodeWebpRgba } from './codecs';
 import { compressToExactKb } from './compress-to-kb';
 import { bitmapToImageData, computeContainDimensions, decodeImageBlob, imageDataToSurface, encodeSurface, resizeBitmapToRgba } from './decode';
 import { optimizePngBitmap, optimizePngRgba } from './png-optimizer';
+import { optimizeStrictPng } from './strict-png';
 import type { CompressKbOptions, DetectedFormat, OutputFormat, ResizeFitMode } from './types';
 
 export type WorkerTaskPayload =
@@ -84,6 +85,8 @@ export async function executeImageTask(payload: WorkerTaskPayload) {
       bitmap.close();
     }
   }
+
+  if (payload.type === 'compress-png' && payload.mode === 'lossless') return optimizeStrictPng(payload.blob);
 
   const decoded = await decodeImageBlob(payload.blob);
   const { bitmap, width, height, hasAlpha } = decoded;
