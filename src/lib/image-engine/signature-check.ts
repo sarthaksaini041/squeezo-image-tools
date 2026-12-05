@@ -13,3 +13,16 @@ export function signatureFileIssues(format: string, size: number, range: ReturnT
   if (size > range.maxBytes) issues.push('The file is larger than the maximum.');
   return issues;
 }
+
+/** Numeric signature canvas limits in IIT Madras's GATE 2027 specifications. */
+export function gateSignaturePixelIssues(width: number, height: number): string[] {
+  const issues: string[] = [];
+  if (width < 250 || width > 580 || height < 80 || height > 180) {
+    issues.push('GATE 2027 requires width 250–580 px and height 80–180 px.');
+  }
+  // Compare integers so inclusive 2.75 and 3.75 boundaries are exact.
+  if (4 * width < 11 * height || 4 * width > 15 * height) {
+    issues.push('GATE 2027 requires a width-to-height ratio from 2.75 to 3.75.');
+  }
+  return issues;
+}

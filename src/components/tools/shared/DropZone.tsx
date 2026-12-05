@@ -11,6 +11,7 @@ interface DropZoneProps {
   compact?: boolean;
   allowedFormats: DetectedFormat[];
   formatHint: string;
+  sizeHint?: string;
   maxFiles?: number;
   disabled?: boolean;
   onFilesAccepted: (files: File[], formats: DetectedFormat[]) => void;
@@ -22,6 +23,7 @@ export function DropZone({
   compact = false,
   allowedFormats,
   formatHint,
+  sizeHint = 'Up to 100 MB per file',
   maxFiles = 50,
   disabled = false,
   onFilesAccepted,
@@ -145,7 +147,7 @@ export function DropZone({
             </button>
             <p className="tool-dropzone__hint">
               <span className="tool-dropzone__drag-hint">or drop here · </span>
-              {formatHint} · Up to 100 MB per file
+              {formatHint} · {sizeHint}
             </p>
           </div>
         )}

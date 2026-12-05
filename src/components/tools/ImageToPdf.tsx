@@ -411,7 +411,7 @@ export function ImageToPdf() {
               aria-describedby="pdf-fit-hint"
               className="tool-input font-mono"
             />
-            <p id="pdf-fit-hint" className="m-0 mt-1 text-xs">Sets print dimensions without resizing the pixels.</p>
+            <p id="pdf-fit-hint" className="m-0 mt-1 text-xs">Sets print dimensions without resizing pixels. To keep that size on paper, print at Actual size (100%), not Fit to page.</p>
           </div>
         )}
 
@@ -460,12 +460,13 @@ export function ImageToPdf() {
         multiple
         allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
         formatHint="JPG, PNG, WebP, HEIC/HEIF stills"
+        sizeHint="JPG, PNG, WebP: up to 100 MB each. HEIC/HEIF: up to 25 MB and 24 MP each."
         compact={pages.length > 0}
         disabled={busy}
         onFilesAccepted={handleFilesAccepted}
       />
 
-      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device in either mode (up to 25 MB and 24 megapixels each).</p>
+      <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. HEIC/HEIF stills are converted to JPG on this device in either mode.</p>
 
       {preparing && <p role="status" className="text-sm">Opening images…</p>}
 
