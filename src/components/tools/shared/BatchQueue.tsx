@@ -141,7 +141,9 @@ export function BatchQueue({
                     color: totalSavedPct >= 0 ? 'var(--accent-text)' : 'var(--ink)',
                   }}
                 >
-                  {totalSavedPct >= 0 ? `${totalSavedPct}% smaller` : `+${Math.abs(totalSavedPct)}%`}
+                  {toolSlug === 'png-compressor' && totalSavedPct === 0
+                    ? totalOriginal === totalOutput ? 'Unchanged size' : totalOutput < totalOriginal ? 'Less than 1% smaller' : 'Less than 1% larger'
+                    : totalSavedPct >= 0 ? `${totalSavedPct}% smaller` : `+${Math.abs(totalSavedPct)}%`}
                 </span>
               </>
             )}
@@ -267,7 +269,9 @@ export function BatchQueue({
                           </span>
                         )}
                         <span style={{ color: savedPct >= 0 ? 'var(--accent-text)' : 'var(--muted)', fontWeight: 500 }}>
-                          ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
+                          ({toolSlug === 'png-compressor' && savedPct === 0
+                            ? item.originalBytes === item.outputBytes ? 'unchanged size' : (item.outputBytes ?? 0) < item.originalBytes ? 'less than 1% smaller' : 'less than 1% larger'
+                            : savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
                         </span>
                       </>
                     )}
