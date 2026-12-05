@@ -16,6 +16,7 @@ import {
   type MetadataStripOptions,
   type MetadataSummary,
 } from '@/lib/image-engine';
+import { readDpi, type DpiInfo } from '@/lib/image-engine/dpi';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
 
@@ -28,6 +29,7 @@ interface AuditedFile {
   cleanedBlob?: Blob;
   outputFormat?: DetectedFormat;
   after?: MetadataSummary;
+  outputDensity?: DpiInfo;
   methodUsed?: string;
 }
 
@@ -115,6 +117,9 @@ export function MetadataRemover() {
       for (const item of targets) {
         const start = performance.now();
         const res = await removeImageMetadata(item.file, item.format, activeOpts);
+        const outputDensity = res.outputFormat === 'jpeg' || res.outputFormat === 'png'
+          ? readDpi(new Uint8Array(await res.cleanedBlob.slice(0, 512 * 1024).arrayBuffer()), { requireBothAxes: true })
+          : undefined;
         setAuditedFiles((prev) =>
           prev.map((x) =>
             x.id === item.id
@@ -124,6 +129,7 @@ export function MetadataRemover() {
                   outputFormat: res.outputFormat,
                   after: res.afterSummary,
                   methodUsed: res.method,
+                  outputDensity,
                 }
               : x
           )
@@ -206,7 +212,7 @@ export function MetadataRemover() {
                 data-testid="metadata-strip-batch-btn"
               >
                 <Trash2 size={14} aria-hidden="true" />
-                Strip all ({auditedFiles.length})
+                Remove supported tags ({auditedFiles.length})
               </button>
               {cleanedCount >= 2 && (
                 <button
@@ -414,7 +420,7 @@ export function MetadataRemover() {
                   data-testid="strip-all-btn"
                 >
                   <Trash2 size={15} aria-hidden="true" />
-                  {loading ? 'Stripping...' : 'Remove all metadata'}
+                  {loading ? 'Stripping...' : 'Remove supported tags'}
                 </button>
               </div>
             </div>
@@ -455,7 +461,7 @@ export function MetadataRemover() {
                   <div>
                     <span style={{ color: 'var(--muted)' }}>GPS after:</span>{' '}
                     <strong style={{ color: 'var(--accent-text)' }}>
-                      {current.after.hasGps ? 'Present' : 'Removed'}
+                      {current.after.hasGps ? 'Detected' : current.before.hasGps ? 'No longer detected' : 'Not detected'}
                     </strong>
                   </div>
                   <div>
@@ -464,6 +470,14 @@ export function MetadataRemover() {
                   </div>
                 </div>
 
+                {current.outputDensity && current.outputDensity.source !== 'none' && (
+                  <p className="m-0 text-xs" data-testid="metadata-output-density">
+                    Stored print density in the downloaded file: {current.outputDensity.x === current.outputDensity.y
+                      ? `${current.outputDensity.x} DPI`
+                      : `${current.outputDensity.x} × ${current.outputDensity.y} DPI`}.
+                  </p>
+                )}
+                <p className="m-0 text-xs">The audit checks supported tags. Format information needed for display or printing may remain.</p>
                 <button
                   type="button"
                   onClick={() => downloadCleaned(current)}
