@@ -772,7 +772,24 @@ async function run() {
       samples[i + 3] = [0, 1, 127, 255][(i >>> 2) % 4];
     }
     const sourceRgba = () => sharp(samples, { raw: { width: 256, height: 128, channels: 4 } });
-    const dpiPng = await sourceRgba().png({ compressionLevel: 0 }).withMetadata({ density: 300 }).toBuffer();
+    const insertPrivateChunk = (input, type) => {
+      const kind = Buffer.from(type, 'ascii');
+      const payload = Buffer.from('preserve me');
+      const chunk = Buffer.alloc(12 + payload.length);
+      chunk.writeUInt32BE(payload.length, 0);
+      kind.copy(chunk, 4);
+      payload.copy(chunk, 8);
+      let crc = 0xffffffff;
+      for (const byte of chunk.subarray(4, chunk.length - 4)) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+      }
+      chunk.writeUInt32BE((crc ^ 0xffffffff) >>> 0, chunk.length - 4);
+      return Buffer.concat([input.subarray(0, 33), chunk, input.subarray(33)]);
+    };
+    const originalDpiPng = await sourceRgba().png({ compressionLevel: 0 }).withMetadata({ density: 300 }).toBuffer();
+    const dpiPng = insertPrivateChunk(originalDpiPng, 'vpAg');
+    const unsafePng = insertPrivateChunk(originalDpiPng, 'vpAG');
     const interlacedPng = await sourceRgba().png({ progressive: true }).withMetadata({ density: 300 }).toBuffer();
     assert.equal(interlacedPng[28], 1);
     const readPngChunks = (input) => {
@@ -790,6 +807,7 @@ async function run() {
     await strictPngInput.setInputFiles([
       { name: 'strict-partial-alpha.png', mimeType: 'image/png', buffer: dpiPng },
       { name: 'strict-interlaced.png', mimeType: 'image/png', buffer: interlacedPng },
+      { name: 'strict-unsafe-chunk.png', mimeType: 'image/png', buffer: unsafePng },
     ]);
     const strictRow = page.getByTestId('batch-item').filter({ hasText: 'strict-partial-alpha.png' });
     const [strictPngDownload] = await Promise.all([page.waitForEvent('download'), strictRow.getByTestId('download-single-btn').click()]);
@@ -806,6 +824,11 @@ async function run() {
     await keptRow.getByText('(unchanged size)', { exact: true }).waitFor();
     const [keptPngDownload] = await Promise.all([page.waitForEvent('download'), keptRow.getByTestId('download-single-btn').click()]);
     assert.ok((await readDownloadBuffer(keptPngDownload)).buffer.equals(interlacedPng));
+    const unsafeRow = page.getByTestId('batch-item').filter({ hasText: 'strict-unsafe-chunk.png' });
+    await unsafeRow.getByText(/kept byte-for-byte/).waitFor();
+    const [unsafeDownload] = await Promise.all([page.waitForEvent('download'), unsafeRow.getByTestId('download-single-btn').click()]);
+    assert.ok((await readDownloadBuffer(unsafeDownload)).buffer.equals(unsafePng), 'Unknown unsafe ancillary chunk forces a byte-exact original');
+    assert.ok(afterChunks.some((c) => c.kind === 'vpAg'), 'Unknown safe ancillary chunk survived recompression');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log(`Strict PNG: ${dpiPng.length} → ${optimizedPng.length} bytes with unchanged samples, density and metadata; interlaced fallback exact`);
 

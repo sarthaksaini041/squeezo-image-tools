@@ -7,6 +7,12 @@ const CRC = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let bit = 0; bit < 8; bit++) value = (value & 1) ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
   return value >>> 0;
 });
+// A changed IDAT counts as editing a critical chunk under PNG's editor rules.
+const KNOWN_REWRITE_CHUNKS = new Set([
+  'IHDR', 'PLTE', 'IDAT', 'IEND',
+  'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'mDCV', 'cLLI',
+  'bKGD', 'hIST', 'tRNS', 'sPLT',
+].map((kind) => Array.from(kind).reduce((tag, char) => (tag << 8) | char.charCodeAt(0), 0) >>> 0));
 const invalid = () => new Error('This PNG could not be verified. Try a complete, readable PNG file.');
 
 function crc32(data: Uint8Array) {
@@ -64,13 +70,18 @@ export async function optimizeStrictPng(input: Blob) {
   const chunks = new DataView(bytes.buffer);
   let firstIdat = 0, lastIdat = 0, totalIdat = 0;
   const parts: Uint8Array<ArrayBuffer>[] = [];
-  let ended = false, animated = false;
+  let ended = false, animated = false, unsafeToRewrite = false;
   for (let offset = 33, seen = 0; offset + 12 <= bytes.length;) {
     if (++seen > 4096) return original();
     const length = chunks.getUint32(offset);
     const tag = chunks.getUint32(offset + 4);
     const end = offset + length + 12;
     if (end > bytes.length || crc32(bytes.subarray(offset + 4, end - 4)) !== chunks.getUint32(end - 4)) throw invalid();
+    if (!KNOWN_REWRITE_CHUNKS.has(tag) && ((tag & 0x20000000) === 0 || (tag & 0x20) === 0)) {
+      // Unknown critical chunks and unknown unsafe ancillary chunks (including dSIG)
+      // cannot be retained through a critical edit. Strict mode never drops them.
+      unsafeToRewrite = true;
+    }
     if (tag === 0x49444154) {
       if (lastIdat && offset !== lastIdat) return original(); // Err on preservation rather than rewriting an unusual file.
       firstIdat ||= offset;
@@ -84,7 +95,7 @@ export async function optimizeStrictPng(input: Blob) {
     offset = end;
   }
   if (!ended || !totalIdat) throw invalid();
-  if (head[28] !== 0 || animated) return original();
+  if (head[28] !== 0 || animated || unsafeToRewrite) return original();
 
   let scanlines: Uint8Array<ArrayBuffer> | null;
   try {

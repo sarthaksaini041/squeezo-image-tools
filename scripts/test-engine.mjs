@@ -100,6 +100,25 @@ async function run() {
   const badIdat = Buffer.from(pngDensity);
   badIdat[badIdat.indexOf('IDAT') + 4] ^= 1;
   await assert.rejects(optimizeStrictPng(new Blob([badIdat], { type: 'image/png' })), /PNG could not be verified/);
+  const insertPrivateChunk = (input, type) => {
+    const kind = Buffer.from(type, 'ascii');
+    const payload = Buffer.from('preserve me');
+    const chunk = Buffer.alloc(12 + payload.length);
+    chunk.writeUInt32BE(payload.length, 0);
+    kind.copy(chunk, 4);
+    payload.copy(chunk, 8);
+    let crc = 0xffffffff;
+    for (const byte of chunk.subarray(4, chunk.length - 4)) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    chunk.writeUInt32BE((crc ^ 0xffffffff) >>> 0, chunk.length - 4);
+    return Buffer.concat([input.subarray(0, 33), chunk, input.subarray(33)]);
+  };
+  const unknownCriticalPng = insertPrivateChunk(pngDensity, 'VpAg');
+  const untouchedCriticalPng = await optimizeStrictPng(new Blob([unknownCriticalPng], { type: 'image/png' }));
+  assert.ok(untouchedCriticalPng.usedOriginalFallback);
+  assert.deepEqual(Buffer.from(await untouchedCriticalPng.blob.arrayBuffer()), unknownCriticalPng);
   const densityAt = pngDensity.indexOf('pHYs');
   assert.ok(densityAt > 4);
   assert.deepEqual(readVerifiedDpi(pngDensity, { requireBothAxes: true }), { x: 300, y: 300, source: 'png' });
