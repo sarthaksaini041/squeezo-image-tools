@@ -153,9 +153,9 @@ export function detectInkBox(canvas: HTMLCanvasElement): InkBox {
   };
 }
 
-export interface InkOptions { cleanup: number; contrast: number }
-export const DEFAULT_SIGNATURE_INK: InkOptions = { cleanup: 35, contrast: 40 };
-export const DEFAULT_THUMB_INK: InkOptions = { cleanup: 30, contrast: 25 };
+import type { InkOptions } from './ink-defaults';
+export type { InkOptions };
+export { DEFAULT_SIGNATURE_INK, DEFAULT_THUMB_INK } from './ink-defaults';
 
 /** Output size from the rules, or from the shape of the ink when the rules give none. */
 export function inkOutputSize(rule: ImageRequirement | undefined, box: InkBox, srcW: number, srcH: number, fallbackLongEdge: number) {

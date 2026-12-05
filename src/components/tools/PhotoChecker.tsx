@@ -5,24 +5,24 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowRight, Download, Loader2, RotateCcw, ScanFace, Wand2 } from 'lucide-react';
 import { Select } from '@/components/ui';
 import { PASSPORT_PRESETS } from '@/data/passport-presets';
-import { formatBytes, triggerBlobDownload } from '@/lib/image-engine';
+import { formatBytes, triggerBlobDownload } from '@/lib/image-engine/download';
 import { trackEvent } from '@/lib/analytics';
-import { analyzeCanvas, type PhotoAnalysis } from '@/lib/photo-check/analyze';
+import type { PhotoAnalysis } from '@/lib/photo-check/analyze';
 import { summarizeChecks, type CheckResult, type CheckSummary } from '@/lib/photo-check/checks';
-import { detectFaces, type DetectedFace } from '@/lib/photo-check/face-detector';
-import { blobToCanvas } from '@/lib/photo-check/fix';
+import type { DetectedFace } from '@/lib/photo-check/face-detector';
 import { guideLayout } from '@/lib/photo-check/guides';
 import {
   targetFromCustom, targetFromPassportPreset, targetFromRequirement, type PhotoTarget,
 } from '@/lib/photo-check/target';
-import { renderPhoto } from '@/lib/kit/process';
-import { loadImageCanvas } from '@/lib/kit/load';
+import { analyzeCanvas, blobToCanvas, detectFaces, loadImageCanvas, renderPhoto } from '@/lib/kit/lazy';
 import { KIT_BUILDER_PATH, loadRequirements, NOTICE_READER_PATH, type FormRequirements } from '@/lib/requirements/types';
+import type { DetectedFormat } from '@/lib/image-engine/types';
 import { DropZone } from './shared/DropZone';
-import { EDITOR_INPUTS } from './shared/ImageEditorShell';
 import { CheckList } from './photo-check/CheckList';
 import { FaceOverlay, OverlayLegend } from './photo-check/FaceOverlay';
 import { PickFileButton } from './photo-check/PickFileButton';
+
+const EDITOR_INPUTS: DetectedFormat[] = ['jpeg', 'png', 'webp', 'avif', 'gif', 'bmp', 'heic', 'heif'];
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif';
 
@@ -349,7 +349,7 @@ export function PhotoChecker() {
                       Make the background plain {target.background.kind === 'colour' ? target.backgroundHex : target.backgroundHex === '#ffffff' ? 'white' : 'light grey'} (loads a 4.6 MB on-device model the first time)
                     </label>
                     {analysis.faces.length > 1 && <p className="pc-note pc-note--warn">More than one face was found. The fix uses the largest face.</p>}
-                    <div className="pc-fixbar__buttons">
+                    <div className="pc-fixbar__buttons pc-actions">
                       <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={() => void fix()} disabled={Boolean(busy)} data-testid="pc-fix">
                         <Wand2 size={18} aria-hidden="true" /> Fix it for me
                       </button>
@@ -393,14 +393,14 @@ export function PhotoChecker() {
                 </figure>
               </div>
               <OverlayLegend hasSpec />
-              <CheckList checks={fixed.checks} label="Checks on the fixed photo" />
-              <div className="pc-fixbar__buttons">
+              <div className="pc-fixbar__buttons pc-actions">
                 <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={download} data-testid="pc-download">
                   <Download size={18} aria-hidden="true" /> Download photo
                 </button>
                 <button type="button" className="tool-btn tool-btn--secondary" onClick={() => setFixed(null)}>Back to the checks</button>
                 <button type="button" className="tool-btn tool-btn--secondary" onClick={reset}><RotateCcw size={16} aria-hidden="true" /> Another photo</button>
               </div>
+              <CheckList checks={fixed.checks} label="Checks on the fixed photo" />
               <p className="editor-hint">
                 Need a signature and documents too? <Link href={KIT_BUILDER_PATH}>Build your whole application kit <ArrowRight size={14} aria-hidden="true" style={{ display: 'inline' }} /></Link>
               </p>

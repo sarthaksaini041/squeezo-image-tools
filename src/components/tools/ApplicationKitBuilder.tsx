@@ -4,17 +4,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Archive, CheckCircle2, Download, FileText, Fingerprint, Loader2,
-  PenLine, Plus, RotateCcw, Search, Settings2, Trash2, UserRound,
+  PenLine, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, UserRound,
 } from 'lucide-react';
 import { PASSPORT_PRESETS } from '@/data/passport-presets';
-import { downloadFilesAsZip, formatBytes, triggerBlobDownload } from '@/lib/image-engine';
+import { formatBytes, triggerBlobDownload } from '@/lib/image-engine/download';
 import { trackEvent } from '@/lib/analytics';
 import { targetFromRequirement } from '@/lib/photo-check/target';
 import type { CropAdjust } from '@/lib/photo-check/geometry';
-import {
-  DEFAULT_SIGNATURE_INK, DEFAULT_THUMB_INK, prepareInkSource, preparePhoto, processDocument, renderInk, renderPhoto,
-  type InkOptions, type PhotoSession, type SlotOutput,
-} from '@/lib/kit/process';
+import { DEFAULT_SIGNATURE_INK, DEFAULT_THUMB_INK, type InkOptions } from '@/lib/kit/ink-defaults';
+import type { PhotoSession, SlotOutput } from '@/lib/kit/process';
+import { downloadFilesAsZip, prepareInkSource, preparePhoto, processDocument, renderInk, renderPhoto } from '@/lib/kit/lazy';
 import {
   KIT_PRESETS, describeRule, emptyManualRequirements, findKitPreset, groupKitPresets, kitFilename, requiredSlots,
   sanitizeRequirements, searchKitPresets, type KitPreset,
@@ -529,7 +528,7 @@ export function ApplicationKitBuilder() {
                       {doc.status === 'done' && doc.output?.ok && <span className="kit-tick"><CheckCircle2 size={18} aria-hidden="true" /> Ready</span>}
                       {doc.output && !doc.output.ok && <p role="alert" className="kit-problem"><AlertTriangle size={16} aria-hidden="true" /> {doc.output.problems.join(' ')}</p>}
                       {doc.status === 'error' && <p role="alert" className="kit-problem"><AlertTriangle size={16} aria-hidden="true" /> {doc.error}</p>}
-                      <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => removeDoc(doc.id)} aria-label={`Remove ${doc.fileName}`}><Trash2 size={14} aria-hidden="true" /> Remove</button>
+                      <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm kit-iconbtn" onClick={() => removeDoc(doc.id)} aria-label={`Remove ${doc.fileName}`} title="Remove"><Trash2 size={15} aria-hidden="true" /></button>
                     </li>
                   ))}
                 </ul>
@@ -669,8 +668,8 @@ function ImageSlotCard({ slot, rule, state, adjustOpen, onToggleAdjust, onFiles,
               <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={onToggleAdjust} aria-expanded={adjustOpen} data-testid={`kit-adjust-${slot}`}>
                 <Settings2 size={14} aria-hidden="true" /> Adjust
               </button>
-              <PickFileButton accept={IMAGE_ACCEPT} label="Replace" onFiles={onFiles} />
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={onRemove}><Trash2 size={14} aria-hidden="true" /> Remove</button>
+              <PickFileButton accept={IMAGE_ACCEPT} label="Replace" compact icon={RefreshCw} onFiles={onFiles} />
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm kit-iconbtn" onClick={onRemove} aria-label={`Remove ${info.title}`} title="Remove"><Trash2 size={15} aria-hidden="true" /></button>
             </div>
           </div>
         </div>

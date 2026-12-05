@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
-import { Camera, ImagePlus } from 'lucide-react';
+import { Camera, ImagePlus, type LucideIcon } from 'lucide-react';
 
 interface PickFileButtonProps {
   /** accept string for the file picker. */
@@ -12,12 +12,15 @@ interface PickFileButtonProps {
   label: string;
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  /** Small button for tight rows. */
+  compact?: boolean;
+  icon?: LucideIcon;
   onFiles: (files: File[]) => void;
   testId?: string;
 }
 
 /** A big button that opens the file picker or camera. Validation happens when the file is read. */
-export function PickFileButton({ accept, capture, multiple, label, variant = 'secondary', disabled, onFiles, testId }: PickFileButtonProps) {
+export function PickFileButton({ accept, capture, multiple, label, variant = 'secondary', disabled, compact, icon: Icon, onFiles, testId }: PickFileButtonProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -37,11 +40,11 @@ export function PickFileButton({ accept, capture, multiple, label, variant = 'se
       />
       <button
         type="button"
-        className={`tool-btn ${variant === 'primary' ? 'tool-btn--primary' : 'tool-btn--secondary'}`}
+        className={`tool-btn ${variant === 'primary' ? 'tool-btn--primary' : 'tool-btn--secondary'}${compact ? ' tool-btn--sm' : ''}`}
         disabled={disabled}
         onClick={() => input.current?.click()}
       >
-        {capture ? <Camera size={18} aria-hidden="true" /> : <ImagePlus size={18} aria-hidden="true" />}
+        {Icon ? <Icon size={14} aria-hidden="true" /> : capture ? <Camera size={18} aria-hidden="true" /> : <ImagePlus size={18} aria-hidden="true" />}
         {label}
       </button>
     </>
