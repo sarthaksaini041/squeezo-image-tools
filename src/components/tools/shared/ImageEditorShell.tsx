@@ -318,7 +318,8 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
                 Download all ({images.length}) as ZIP
               </button>
             )}
-            <div className="editor-actions__row">
+          </div>
+          <div className="editor-actions__row">
               {multiple && (
                 <DropZone compact accept="image/*,.heic,.heif" allowedFormats={EDITOR_INPUTS} formatHint={EDITOR_INPUT_HINT}
                   disabled={busy} onFilesAccepted={(files, formats) => void add(files, formats)} />
@@ -326,7 +327,6 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
               <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setActiveId(null); setFormat(null); setDone(null); }}>
                 Start over
               </button>
-            </div>
           </div>
           {images.length > 1 && <p className="editor-hint">Settings apply to every image.</p>}
         </div>

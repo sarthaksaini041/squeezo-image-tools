@@ -1859,3 +1859,108 @@ label:hover > .tool-checkbox:not(:disabled) {
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .home-popular a:hover { background: var(--surface); border-color: var(--ink); }
+
+/* ================================================================
+   App-style layout on phones: compact header, bottom tab bar,
+   app-icon tool grid and safe-area padding for notched screens.
+================================================================ */
+.mobile-tabbar, .site-nav a.site-nav__search { display: none; }
+
+@media (max-width: 760px) {
+  :root { --nav: 52px; --tabbar: calc(62px + env(safe-area-inset-bottom)); }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { padding-bottom: var(--tabbar); overscroll-behavior-y: none; }
+
+  /* Header: slim app bar with brand and search. */
+  .site-header { padding-top: env(safe-area-inset-top); }
+  .site-header__inner { min-height: var(--nav); }
+  .site-header .site-logo { width: 28px; height: 28px; }
+  .site-nav .site-nav__all { display: none; }
+  .site-nav a.site-nav__search {
+    display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0;
+    border-radius: 50%; color: var(--ink);
+  }
+
+  /* Bottom tab bar. */
+  .mobile-tabbar {
+    position: fixed; inset: auto 0 0 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
+    border-top: 1px solid var(--line);
+  }
+  .mobile-tabbar a {
+    display: grid; justify-items: center; gap: 2px; padding: 2px 0; min-height: 50px;
+    color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.01em;
+  }
+  .mobile-tabbar__icon {
+    display: grid; place-items: center; inline-size: 52px; block-size: 30px; border-radius: 999px;
+    transition: background-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .mobile-tabbar a.is-active { color: var(--ink); }
+  .mobile-tabbar a.is-active .mobile-tabbar__icon { background: var(--accent); }
+  .mobile-tabbar a:active .mobile-tabbar__icon { transform: scale(0.92); }
+
+  /* Footer: the tab bar handles navigation, so keep only the base links. */
+  .site-footer { padding-block: var(--s-5); }
+  .site-footer__grid { display: none; }
+  .site-footer__base { margin-top: 0; padding-top: 0; border-top: 0; justify-content: center; text-align: center; }
+  .site-footer__base nav { justify-content: center; gap: var(--s-2) var(--s-4); }
+
+  /* Home: tighter hero, swipeable shortcuts. */
+  .home-intro { padding-block: var(--s-5) var(--s-3); }
+  .home-intro h1 { font-size: 2rem; line-height: 1.08; }
+  .home-intro p { font-size: 1rem; margin-top: var(--s-3); }
+  .home-popular {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1);
+    padding-inline: var(--gut); scroll-snap-type: x proximity;
+  }
+  .home-popular::-webkit-scrollbar { display: none; }
+  .home-popular a { flex: none; scroll-snap-align: start; }
+  .home-popular span { display: none; }
+  .home-section { padding-block: var(--s-4) var(--s-5); }
+  .home-section + .home-section { padding-top: var(--s-5); }
+
+  /* Tools as an app-icon grid: icon tile with a short label. */
+  .tool-grid-list, .tool-related-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; }
+  .tool-card {
+    grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px;
+    padding: 4px 0; border: 0; background: none; border-radius: var(--r-md);
+  }
+  .tool-card:hover { background: none; }
+  .tool-card:active { transform: scale(0.95); }
+  .tool-card__icon {
+    grid-row: auto; width: 58px; height: 58px; border-radius: 16px;
+    background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .tool-card__icon svg { width: 26px; height: 26px; }
+  .tool-card__title {
+    font-size: 0.75rem; font-weight: 600; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  }
+  .tool-card__desc { display: none; }
+  .tool-group__title, .hub-category__head h2 { font-size: 1rem; color: var(--ink); }
+  .hub-category__head p { display: none; }
+  .hub-intro h1 { font-size: 2rem; line-height: 1.1; }
+  .hub-intro p { font-size: 1rem; }
+
+  /* Tool pages: app screen feel, full-width workspace. */
+  .tool-breadcrumb { display: none; }
+  .tool-header h1 { font-size: 1.625rem; line-height: 1.15; }
+  .tool-header__lead { font-size: 0.9375rem; }
+  .tool-workspace { margin-inline: calc(var(--gut) * -1); margin-bottom: var(--s-6); border-inline: 0; border-radius: 20px; padding: var(--s-4) var(--gut); }
+  .editor-actions {
+    position: sticky; bottom: calc(var(--tabbar) + 8px); z-index: 5;
+    padding: 8px; margin-inline: -8px; border-top: 0;
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-radius: var(--r-md); box-shadow: 0 4px 20px rgb(21 23 28 / 12%);
+  }
+  .tool-btn { min-height: 48px; }
+}
+
+/* Installed as an app (Add to Home Screen): hide web-only chrome. */
+@media (display-mode: standalone) and (max-width: 760px) {
+  .site-footer { display: none; }
+}

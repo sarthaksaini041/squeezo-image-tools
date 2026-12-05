@@ -139,9 +139,9 @@ export function MergeImages() {
             <button type="button" className="tool-btn tool-btn--primary" disabled={images.length < 2} onClick={() => void download()} data-testid="editor-download">
               <Download size={16} aria-hidden="true" /> Download merged image
             </button>
-            <div className="editor-actions__row">
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setDone(null); }}>Start over</button>
-            </div>
+          </div>
+          <div className="editor-actions__row">
+            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setDone(null); }}>Start over</button>
           </div>
         </div>
       </div>

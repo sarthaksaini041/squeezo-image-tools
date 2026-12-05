@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { SiteMetrics } from '@/components/layout/SiteMetrics';
+import { MobileTabBar } from '@/components/layout/MobileTabBar';
 import { ADS_ENABLED, ADSENSE_CLIENT, SITE_NAME } from '@/data/site';
 import { indexable, siteOrigin } from '@/lib/seo';
 import './globals.css';
@@ -17,6 +18,8 @@ export const metadata: Metadata = {
   metadataBase: siteOrigin ? new URL(siteOrigin) : undefined,
   applicationName: SITE_NAME,
   robots: indexable ? undefined : { index: false },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
+  formatDetection: { telephone: false },
   icons: {
     icon: { url: '/squeezo-logo.png', type: 'image/png', sizes: '96x96' },
     apple: '/squeezo-logo.png',
@@ -25,6 +28,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: '#ffffff',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -41,6 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body>
         {children}
+        <MobileTabBar />
         {process.env.VERCEL_ENV === 'production' && <SiteMetrics />}
       </body>
     </html>
