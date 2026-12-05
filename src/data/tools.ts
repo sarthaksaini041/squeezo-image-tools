@@ -1,5 +1,5 @@
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
-import { KIT_BUILDER_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
+import { KIT_BUILDER_PATH, NOTICE_READER_PATH, PDF_COMPRESSOR_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
@@ -235,6 +235,62 @@ export const TOOLS: ToolDefinition[] = [
       PRIVACY_FAQ,
     ],
     relatedSlugs: ['compress-image-to-kb', 'png-to-jpg', 'remove-image-background', 'favicon-generator'],
+  },
+  {
+    slug: 'compress-pdf-to-kb',
+    route: PDF_COMPRESSOR_PATH,
+    name: 'Compress PDF to KB',
+    shortName: 'Compress PDF',
+    cardSummary: 'Shrink a certificate or marksheet PDF under 100 KB, 200 KB, 500 KB or 1 MB.',
+    category: 'compress',
+    seoTitle: 'Compress PDF to 100 KB, 200 KB or 500 KB Online | Squeezo',
+    seoDescription:
+      'Reduce a PDF to a size limit such as 100 KB, 200 KB, 500 KB or 1 MB for exam, job and passport forms. Runs in your browser, so your documents are not uploaded. Also turns a JPG or PNG into a PDF under the limit.',
+    h1: 'Compress a PDF to a KB limit',
+    intro: 'Pick the limit your form asks for, add your PDF, and download a file that fits. Nothing leaves your device.',
+    keywords: [
+      'compress pdf to 100kb', 'compress pdf to 200kb', 'compress pdf to 500kb', 'reduce pdf size in kb', 'pdf size reducer for form',
+      'compress certificate pdf', 'reduce pdf file size online', 'compress pdf to 1mb', 'jpg to pdf under 200kb',
+    ],
+    supportedInputs: ['PDF', 'JPG', 'PNG'],
+    outputFormats: ['PDF'],
+    howItWorks: [
+      'Application portals often accept a certificate or marksheet only if the PDF is under a fixed size, such as 200 KB. This tool first tries to shrink the file without touching the pages, so text stays selectable. If that is not enough, it redraws the pages as images and searches for the sharpest resolution and quality that still fit under your limit.',
+      'It stops as close under the limit as it can instead of squashing the pages more than needed. If a limit is not possible, it tells you the smallest size it reached, so you can decide what to do next.',
+      'You can also add a JPG or PNG photo of a document. It is placed on an A4 page and compressed to the same limit.',
+    ],
+    steps: [
+      'Choose your PDF (or a JPG or PNG of the document).',
+      'Pick the limit from the form, such as 200 KB, or type your own. Choose how the form counts 1 KB.',
+      'Press Compress, check the first page in the preview, then download.',
+    ],
+    technicalNotes: [
+      'When the pages must be redrawn as images, the text in the PDF is no longer selectable or searchable. Forms that only need to be read by a person are not affected.',
+      'Black and white mode is much smaller for printed or typed documents. Leave it off for colour photos or stamps that must stay in colour.',
+      'Very small limits on long PDFs may not be possible. Upload fewer pages, or ask whether the portal accepts a larger file.',
+      'Some portals count 1 KB as 1,000 bytes. If a file just under the limit is rejected, choose the 1000 option and compress again.',
+      'Password-protected PDFs cannot be opened. Remove the password in your PDF viewer first.',
+    ],
+    faqs: [
+      {
+        question: 'Will my PDF still look good?',
+        answer: 'The tool keeps the pages as sharp as the limit allows. Small limits on many pages mean lower resolution, so check the preview and zoom in on small print before you upload.',
+      },
+      {
+        question: 'Why is the text no longer selectable?',
+        answer: 'To go below a certain size, pages have to be turned into images. The result says clearly whether the text stayed selectable. If the file already fits after a lossless clean-up, the pages are not changed at all.',
+      },
+      {
+        question: 'What if my PDF is already under the limit?',
+        answer: 'Then it is returned unchanged. The tool never makes a file bigger.',
+      },
+      {
+        question: 'Is there a file size or page limit?',
+        answer: 'Files up to 100 MB are accepted. Long PDFs take longer and use more memory on your device, so very large files may work better on a computer than on a phone.',
+      },
+      PRIVACY_FAQ,
+    ],
+    relatedSlugs: ['image-to-pdf', 'compress-image-to-kb', 'form-notice-reader', 'photo-signature-joiner'],
   },
 
   // ─────────────────────────────────────────────── Resize & edit
@@ -766,6 +822,60 @@ export const TOOLS: ToolDefinition[] = [
   },
 
   // ─────────────────────────────────────────────── Forms & ID photos
+  {
+    slug: 'form-notice-reader',
+    route: NOTICE_READER_PATH,
+    name: 'Form Notice Reader',
+    shortName: 'Notice Reader',
+    cardSummary: 'Paste an exam or job notice and get the photo, signature and document rules as a clear list.',
+    category: 'documents',
+    seoTitle: 'Form Notice Reader: Find Photo, Signature and KB Rules | Squeezo',
+    seoDescription:
+      'Paste the upload section of an exam, job or passport notice, or upload its PDF, and get the photo, signature, thumb impression and document size rules in a clear, editable list. Reads text in your browser.',
+    h1: 'Read the photo and signature rules from a notice',
+    intro: 'Paste the upload instructions or add the notice PDF. We list the size, pixel and file type rules for you to check and use.',
+    keywords: [
+      'photo size requirement from notice', 'signature size in kb', 'exam form photo size', 'extract photo signature size from pdf',
+      'notice photo upload instructions', 'application form image requirements', 'thumb impression size',
+    ],
+    supportedInputs: ['Pasted text', 'PDF with text', 'Screenshot (only when the AI service is on)'],
+    outputFormats: ['Editable rule list'],
+    howItWorks: [
+      'Exam and job notices bury the upload rules in long paragraphs: "20 KB to 50 KB", "3.5 cm x 4.5 cm", "140 x 60 pixels", "JPG only". This tool finds those numbers and sorts them under Photo, Signature, Thumb impression and Documents, so you can see them at a glance.',
+      'It works inside your browser with a reader built for the way Indian notices are written. If the site has switched on its optional AI service, the AI reads the text as well and the two readings are compared, so any disagreement is flagged for you to check.',
+      'It only lists what the notice says. If a rule is missing, it shows "Not found" instead of guessing. Every value can be edited, and you should always confirm the numbers against the official notice.',
+    ],
+    steps: [
+      'Paste the photo and signature section of the notice, or upload the notice PDF and let the tool find the right pages.',
+      'Press Find the upload rules and check each card. Fix any value that looks wrong, and choose how the notice counts 1 KB.',
+      'Open the application kit builder with these rules, or jump straight to the compress tools with your KB limit.',
+    ],
+    technicalNotes: [
+      'Paste only the upload section for the best result. A whole notice contains many numbers that are not about files.',
+      'A scanned notice (a PDF made of pictures) has no text to read. Take a screenshot instead, which needs the AI service, or type the text in.',
+      'Rules like black ink, recent photographs or no cap are shown as notes, because they cannot be applied to a file automatically.',
+      'When a notice does not say whether 1 KB is 1024 or 1000 bytes, leave a few KB of room under the limit.',
+    ],
+    faqs: [
+      {
+        question: 'Is my notice sent to a server?',
+        answer: 'By default no: the text is read in your browser. If the site has the optional AI service switched on, the page says so, and only the notice text (or the notice screenshot) is sent to it. Your own photos, signatures and documents are never sent by this tool.',
+      },
+      {
+        question: 'How accurate is it?',
+        answer: 'Notices are written in many styles, so a reader can miss or misread a rule. That is why every value is editable, missing values stay empty, and the page asks you to confirm against the official notice before you upload anything.',
+      },
+      {
+        question: 'Can it read a scanned PDF or a photo of the notice?',
+        answer: 'A PDF made of scanned pictures has no text to extract. A screenshot can be read only when the AI service is switched on. Otherwise paste the text or type the numbers into the cards.',
+      },
+      {
+        question: 'Does it work for every exam?',
+        answer: 'It is not tied to any exam or board. It looks for common wording such as file size ranges, pixel sizes, centimetres, DPI and file types under photograph, signature, thumb impression and document headings.',
+      },
+    ],
+    relatedSlugs: ['compress-image-to-kb', 'signature-resizer', 'passport-photo-maker', 'compress-pdf-to-kb'],
+  },
   {
     slug: 'passport-photo-maker',
     route: '/tools/passport-photo-maker/',
