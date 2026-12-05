@@ -688,7 +688,7 @@ export const TOOLS: ToolDefinition[] = [
     shortName: 'Image to PDF',
     cardSummary: 'Combine JPG, PNG, WebP and HEIC/HEIF stills into one PDF.',
     category: 'convert',
-    seoTitle: 'JPG to PDF: Combine Images into One PDF Free | Squeezo',
+    seoTitle: 'Image to PDF: Combine Photos into One PDF | Squeezo',
     seoDescription:
       'Combine JPG, PNG, WebP and HEIC stills into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
     h1: 'Convert images to PDF',
