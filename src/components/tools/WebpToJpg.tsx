@@ -72,6 +72,7 @@ export function WebpToJpg() {
                     outputHeight: res.height,
                     meta: {
                       encoder: res.encoder === 'mozjpeg-wasm' ? 'MozJPEG progressive' : 'JPEG',
+                      note: `Converted at ${q}% JPG quality`,
                       ...(warn ? { warning: warn } : {}),
                     },
                   }
