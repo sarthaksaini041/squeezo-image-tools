@@ -29,8 +29,8 @@ export function fieldText(slot: SlotKey, field: FieldKey, req: FormRequirements)
   const r = req[slot] as (ImageRequirement & { formats?: string[] }) | undefined;
   if (!r) return undefined;
   switch (field) {
-    case 'minKb': return r.minKb === undefined ? undefined : `${r.minKb} KB`;
-    case 'maxKb': return r.maxKb === undefined ? undefined : `${r.maxKb} KB`;
+    case 'minKb': return r.minKb === undefined ? undefined : `${r.minKbExclusive ? 'More than ' : ''}${r.minKb} KB`;
+    case 'maxKb': return r.maxKb === undefined ? undefined : `${r.maxKbExclusive ? 'Less than ' : ''}${r.maxKb} KB`;
     case 'pixels': return r.widthPx && r.heightPx ? `${r.widthPx} x ${r.heightPx} px` : undefined;
     case 'physical': return r.physical ? `${r.physical.width} x ${r.physical.height} ${r.physical.unit}` : undefined;
     case 'dpi': return r.dpi === undefined ? undefined : `${r.dpi} DPI`;

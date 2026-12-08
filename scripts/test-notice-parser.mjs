@@ -21,6 +21,20 @@ function check(name, text, expected) {
   else pass++;
 }
 
+
+check('JKSSB explicitly strict photo and signature', 'Size of the photograph image must be greater than 20 kB and less than 50 kB. Size of the signature image must be greater than 10 kB and less than 20 kB.', { 'photo.minKb': 20, 'photo.maxKb': 50, 'photo.minKbExclusive': true, 'photo.maxKbExclusive': true, 'signature.minKbExclusive': true, 'signature.maxKbExclusive': true });
+check('symbol bounds preserve precision', 'Signature size > 10.001 KB and < 20 KB.', { 'signature.minKb': 10.001, 'signature.minKbExclusive': true, 'signature.maxKbExclusive': true });
+check('inclusive symbol variants', 'Signature size ≥ 10 KB and <= 20 KB.', { 'signature.minKb': 10, 'signature.maxKb': 20, 'signature.minKbExclusive': '__absent__', 'signature.maxKbExclusive': '__absent__' });
+check('inclusive range remains inclusive', 'Scanned signature (10 to 20 KB) in JPG.', { 'signature.minKbExclusive': '__absent__', 'signature.maxKbExclusive': '__absent__' });
+check('negation remains inclusive', 'The signature should be no more than 20 KB.', { 'signature.minKb': '__absent__', 'signature.maxKb': 20, 'signature.maxKbExclusive': '__absent__' });
+check('single negation across two bounds', 'Signature size is not less than 10 KB or more than 20 KB.', { 'signature.minKb': 10, 'signature.maxKb': 20, 'signature.minKbExclusive': '__absent__', 'signature.maxKbExclusive': '__absent__' });
+check('inclusive equal phrase', 'Signature size must be greater than or equal to 10 KB and less than or equal to 20 KB.', { 'signature.minKb': 10, 'signature.maxKb': 20, 'signature.minKbExclusive': '__absent__', 'signature.maxKbExclusive': '__absent__' });
+
+check('prohibited live camera is not required', 'Candidates must not capture a live photograph in this application. Signature: 10 to 20 KB, JPG.', { livePhotoCapture: '__absent__', 'signature.minKb': 10 });
+check('optional live capture beside a required file', 'Candidates must upload a signature, but a live photograph via camera is optional.', { livePhotoCapture: '__absent__' });
+check('adversative clause preserves actual live requirement', 'A saved photograph is not required, but candidates must capture a live photograph with their webcam in the portal.', { livePhotoCapture: true, photo: '__absent__' });
+check('mixed strict ranges, preferred dimensions and live capture', 'The candidate must capture a live photograph using the camera in the official application form. Scanned signature: JPG, greater than 10 KB and less than 10.002 KB, dimensions 140 x 60 pixels (preferred). 1 KB = 1000 bytes.', { livePhotoCapture: true, photo: '__absent__', 'signature.widthPx': '__absent__', 'signature.heightPx': '__absent__', 'signature.minKbExclusive': true, 'signature.maxKbExclusive': true, 'signature.kbUnit': 1000, 'signature.maxKb': 10.002, 'signature.notes': n => n.some(x => x.startsWith('Preferred dimensions: 140 × 60 px')) });
+
 check('range with "between ... and"', 'Photograph: file size should be between 20 KB and 50 KB.', { 'photo.minKb': 20, 'photo.maxKb': 50, source: 'notice-parser' });
 
 check('short range 10-20 kb', 'Signature size 10-20 kb', { 'signature.minKb': 10, 'signature.maxKb': 20, photo: '__absent__' });
@@ -33,7 +47,16 @@ check('physical cm', 'Photograph size: 3.5 cm x 4.5 cm (width x height).', { 'ph
 
 check('physical mm with unicode times', 'Passport size photograph 35 mm × 45 mm', { 'photo.physical': { width: 35, height: 45, unit: 'mm' } });
 
-check('pixels, unit only on the second number', 'Photo dimensions: 200 x 230 pixels (preferred)', { 'photo.widthPx': 200, 'photo.heightPx': 230 });
+check('pixels, unit only on the second number', 'Photo dimensions: 200 x 230 pixels', { 'photo.widthPx': 200, 'photo.heightPx': 230 });
+check('preferred dimensions remain a recommendation', 'Photo dimensions: 200 x 230 pixels (preferred); Photo JPG from 20 to 50 KB.', { 'photo.widthPx': '__absent__', 'photo.heightPx': '__absent__', 'photo.maxKb': 50, 'photo.notes': (n) => n.some((v) => v.startsWith('Preferred dimensions: 200 × 230 px')) });
+check('preferred wording before dimensions', 'Signature recommended dimensions: 140 x 60 pixels. Signature JPG between 10 and 20 KB.', { 'signature.widthPx': '__absent__', 'signature.maxKb': 20, 'signature.notes': (n) => n.some((v) => v.startsWith('Preferred dimensions: 140 × 60 px')) });
+check('live capture in addition to separately uploaded file', 'Photograph: 20 to 50 KB JPG. Candidates must capture a live photograph using a webcam in the application form. Signature: 140 x 60 px, JPG 10 to 20 KB.', { livePhotoCapture: true, 'photo.maxKb': 50, 'signature.widthPx': 140 });
+check('live-only does not create photo-file slot', 'Candidates must capture a live photograph using the camera in the application form. Signature must be 140 x 60 px and JPG.', { livePhotoCapture: true, photo: '__absent__', 'signature.widthPx': 140 });
+check('negated live capture is not required', 'A live photograph is not required; the scanned photograph must be 200 x 230 px, JPG.', { livePhotoCapture: '__absent__', 'photo.widthPx': 200 });
+check('camera capture described in a heading is not by itself a requirement', 'Live Photograph Capture:\nUse your webcam to capture a live photograph.', { livePhotoCapture: '__absent__' });
+
+check('application module wording for live capture', 'A saved photograph is not needed. The application module is designed to capture a live photograph while the candidate applies. The scanned signature must be JPG, 10 to 20 KB.', { livePhotoCapture: true, photo: '__absent__', 'signature.minKb': 10, 'signature.maxKb': 20 });
+check('optional webcam is not a live capture requirement', 'Candidates may optionally capture a live photograph via webcam, or upload a saved image. Photograph: JPG, 20 to 50 KB.', { livePhotoCapture: '__absent__', 'photo.maxKb': 50 });
 
 check('width/height labels', 'Signature: (width) 140 x (height) 60 pixels, 10 to 20 KB', {
   'signature.widthPx': 140, 'signature.heightPx': 60, 'signature.minKb': 10, 'signature.maxKb': 20,
@@ -142,6 +165,22 @@ check('inches', 'Photograph size 2 x 2 inch, JPEG', { 'photo.physical': { width:
 check('MB and no spaces', 'Documents: PDF up to 2MB', { 'documents.maxKb': 2048, 'documents.formats': ['pdf'] });
 
 check('pixels given as separate width and height', 'Signature: width 140 pixels and height 60 pixels, 10-20 KB', { 'signature.widthPx': 140, 'signature.heightPx': 60, 'signature.minKb': 10 });
+
+// Synthesized from the SSC CPO 2026 notice's disagreeing signature instructions; no real images.
+const cpoCamera = 'You must capture a live photograph using the camera in the official application form.';
+const cpo6 = 'Scanned signature: JPEG, 10 to 20 KB. Signature image dimensions should be about 6.0 cm (width) x 2.0 cm (height).';
+const cpo4 = 'Scanned signature: JPEG, 10 to 20 KB. Signature image dimensions should be about 4.0 cm (width) x 2.0 cm (height).';
+const cpo4Footer = cpo4.replace(' x 2.0', ' Page 33 of 69\n\n x 2.0');
+const cpoCommon = { livePhotoCapture: true, photo: '__absent__', 'signature.formats': ['jpg'], 'signature.minKb': 10,
+  'signature.maxKb': 20, 'signature.minKbExclusive': '__absent__', 'signature.maxKbExclusive': '__absent__',
+  'signature.physical': '__absent__', 'signature.widthPx': '__absent__', 'signature.heightPx': '__absent__' };
+const sizesConflict = ['Preferred dimensions: conflicting suggestions (4 × 2 cm and 6 × 2 cm). Verify which applies in the official form.'];
+check('CPO mixed approximate measurements are advisory', [cpoCamera, cpo6, cpo4, cpo6].join('\n'), { ...cpoCommon, 'signature.notes': sizesConflict });
+check('CPO reversing sections does not pick a different size', [cpo4, cpoCamera, cpo6].join('\n'), { ...cpoCommon, 'signature.notes': sizesConflict });
+check('CPO PDF footer between width and height is not a width', [cpoCamera, cpo6, cpo4Footer, cpo6].join('\n'), { ...cpoCommon, 'signature.notes': sizesConflict });
+check('one repeated approximate preference does not create a conflict', [cpoCamera, cpo6, cpo6].join('\n'), { ...cpoCommon, 'signature.notes': ['Preferred dimensions: 6 × 2 cm (not stated as mandatory).'] });
+check('true digits and exact sizing remain enforced', 'See page 33 of 69. Scanned signature must be exactly 690 x 200 px, JPEG, 10 to 20 KB.', { 'signature.widthPx': 690, 'signature.heightPx': 200, 'signature.formats': ['jpg'], 'signature.notes': '__absent__' });
+check('approximate pixel siblings must not force first dimensions', [cpoCamera, 'Signature: JPEG, 10 to 20 KB, about 600 x 200 px.', 'Signature: JPEG, 10 to 20 KB, roughly 400 x 200 px.'].join('\n'), { ...cpoCommon, 'signature.notes': ['Preferred dimensions: conflicting suggestions (400 × 200 px and 600 × 200 px). Verify which applies in the official form.'] });
 
 if (failures.length) {
   console.error(failures.join('\n\n'));

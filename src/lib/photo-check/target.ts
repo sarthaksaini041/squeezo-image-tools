@@ -18,6 +18,8 @@ export interface PhotoTarget {
   /** Limits as written on the form, for display. */
   minKb?: number;
   maxKb?: number;
+  minKbExclusive?: boolean;
+  maxKbExclusive?: boolean;
   background: BackgroundRule;
   /** Hex used when the fix paints a new background. */
   backgroundHex: string;
@@ -41,12 +43,22 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * With an unknown unit the range is chosen to satisfy both readings (minimum counted in
  * 1,024-byte KB, maximum counted in 1,000-byte KB) as long as that range is not empty.
  */
-export function kbRangeBytes(minKb: number | undefined, maxKb: number | undefined, unit?: KbUnit) {
+export function kbRangeBytes(
+  minKb: number | undefined, maxKb: number | undefined, unit?: KbUnit,
+  flags: Pick<ImageRequirement, 'minKbExclusive' | 'maxKbExclusive'> = {},
+) {
   const lo = unit ?? 1024;
   const hi = unit ?? 1000;
-  let minBytes = minKb !== undefined && minKb > 0 ? Math.ceil(minKb * lo) : undefined;
-  let maxBytes = maxKb !== undefined && maxKb > 0 ? Math.floor(maxKb * hi) : undefined;
-  if (minBytes !== undefined && maxBytes !== undefined && minBytes > maxBytes) {
+  const byteValue = (kb: number, scale: number) => {
+    const value = kb * scale;
+    const rounded = Math.round(value);
+    return Math.abs(rounded - value) <= value * Number.EPSILON * 2 ? rounded : value;
+  };
+  let minBytes = minKb !== undefined && minKb > 0
+    ? (flags.minKbExclusive ? Math.floor(byteValue(minKb, lo)) + 1 : Math.ceil(byteValue(minKb, lo))) : undefined;
+  let maxBytes = maxKb !== undefined && maxKb > 0
+    ? (flags.maxKbExclusive ? Math.ceil(byteValue(maxKb, hi)) - 1 : Math.floor(byteValue(maxKb, hi))) : undefined;
+  if (!flags.minKbExclusive && !flags.maxKbExclusive && minBytes !== undefined && maxBytes !== undefined && minBytes > maxBytes) {
     minBytes = Math.ceil((minKb ?? 0) * 1000);
     maxBytes = Math.floor((maxKb ?? 0) * 1000);
     if (minBytes > maxBytes) minBytes = maxBytes;
@@ -58,6 +70,10 @@ export function kbRangeBytes(minKb: number | undefined, maxKb: number | undefine
  * Reads the head-size rule from a passport preset's coverage text. Returns null when the text
  * describes head and shoulders together (so it is not a head-only rule).
  */
+export function impossibleByteRange(range: { minBytes?: number; maxBytes?: number }) {
+  return range.maxBytes !== undefined && (range.maxBytes < 1 || (range.minBytes ?? 1) > range.maxBytes);
+}
+
 export function parseHeadCoverage(text: string, physicalHeightMm?: number): { min: number; max: number } | null {
   if (/shoulder/i.test(text)) return null;
   const percent = text.match(/(\d{2})\s*%\s*to\s*(\d{2})\s*%/i);
@@ -105,6 +121,8 @@ export interface CustomTargetInput {
   heightPx: number;
   minKb?: number;
   maxKb?: number;
+  minKbExclusive?: boolean;
+  maxKbExclusive?: boolean;
   kbUnit?: KbUnit;
   background: 'white' | 'light' | 'colour';
   colourHex?: string;
@@ -115,7 +133,7 @@ export interface CustomTargetInput {
 export const LIGHT_BACKGROUND_HEX = '#f2f2f2';
 
 export function targetFromCustom(input: CustomTargetInput): PhotoTarget {
-  const { minBytes, maxBytes } = kbRangeBytes(input.minKb, input.maxKb, input.kbUnit);
+  const { minBytes, maxBytes } = kbRangeBytes(input.minKb, input.maxKb, input.kbUnit, input);
   const hex = input.background === 'white' ? '#ffffff' : input.background === 'light' ? LIGHT_BACKGROUND_HEX : (input.colourHex ?? '#ffffff');
   const rule: BackgroundRule = input.background === 'colour' ? { kind: 'colour', hex } : { kind: input.background };
   return {
@@ -125,6 +143,7 @@ export function targetFromCustom(input: CustomTargetInput): PhotoTarget {
     heightPx: Math.max(1, Math.round(input.heightPx)),
     dpi: input.dpi ?? 200,
     minBytes, maxBytes, minKb: input.minKb, maxKb: input.maxKb,
+    minKbExclusive: input.minKbExclusive, maxKbExclusive: input.maxKbExclusive,
     background: rule,
     backgroundHex: hex,
     backgroundText: input.background === 'white' ? 'Plain white background' : input.background === 'light' ? 'Plain light background' : `Plain ${hex} background`,
@@ -155,6 +174,7 @@ export function targetFromRequirement(req: ImageRequirement | undefined, label: 
   const bgChoice = req?.background === 'light' ? 'light' : 'white';
   const custom = targetFromCustom({
     widthPx, heightPx, minKb: req?.minKb, maxKb: req?.maxKb, kbUnit: req?.kbUnit,
+    minKbExclusive: req?.minKbExclusive, maxKbExclusive: req?.maxKbExclusive,
     background: bgChoice, dpi: req?.dpi, label,
   });
   if (req?.minKb === undefined && req?.maxKb === undefined) assumed.push('No file size limit was given, so the photo is saved at high quality.');

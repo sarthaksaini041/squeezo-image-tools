@@ -1,3 +1,4 @@
+import { sizeRuleText } from '../requirements/types';
 import { PASSPORT_PRESETS, type PassportPreset } from '../../data/passport-presets';
 import { SIGNATURE_PRESETS, type SignaturePreset } from '../../data/signature-presets';
 import type {
@@ -141,6 +142,8 @@ function cleanImageRule(rule: ImageRequirement | undefined): ImageRequirement | 
     physical,
     minKb: positive(rule.minKb),
     maxKb: positive(rule.maxKb),
+    minKbExclusive: positive(rule.minKb) !== undefined && rule.minKbExclusive === true ? true : undefined,
+    maxKbExclusive: positive(rule.maxKb) !== undefined && rule.maxKbExclusive === true ? true : undefined,
     kbUnit: rule.kbUnit === 1000 || rule.kbUnit === 1024 ? rule.kbUnit : undefined,
     formats: Array.isArray(rule.formats) ? rule.formats.filter((f) => f === 'jpg' || f === 'png' || f === 'pdf') : undefined,
     dpi: positive(rule.dpi),
@@ -156,6 +159,8 @@ export function sanitizeRequirements(req: FormRequirements): FormRequirements {
     ? {
         minKb: positive(req.documents.minKb),
         maxKb: positive(req.documents.maxKb),
+        minKbExclusive: positive(req.documents.minKb) !== undefined && req.documents.minKbExclusive === true ? true : undefined,
+        maxKbExclusive: positive(req.documents.maxKb) !== undefined && req.documents.maxKbExclusive === true ? true : undefined,
         kbUnit: req.documents.kbUnit === 1000 || req.documents.kbUnit === 1024 ? req.documents.kbUnit : undefined,
         formats: req.documents.formats,
         notes: Array.isArray(req.documents.notes) ? req.documents.notes.filter((n) => typeof n === 'string') : undefined,
@@ -164,6 +169,7 @@ export function sanitizeRequirements(req: FormRequirements): FormRequirements {
   return {
     source: ['preset', 'notice-ai', 'notice-parser', 'manual'].includes(req.source) ? req.source : 'manual',
     title: typeof req.title === 'string' ? req.title : undefined,
+    livePhotoCapture: req.livePhotoCapture === true ? true : undefined,
     photo: cleanImageRule(req.photo),
     signature: cleanImageRule(req.signature),
     thumb: cleanImageRule(req.thumb),
@@ -178,9 +184,8 @@ export function describeRule(rule: ImageRequirement | DocumentRequirement | unde
   const parts: string[] = [];
   const image = rule as ImageRequirement;
   if (image.widthPx && image.heightPx) parts.push(`${image.widthPx} × ${image.heightPx} px`);
-  if (rule.minKb && rule.maxKb) parts.push(`${rule.minKb} to ${rule.maxKb} KB`);
-  else if (rule.maxKb) parts.push(`up to ${rule.maxKb} KB`);
-  else if (rule.minKb) parts.push(`at least ${rule.minKb} KB`);
+  const size = sizeRuleText(rule);
+  if (size) parts.push(rule.minKbExclusive || rule.maxKbExclusive ? size : size.toLowerCase().replace('kb', 'KB'));
   if (rule.formats?.length) parts.push(rule.formats.map((f) => f.toUpperCase()).join(' / '));
   return parts.length ? parts.join(' · ') : 'No size rules given';
 }

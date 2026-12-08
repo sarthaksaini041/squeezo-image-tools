@@ -116,7 +116,9 @@ export async function encodeForTarget(canvas: HTMLCanvasElement, target: PhotoTa
     flattenTransparencyToJpeg: true,
     dpi: target.dpi,
   });
-  return { blob: result.blob, bytes: result.actualBytes, reachedTarget: result.targetReached };
+  return { blob: result.blob, bytes: result.actualBytes, reachedTarget: result.targetReached
+    && (target.minBytes === undefined || result.actualBytes >= target.minBytes)
+    && (target.maxBytes === undefined || result.actualBytes <= target.maxBytes) };
 }
 
 export async function blobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
