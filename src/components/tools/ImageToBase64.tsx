@@ -85,8 +85,7 @@ function Encoder() {
   );
 }
 
-function Decoder() {
-  const [input, setInput] = useState('');
+function Decoder({ input, setInput }: { input: string; setInput: (value: string) => void }) {
   const parsed = useMemo(() => {
     const result = parseBase64Image(input);
     if (result && !('error' in result) && result.ext === 'svg') {
@@ -144,13 +143,15 @@ function Decoder() {
 
 export function ImageToBase64() {
   const [mode, setMode] = useState<'encode' | 'decode'>('encode');
+  // Keep the paste in this mounted tool only. Preview and download state reset on mode change.
+  const [decodeInput, setDecodeInput] = useState('');
   return (
     <div className="space-y-4">
       <div className="segmented" role="group" aria-label="Direction">
         <button type="button" aria-pressed={mode === 'encode'} onClick={() => setMode('encode')}>Image → Base64</button>
         <button type="button" aria-pressed={mode === 'decode'} onClick={() => setMode('decode')}>Base64 → Image</button>
       </div>
-      {mode === 'encode' ? <Encoder /> : <Decoder />}
+      {mode === 'encode' ? <Encoder /> : <Decoder input={decodeInput} setInput={setDecodeInput} />}
     </div>
   );
 }
