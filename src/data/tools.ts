@@ -1235,7 +1235,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'convert',
     seoTitle: 'Image to Base64 Converter (and Base64 to Image) Online | Squeezo',
     seoDescription:
-      'Convert JPG, PNG, SVG, GIF or WebP images to Base64 data URIs with ready-to-paste HTML and CSS, or decode Base64 back to an image file. Free, instant and private.',
+      'Encode images as Base64 or decode the original JPG, PNG, WebP, GIF, AVIF or BMP. SVG preview only. Runs on your device.',
     h1: 'Convert an image to Base64, or Base64 to an image',
     intro: 'Get a data URI, raw Base64, an HTML <img> tag or a CSS background, or paste Base64 to download the image.',
     keywords: [
@@ -1246,15 +1246,16 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['Data URI', 'Base64', 'HTML', 'CSS', 'Image file'],
     howItWorks: [
       'Base64 turns an image into plain text, so it can be embedded directly in HTML, CSS, JSON or an email template without a separate file. It is useful for small icons, logos and placeholders.',
-      'In the other direction, paste a Base64 string or a full data URI to preview it and download it as a normal image file. The image type is detected automatically.',
+      'Paste Base64 or a full data URI. The decoder checks the image bytes, not the label, and keeps the original format. SVG is preview-only; unsupported or unreadable files are not relabeled.',
     ],
     steps: ['Choose Image → Base64 or Base64 → Image.', 'Add images, or paste your Base64 text.', 'Copy the format you need, or download the decoded image.'],
     technicalNotes: [
       'Base64 makes files about 33% larger, so it is best for images under about 10 KB. Compress the image first for smaller output.',
-      'Decoded SVG files are shown as images only, so any scripts inside them never run.',
+      'Decode images up to 10 MiB. UTF-8 SVG previews are limited to 512 KiB, use image-only rendering, and do not sanitize or download a standalone SVG.',
     ],
     faqs: [
-      { question: 'What is a data URI?', answer: 'A data URI starts with data:image/png;base64, followed by the encoded image. Browsers can display it anywhere a normal image URL is accepted.' },
+      { question: 'What is a data URI?', answer: 'A PNG data URI starts with data:image/png;base64, followed by the encoded image. Other image formats use their own label.' },
+      { question: 'Does decoding Base64 convert AVIF or PNG to JPG?', answer: 'No. Base64 decoding restores the original bytes. The file keeps its detected image format and is not converted.' },
       { question: 'Why is the Base64 bigger than my file?', answer: 'Base64 uses 4 text characters for every 3 bytes, adding about a third to the size.' },
       PRIVACY_FAQ,
     ],

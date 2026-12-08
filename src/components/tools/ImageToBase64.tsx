@@ -4,15 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 import { formatBytes, triggerBlobDownload, type DetectedFormat } from '@/lib/image-engine';
 import { trackEvent } from '@/lib/analytics';
+import { MAX_BASE64_IMAGE_BYTES, parseBase64Image, svgPreviewProblem } from '@/lib/base64-image';
 import { DropZone } from './shared/DropZone';
 
 const MIME: Partial<Record<DetectedFormat, string>> = {
   jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
 };
-const EXT: Record<string, string> = {
-  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/x-icon': 'ico',
-};
-const MAX_ENCODE_BYTES = 10 * 1024 * 1024;
 
 interface Encoded { name: string; mime: string; dataUrl: string; bytes: number }
 
@@ -51,7 +48,7 @@ function Encoder() {
     setError(null);
     const out: Encoded[] = [];
     for (let i = 0; i < files.length; i++) {
-      if (files[i].size > MAX_ENCODE_BYTES) { setError(`${files[i].name} is over 10 MB. Base64 is meant for small images such as icons and logos.`); continue; }
+      if (files[i].size > MAX_BASE64_IMAGE_BYTES) { setError(`${files[i].name} is over 10 MB. Base64 is meant for small images such as icons and logos.`); continue; }
       const mime = MIME[formats[i]] ?? (files[i].type || 'application/octet-stream');
       const raw = await readAsDataUrl(files[i]);
       out.push({ name: files[i].name, mime, bytes: files[i].size, dataUrl: `data:${mime};base64,${raw.slice(raw.indexOf(',') + 1)}` });
@@ -91,32 +88,22 @@ function Encoder() {
 function Decoder() {
   const [input, setInput] = useState('');
   const parsed = useMemo(() => {
-    const text = input.trim().replace(/^["']|["']$/g, '');
-    if (!text) return null;
-    const match = text.match(/^data:([\w/+.-]+);base64,(.*)$/s);
-    const b64 = (match ? match[2] : text).replace(/\s+/g, '');
-    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(b64)) return { error: 'This is not valid Base64 text.' };
-    try {
-      const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      let mime = match?.[1];
-      if (!mime) {
-        if (bytes[0] === 0xff && bytes[1] === 0xd8) mime = 'image/jpeg';
-        else if (bytes[0] === 0x89 && bytes[1] === 0x50) mime = 'image/png';
-        else if (bin.startsWith('GIF8')) mime = 'image/gif';
-        else if (bin.startsWith('RIFF') && bin.slice(8, 12) === 'WEBP') mime = 'image/webp';
-        else if (bin.startsWith('BM')) mime = 'image/bmp';
-        else if (/^\s*<(\?xml|svg)/.test(bin)) mime = 'image/svg+xml';
-        else mime = 'image/png';
-      }
-      // SVG can carry scripts; show it only through <img>, which never runs them.
-      const blob = new Blob([bytes], { type: mime });
-      return { blob, mime, url: URL.createObjectURL(blob) };
-    } catch {
-      return { error: 'This Base64 text could not be decoded.' };
+    const result = parseBase64Image(input);
+    if (result && !('error' in result) && result.ext === 'svg') {
+      const error = svgPreviewProblem(result.bytes);
+      if (error) return { error };
     }
+    return result;
   }, [input]);
-  useEffect(() => () => { if (parsed && 'url' in parsed && parsed.url) URL.revokeObjectURL(parsed.url); }, [parsed]);
+  const [preview, setPreview] = useState<{ input: typeof parsed; url: string; blob: Blob } | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; valid: boolean } | null>(null);
+  useEffect(() => {
+    if (!parsed || 'error' in parsed) return;
+    const blob = new Blob([parsed.bytes], { type: parsed.mime });
+    const url = URL.createObjectURL(blob);
+    setPreview({ input: parsed, url, blob });
+    return () => URL.revokeObjectURL(url);
+  }, [parsed]);
 
   return (
     <div className="space-y-4">
@@ -124,17 +111,31 @@ function Decoder() {
       <textarea id="b64-input" className="b64-text font-mono" rows={6} value={input} onChange={(e) => setInput(e.target.value)}
         placeholder="data:image/png;base64,iVBORw0KGgo…" data-testid="b64-input" />
       {parsed && 'error' in parsed && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">{parsed.error}</p>}
-      {parsed && 'url' in parsed && parsed.url && (
+      {parsed && !('error' in parsed) && preview && preview.input === parsed && (
         <div className="b64-item">
+          {parsed.mismatch && <p className="tool-alert-warn" role="status">The data URI label doesn’t match the image bytes. Using {parsed.mime}.</p>}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={parsed.url} alt="Decoded image" className="b64-preview tool-checkerboard" />
-          <p className="editor-hint">{parsed.mime}, {formatBytes(parsed.blob.size)}</p>
-          <button type="button" className="tool-btn tool-btn--primary" onClick={() => {
-            triggerBlobDownload(parsed.blob, `decoded-image.${EXT[parsed.mime] ?? 'bin'}`);
-            trackEvent({ name: 'file_download', tool: 'image-to-base64', format: EXT[parsed.mime] });
-          }}>
-            <Download size={16} aria-hidden="true" /> Download image
-          </button>
+          <img src={preview.url} alt="Decoded image" className="b64-preview tool-checkerboard"
+            hidden={loaded?.url === preview.url && !loaded.valid}
+            onLoad={(e) => setLoaded({ url: preview.url, valid: e.currentTarget.naturalWidth > 0 })}
+            onError={() => setLoaded({ url: preview.url, valid: false })} />
+          {loaded?.url === preview.url && !loaded.valid ? (
+            <p role="alert" className="tool-alert-error">The image header looks like {parsed.mime}, but the browser couldn’t open the file. It may be incomplete, damaged or unsupported by this browser.</p>
+          ) : (
+            <p className="editor-hint">{parsed.mime}, {formatBytes(preview.blob.size)}</p>
+          )}
+          {parsed.ext === 'svg' ? (
+            <p className="editor-hint">SVG preview only. This tool doesn’t sanitize or download standalone SVG files.</p>
+          ) : (
+            <button type="button" className="tool-btn tool-btn--primary"
+              disabled={loaded?.url !== preview.url || !loaded.valid}
+              onClick={() => {
+                triggerBlobDownload(preview.blob, `decoded-image.${parsed.ext}`);
+                trackEvent({ name: 'file_download', tool: 'image-to-base64', format: parsed.ext });
+              }}>
+              <Download size={16} aria-hidden="true" /> Download image
+            </button>
+          )}
         </div>
       )}
     </div>
