@@ -43,6 +43,16 @@ export default function FormImageGuide() {
     >
       <p>Already have a file? <Link href={`${KB_COMPRESSOR_PATH}#form-photo-check`}>check the format, exact bytes and pixel dimensions</Link> before editing or uploading it.</p>
 
+      <nav aria-labelledby="form-start">
+        <h2 id="form-start">Choose the next step for your file</h2>
+        <ul>
+          <li><Link href="/tools/form-notice-reader/">Read photo and signature rules from a notice</Link> if you do not know the limits yet.</li>
+          <li><Link href={KB_COMPRESSOR_PATH}>Compress a form photo to the required KB</Link> if you already know the maximum size.</li>
+          <li><Link href="/tools/signature-resizer/">Resize a signature and check its file-size range</Link> if the form asks for a separate signature.</li>
+          <li><Link href="/tools/passport-photo-maker/">Prepare a passport or visa photo</Link> using the requirements for your specific document.</li>
+        </ul>
+      </nav>
+
       <h2>1. Read the form’s requirements</h2>
       <ul>
         <li><strong>File type.</strong> Most forms ask for JPG (also written JPEG). Renaming a PNG to .jpg does not change its format. Convert it with the <Link href="/tools/png-to-jpg/">PNG to JPG converter</Link>.</li>
