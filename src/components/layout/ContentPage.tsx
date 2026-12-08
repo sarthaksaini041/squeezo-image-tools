@@ -17,7 +17,7 @@ export function ContentPage({ path, crumb, title, lead, children, after }: Conte
   return (
     <>
       <SiteHeader currentPath={path} />
-      <main id="top">
+      <main id="top" tabIndex={-1}>
         <div className="wrap page-shell">
           <nav className="tool-breadcrumb" aria-label="Breadcrumb">
             <Link href="/">Home</Link>

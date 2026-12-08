@@ -78,7 +78,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
       <SiteHeader currentPath={tool.route} />
       <RecentToolsTracker slug={tool.slug} />
 
-      <main id="top" className="subpage-main" data-tool={tool.slug}>
+      <main id="top" tabIndex={-1} className="subpage-main" data-tool={tool.slug}>
         <div className="tool-shell">
           <div className="wrap">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">

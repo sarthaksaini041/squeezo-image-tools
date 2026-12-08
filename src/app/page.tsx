@@ -43,7 +43,7 @@ export default function HomePage() {
   return (
     <>
       <SiteHeader currentPath="/" />
-      <main id="top" className="home-main">
+      <main id="top" tabIndex={-1} className="home-main">
         <section className="home-intro" aria-labelledby="home-h">
           <div className="wrap">
             <h1 id="home-h">Free image tools that work in your browser</h1>
