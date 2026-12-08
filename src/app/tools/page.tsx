@@ -41,7 +41,7 @@ export default function ToolsHubPage() {
   return (
     <>
       <SiteHeader currentPath={TOOLS_PATH} />
-      <main id="top">
+      <main id="top" tabIndex={-1}>
         <div className="wrap">
           <section className="hub-intro">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
