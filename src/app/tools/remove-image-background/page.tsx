@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ToolPageLayout } from '@/components/layout/ToolPageLayout';
 import { BackgroundRemover } from '@/components/tools/BackgroundRemover';
 import { backgroundRemovalExamples } from '@/data/background-removal';
@@ -14,6 +15,15 @@ export default function Page() {
       steps: 'How to remove a photo background',
     }}>
       <BackgroundRemover />
+      <details className="tool-seo-section mt-6">
+        <summary>How to check whether a PNG is really transparent</summary>
+        <ol className="tool-steps mt-3">
+          <li>Try the built-in sample above. In Cutout, choose Transparent. Compare it with Original and check the spaces between the fingers and beans, not just the corners.</li>
+          <li>If an edge looks wrong, use Custom background color temporarily to choose a shade that contrasts with the subject. Use Refine edges: Erase removes leftover background and Restore brings back a missing piece.</li>
+          <li>Switch back to Transparent before downloading as PNG. A PNG can also contain a solid background, so its file extension alone is not proof. In your destination editor, place it over a contrasting shape: the shape should show through the cutout.</li>
+        </ol>
+        <p className="mt-3">If you need a smaller file, try the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> and check the result on the same contrasting background.</p>
+      </details>
     </ToolPageLayout>
   );
 }
