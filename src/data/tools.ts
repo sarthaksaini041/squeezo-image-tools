@@ -245,9 +245,9 @@ export const TOOLS: ToolDefinition[] = [
     category: 'compress',
     seoTitle: 'Compress PDF to 100 KB, 200 KB or 500 KB Online | Squeezo',
     seoDescription:
-      'Reduce a PDF to a size limit such as 100 KB, 200 KB, 500 KB or 1 MB for exam, job and passport forms. Runs in your browser, so your documents are not uploaded. Also turns a JPG or PNG into a PDF under the limit.',
+      'Reduce a PDF to a size limit such as 100 KB, 200 KB, 500 KB or 1 MB for exam, job and passport forms. Runs in your browser, so your documents are not uploaded. Also accepts JPG and PNG document photos.',
     h1: 'Compress a PDF to a KB limit',
-    intro: 'Pick the limit your form asks for, add your PDF, and download a file that fits. Nothing leaves your device.',
+    intro: 'Pick the limit your form asks for, add your PDF, and check whether the result fits. Your file stays on your device.',
     keywords: [
       'compress pdf to 100kb', 'compress pdf to 200kb', 'compress pdf to 500kb', 'reduce pdf size in kb', 'pdf size reducer for form',
       'compress certificate pdf', 'reduce pdf file size online', 'compress pdf to 1mb', 'jpg to pdf under 200kb',
@@ -255,20 +255,20 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['PDF', 'JPG', 'PNG'],
     outputFormats: ['PDF'],
     howItWorks: [
-      'Application portals often accept a certificate or marksheet only if the PDF is under a fixed size, such as 200 KB. This tool first tries to shrink the file without touching the pages, so text stays selectable. If that is not enough, it redraws the pages as images and searches for the sharpest resolution and quality that still fit under your limit.',
+      'Application portals often accept a certificate or marksheet only if the PDF is under a fixed size, such as 200 KB. A readable PDF that already meets the limit is returned byte for byte. When it needs shrinking, the tool first tries a rewrite that does not redraw pages. If that is not enough, it tries redrawing pages as images.',
       'It stops as close under the limit as it can instead of squashing the pages more than needed. If a limit is not possible, it tells you the smallest size it reached, so you can decide what to do next.',
       'You can also add a JPG or PNG photo of a document. It is placed on an A4 page and compressed to the same limit.',
     ],
     steps: [
       'Choose your PDF (or a JPG or PNG of the document).',
-      'Pick the limit from the form, such as 200 KB, or type your own. Choose how the form counts 1 KB.',
+      'Pick the limit from the form, such as 200 KB, or type your own. Check the exact byte maximum. KB uses 1,000 bytes and KiB uses 1,024 bytes.',
       'Press Compress, check the first page in the preview, then download.',
     ],
     technicalNotes: [
-      'When the pages must be redrawn as images, the text in the PDF is no longer selectable or searchable. Forms that only need to be read by a person are not affected.',
-      'Black and white mode is much smaller for printed or typed documents. Leave it off for colour photos or stamps that must stay in colour.',
+      'Redrawing pages makes existing text no longer selectable or searchable. Any rewrite can invalidate signatures or remove form fields, links, or attachments. Keep the original for signed or interactive PDFs.',
+      'Black and white mode only applies when pages are redrawn. Leave it off for colour photos or stamps that must stay in colour.',
       'Very small limits on long PDFs may not be possible. Upload fewer pages, or ask whether the portal accepts a larger file.',
-      'Some portals count 1 KB as 1,000 bytes. If a file just under the limit is rejected, choose the 1000 option and compress again.',
+      'Some portals write KB but mean units of 1,024 bytes. Follow the portal’s exact byte limit when available. This tool treats the maximum as inclusive.',
       'Password-protected PDFs cannot be opened. Remove the password in your PDF viewer first.',
     ],
     faqs: [
@@ -278,11 +278,11 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Why is the text no longer selectable?',
-        answer: 'To go below a certain size, pages have to be turned into images. The result says clearly whether the text stayed selectable. If the file already fits after a lossless clean-up, the pages are not changed at all.',
+        answer: 'To go below a certain size, pages have to be turned into images. The result says whether the pages were redrawn. If a readable PDF already fits, it is returned without a rewrite.',
       },
       {
         question: 'What if my PDF is already under the limit?',
-        answer: 'Then it is returned unchanged. The tool never makes a file bigger.',
+        answer: 'A readable, non-empty PDF at or below the selected byte limit is returned unchanged. This preserves the original bytes, not a check of its signatures or its eligibility for a form.',
       },
       {
         question: 'Is there a file size or page limit?',

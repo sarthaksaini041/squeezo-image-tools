@@ -22,6 +22,8 @@ export interface CompressPdfResult {
   dpi?: number;
   quality?: number;
   reachedTarget: boolean;
+  /** True only when the original PDF bytes are returned without rewriting. */
+  originalUnchanged?: true;
 }
 
 export type PdfErrorCode = 'encrypted' | 'broken' | 'unsupported' | 'empty' | 'memory';
@@ -324,7 +326,7 @@ async function rasterizeToTarget(
 
 // ───────────────────────────────────────────── lossless path
 
-async function losslessResave(bytes: Uint8Array): Promise<{ bytes: Uint8Array; pageCount: number }> {
+async function loadForLossless(bytes: Uint8Array): Promise<PDFDocument> {
   let source: PDFDocument;
   try {
     source = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -337,12 +339,16 @@ async function losslessResave(bytes: Uint8Array): Promise<{ bytes: Uint8Array; p
   }
   const pageCount = source.getPageCount();
   if (pageCount < 1) throw new PdfCompressError('empty', 'This PDF has no pages.');
+  return source;
+}
+
+async function losslessResave(source: PDFDocument): Promise<Uint8Array> {
   try {
     // Copy only the pages (and what they use) into a fresh file: drops unused objects, metadata and attachments.
     const out = await PDFDocument.create({ updateMetadata: false });
     const pages = await out.copyPages(source, source.getPageIndices());
     pages.forEach((page) => out.addPage(page));
-    return { bytes: await out.save({ useObjectStreams: true, addDefaultPage: false }), pageCount };
+    return await out.save({ useObjectStreams: true, addDefaultPage: false });
   } catch {
     source.setTitle('');
     source.setAuthor('');
@@ -350,7 +356,7 @@ async function losslessResave(bytes: Uint8Array): Promise<{ bytes: Uint8Array; p
     source.setKeywords([]);
     source.setCreator('');
     source.setProducer('');
-    return { bytes: await source.save({ useObjectStreams: true }), pageCount };
+    return source.save({ useObjectStreams: true });
   }
 }
 
@@ -358,7 +364,7 @@ async function losslessResave(bytes: Uint8Array): Promise<{ bytes: Uint8Array; p
 
 /**
  * Shrinks a PDF (or a JPG/PNG photo of a document) to at most `targetBytes`.
- * First tries a lossless re-save. If that is not small enough, pages are redrawn as JPEG
+ * A readable, non-empty PDF already in range is returned unchanged. Otherwise first tries a lossless re-save. If that is not small enough, pages are redrawn as JPEG
  * images, searching resolution and quality for the sharpest result that still fits.
  */
 export async function compressPdfToTarget(file: Blob, opts: CompressPdfOptions): Promise<CompressPdfResult> {
@@ -390,9 +396,15 @@ export async function compressPdfToTarget(file: Blob, opts: CompressPdfOptions):
   if (kind === 'pdf') {
     let lossless: { bytes: Uint8Array; pageCount: number } | null = null;
     try {
-      lossless = await losslessResave(input);
+      const source = await loadForLossless(input);
+      const pages = source.getPageCount();
+      throwIfAborted(signal);
+      if (input.length <= targetBytes && (!minBytes || input.length >= minBytes)) {
+        return finish(input, { mode: 'lossless', pageCount: pages, reachedTarget: true, originalUnchanged: true });
+      }
+      lossless = { bytes: await losslessResave(source), pageCount: pages };
     } catch (error) {
-      if (error instanceof PdfCompressError) throw error;
+      if (error instanceof PdfCompressError || (error as Error)?.name === 'AbortError') throw error;
       // pdf-lib could not parse it; pdf.js is more forgiving, so try the rasterizing path.
     }
     report(0.05);
