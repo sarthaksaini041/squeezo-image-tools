@@ -18,6 +18,8 @@ type Slot = 'photo' | 'signature' | 'thumb' | 'documents' | 'other';
 interface Found {
   minKb?: number;
   maxKb?: number;
+  minKbExclusive?: boolean;
+  maxKbExclusive?: boolean;
   widthPx?: number;
   heightPx?: number;
   physical?: PhysicalSize;
@@ -42,8 +44,11 @@ function normalize(raw: string): string {
   return raw
     .slice(0, MAX_INPUT_CHARS)
     .replace(/\r\n?/g, '\n')
+    // Extracted page counters can interrupt a measurement at the page boundary.
+    .replace(/(\d(?:[ \t]*(?:cm|mm|px|inches?|pixels?))?(?:[ \t]*\([ \t]*(?:width|height|w|h)[ \t]*\))?)\s+page[ \t]+\d+[ \t]+of[ \t]+\d+\s*(?=(?:x|×|✕|✖|by|\*)\s*(?:\((?:width|height|w|h)\)\s*)?\d)/gi, '$1 ')
     .replace(/[   \t]/g, ' ')
     .replace(/[–—−]/g, '-')
+    .replace(/≥/g, '>=').replace(/≤/g, '<=')
     .replace(/[×✕✖]/g, 'x')
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
@@ -140,12 +145,12 @@ function sizeKb(value: string, unit: string, kbUnit: KbUnit): number | undefined
   const n = parseFloat(value);
   if (!Number.isFinite(n)) return undefined;
   const kb = unit === 'mb' ? n * kbUnit : n;
-  return kb > 0 && kb <= 102_400 ? round(kb) : undefined;
+  return kb > 0 && kb <= 102_400 ? kb : undefined;
 }
 
 const SZ = `(${NUM})\\s*(kb|mb)\\b`;
-const NOT_MORE = `(?:not\\s+(?:be\\s+)?(?:more|greater|larger|bigger|above|exceed(?:ing)?)(?:\\s+than)?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
-const NOT_LESS = `(?:not\\s+(?:be\\s+)?(?:less|lower|smaller|below)(?:\\s+than)?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
+const NOT_MORE = `(?:(?:not|no)\\s+(?:be\\s+)?(?:more|greater|larger|bigger|above|exceed(?:ing)?)(?:\\s+than)?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
+const NOT_LESS = `(?:(?:not|no)\\s+(?:be\\s+)?(?:less|lower|smaller|below)(?:\\s+than)?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
 const MIN_WORD = `(?:minimum(?:\\s+(?:file\\s+)?size)?(?:\\s+(?:of|is|should\\s+be))?|min\\.?|at\\s*least|(?:more|greater|larger|bigger)\\s+than|above|over|>=?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
 const MAX_WORD = `(?:maximum(?:\\s+(?:file\\s+)?size)?(?:\\s+(?:of|is|allowed|should\\s+be))?|max\\.?|up\\s*to|upto|below|less\\s+than|lesser\\s+than|smaller\\s+than|under|within|<=?)\\s*[:=]?\\s*(?:of\\s+)?${SZ}`;
 const MIN_TRAIL = `${SZ}\\s*(?:\\(\\s*(?:minimum|min\\.?)\\s*\\)|(?:minimum|min)\\b|or\\s+(?:more|above|higher|larger|greater))`;
@@ -164,7 +169,11 @@ function extractFrom(text: string, kbUnit: KbUnit, context: string): Found {
     const lab2 = `${pre2 ?? ''}${post2 ?? ''}`;
     let swap = /height|\bh\b|\(h\)/.test(lab1) && !/height|\bh\b/.test(lab2);
     if (!swap && /width|\bw\b/.test(lab2) && !/width|\bw\b/.test(lab1) && /height|\bh\b/.test(lab1)) swap = true;
-    const after = st.t.slice(m.index + m[0].length, m.index + m[0].length + 30);
+    const after = st.t.slice(m.index + m[0].length, m.index + m[0].length + 50);
+    const before = st.t.slice(Math.max(0, m.index - 45), m.index);
+    const preferred = /^\s*\(?\s*(?:preferred|recommended|suggested)\b/.test(after)
+      || /\b(?:preferred|recommended|suggested)(?:\s+(?:pixel|image|photo|file|size|dimensions?)){0,4}\s*(?::|=|is|are)?\s*$/.test(before)
+      || /\b(?:about|roughly|approximately|approx\.?)\s*$/.test(before);
     if (/^\s*\(?\s*(?:in\s+)?(?:height|h)\s*(?:x|by|\*)\s*(?:width|w)/.test(after)) swap = true;
     if (swap) [a, b] = [b, a];
 
@@ -172,6 +181,10 @@ function extractFrom(text: string, kbUnit: KbUnit, context: string): Found {
     const unitB = u2 ? normUnit(u2) : undefined;
     if (unitA && unitB && unitA !== unitB) return false;
     const unit = unitA ?? unitB;
+    if (preferred && (unit || (Number.isInteger(a) && Number.isInteger(b) && a >= 30 && b >= 30))) {
+      f.notes.push(`Preferred dimensions: ${round(a)} × ${round(b)} ${unit ?? 'px'} (not stated as mandatory).`);
+      return true;
+    }
     if (unit === 'px' || (!unit && Number.isInteger(a) && Number.isInteger(b) && a >= 30 && b >= 30)) {
       if (a >= 10 && b >= 10 && a <= 20000 && b <= 20000 && f.widthPx === undefined) {
         f.widthPx = Math.round(a);
@@ -208,8 +221,16 @@ function extractFrom(text: string, kbUnit: KbUnit, context: string): Found {
   }
 
   // File size.
-  const setMin = (v: number | undefined) => { if (v !== undefined && f.minKb === undefined) f.minKb = v; };
-  const setMax = (v: number | undefined) => { if (v !== undefined && f.maxKb === undefined) f.maxKb = v; };
+  const setMin = (v: number | undefined, exclusive = false) => {
+    if (v === undefined) return;
+    if (f.minKb === undefined) f.minKb = v;
+    if (exclusive && f.minKb === v) f.minKbExclusive = true;
+  };
+  const setMax = (v: number | undefined, exclusive = false) => {
+    if (v === undefined) return;
+    if (f.maxKb === undefined) f.maxKb = v;
+    if (exclusive && f.maxKb === v) f.maxKbExclusive = true;
+  };
   const noteOther = (label: string, v: number | undefined, cur: number | undefined) => {
     if (v !== undefined && cur !== undefined && v !== cur) f.notes.push(`Notice also mentions ${label} ${fmtKb(v)}.`);
   };
@@ -237,10 +258,24 @@ function extractFrom(text: string, kbUnit: KbUnit, context: string): Found {
       if (kb === undefined) return false;
       apply(kb);
     });
+  // A single negation can govern both limits (e.g. "not less than 10 KB or more than 20 KB").
+  scan(st, new RegExp(`(?:not|no)\\s+(?:be\\s+)?(?:less|lower|smaller)\\s+than\\s+${SZ}\\s+or\\s+(?:more|greater|larger|bigger)\\s+than\\s+${SZ}`), (m) => {
+    const min = sizeKb(m[1], m[2], kbUnit), max = sizeKb(m[3], m[4], kbUnit);
+    if (min === undefined || max === undefined) return false;
+    setMin(min); setMax(max);
+  });
   withSize(NOT_MORE, (kb) => { noteOther('a maximum of', kb, f.maxKb); setMax(kb); });
   withSize(NOT_LESS, (kb) => { noteOther('a minimum of', kb, f.minKb); setMin(kb); });
   withSize(MIN_TRAIL, (kb) => { noteOther('a minimum of', kb, f.minKb); setMin(kb); });
   withSize(MAX_TRAIL, (kb) => { noteOther('a maximum of', kb, f.maxKb); setMax(kb); });
+  withSize(`(?:more|greater|larger|bigger)\\s+than\\s+or\\s+equal\\s+to\\s+${SZ}`, (kb) => setMin(kb));
+  withSize(`(?:less|lower|smaller)\\s+than\\s+or\\s+equal\\s+to\\s+${SZ}`, (kb) => setMax(kb));
+  withSize(`(?:\\b(?:(?:more|greater|larger|bigger)\\s+than|above|over)\\b|>(?!=))\\s*[:=]?\\s*${SZ}`, (kb) => {
+    noteOther('more than', kb, f.minKb); setMin(kb, true);
+  });
+  withSize(`(?:\\b(?:(?:less|lesser|lower|smaller)\\s+than|below|under)\\b|<(?!=))\\s*[:=]?\\s*${SZ}`, (kb) => {
+    noteOther('less than', kb, f.maxKb); setMax(kb, true);
+  });
   withSize(MIN_WORD, (kb) => { noteOther('a minimum of', kb, f.minKb); setMin(kb); });
   withSize(MAX_WORD, (kb) => { noteOther('a maximum of', kb, f.maxKb); setMax(kb); });
   scan(st, new RegExp(SZ), (m) => {
@@ -304,6 +339,8 @@ class Collector {
       if (!acc) { acc = { formats: [], notes: [] }; this.data.set(slot, acc); }
       if (found.minKb !== undefined) this.scalar(acc, 'minKb', found.minKb, 'a minimum of', fmtKb);
       if (found.maxKb !== undefined) this.scalar(acc, 'maxKb', found.maxKb, 'a maximum of', fmtKb);
+      if (found.minKbExclusive && acc.minKb === found.minKb) acc.minKbExclusive = true;
+      if (found.maxKbExclusive && acc.maxKb === found.maxKb) acc.maxKbExclusive = true;
       if (found.widthPx !== undefined && found.heightPx !== undefined) {
         if (acc.widthPx === undefined) { acc.widthPx = found.widthPx; acc.heightPx = found.heightPx; }
         else if (acc.widthPx !== found.widthPx || acc.heightPx !== found.heightPx) {
@@ -348,12 +385,22 @@ function toImageRequirement(f: Found, kbUnit: KbUnit | undefined): ImageRequirem
   if (f.physical) r.physical = f.physical;
   if (f.minKb !== undefined) r.minKb = f.minKb;
   if (f.maxKb !== undefined) r.maxKb = f.maxKb;
+  if (f.minKbExclusive) r.minKbExclusive = true;
+  if (f.maxKbExclusive) r.maxKbExclusive = true;
   if ((f.minKb !== undefined || f.maxKb !== undefined) && kbUnit) r.kbUnit = kbUnit;
   if (f.formats.length) r.formats = f.formats;
   if (f.dpi !== undefined) r.dpi = f.dpi;
   if (f.background) r.background = f.background;
   if (f.colorMode) r.colorMode = f.colorMode;
-  if (f.notes.length) r.notes = f.notes;
+  if (f.notes.length) {
+    const suffix = ' (not stated as mandatory).';
+    const dimensions = f.notes.filter((note) => note.startsWith('Preferred dimensions: ') && note.endsWith(suffix));
+    if (dimensions.length > 1) {
+      const values = dimensions.slice().sort().map((note) => note.slice('Preferred dimensions: '.length, -suffix.length));
+      const choices = values.length === 2 ? values.join(' and ') : `${values.slice(0, 2).join(', ')}, and others`;
+      r.notes = [`Preferred dimensions: conflicting suggestions (${choices}). Verify which applies in the official form.`, ...f.notes.filter((note) => !dimensions.includes(note))];
+    } else r.notes = f.notes;
+  }
   return Object.keys(r).length ? r : undefined;
 }
 
@@ -361,6 +408,8 @@ function toDocumentRequirement(f: Found, kbUnit: KbUnit | undefined): DocumentRe
   const r: DocumentRequirement = {};
   if (f.minKb !== undefined) r.minKb = f.minKb;
   if (f.maxKb !== undefined) r.maxKb = f.maxKb;
+  if (f.minKbExclusive) r.minKbExclusive = true;
+  if (f.maxKbExclusive) r.maxKbExclusive = true;
   if ((f.minKb !== undefined || f.maxKb !== undefined) && kbUnit) r.kbUnit = kbUnit;
   if (f.formats.length) r.formats = f.formats;
   const notes = f.notes.filter((n) => !/^(Use |Photo |Face |Name and date)/.test(n));
@@ -399,7 +448,40 @@ export function parseNotice(text: string): FormRequirements {
   };
 
   const stripped = clean.replace(/\b1\s*kb\s*(?:=|is|equals?)\s*1,?0[02][04]\s*bytes?/gi, ' ');
+  // Keep required on-portal capture apart from a separately uploaded file.
+  const livePhoto = /\blive[\s-]+(?:photo(?:graph)?|picture|selfie)\b/;
+  const mustCapture = /\b(?:must|required|mandatory|shall|need\s+to)\b/;
+  // Active "requires" only counts when its object is the live photo/capture, not another upload nearby.
+  const requireVerb = 'requir(?:e|es|ing)';
+  const livePhotoTarget = `(?:(?:(?:(?:the|all)\\s+)?(?:candidates?|applicants?)|you|them)\\s+to\\s+)?(?:(?:take|capture)\\s+|(?:the\\s+)?(?:capture|taking)\\s+of\\s+)?(?:(?:a|the|your)\\s+)?${livePhoto.source}`;
+  const requiresLivePhoto = new RegExp(`\\b${requireVerb}\\s+${livePhotoTarget}`);
+  const nonMandatoryLivePhoto = new RegExp(`\\b(?:(?:not|never|no\\s+longer|doesn't|don't|didn't|may|might|can|could|sometimes|occasionally)\\s+${requireVerb}\\s+|${requireVerb}\\s+(?:no|not|neither)\\s+)${livePhotoTarget}`);
+  const inPortal = /\b(?:capture|captured|capturing|take|taken|webcam|camera|qr\s*code|portal|application\s+form)\b/;
+  const portalCaptureStep = /\b(?:application module|official (?:application|portal))\b.{0,90}\b(?:has been |is )designed to capture\s+(?:a\s+)?live[\s-]+(?:photo(?:graph)?|picture|selfie)\b/;
+  const liveHeading = /^(?:\(?[a-z0-9ivx]+\)?[.)]?\s+)?live[\s-]+(?:photo(?:graph)?|picture|selfie)(?:\s+capture)?\s*:?\s*$/;
+  let livePhotoCapture = false;
   for (const sentence of toSentences(stripped)) {
+    if (liveHeading.test(sentence)) {
+      current = ['other'];
+      continue;
+    }
+    // A requirement about a different upload must not make an optional or prohibited camera step mandatory.
+    // Lower-case OCR clauses like ". do not upload a photo" can remain attached after sentence splitting.
+    const explicitLiveStep = sentence.split(/\b(?:but|whereas)\b|,\s*while\b|[.!?]\s+(?=(?:do\s+not|don't)\s+upload\b)/).some((clause) => {
+      if (!livePhoto.test(clause)) return false;
+      const negatedOrOptional = /\b(?:not|no longer)\s+(?:required|mandatory|needed)\b|\b(?:need\s+not|not\s+need\s+to|must\s+not|shall\s+not|do\s+not|don't|cannot)\b|\b(?:optional(?:ly)?|not compulsory)\b/.test(clause);
+      return !negatedOrOptional && !nonMandatoryLivePhoto.test(clause) &&
+        (((mustCapture.test(clause) || requiresLivePhoto.test(clause)) && inPortal.test(clause)) || portalCaptureStep.test(clause));
+    });
+    if (explicitLiveStep) {
+      livePhotoCapture = true;
+      // A live-only statement must not manufacture a file slot, even when capture instructions name a resolution.
+      if (!findHits(sentence).some(({ slot }) => slot !== 'photo' && slot !== 'other')
+          && !/\b(?:scanned|pre-existing|separate\s+file)\b/.test(sentence)) {
+        current = ['other'];
+        continue;
+      }
+    }
     ctx = sentence;
     const hits = findHits(sentence);
 
@@ -467,7 +549,7 @@ export function parseNotice(text: string): FormRequirements {
     current = group;
   }
 
-  const req: FormRequirements = { source: 'notice-parser', title: 'From your pasted notice' };
+  const req: FormRequirements = { source: 'notice-parser', title: 'From your pasted notice', ...(livePhotoCapture ? { livePhotoCapture: true } : {}) };
   for (const slot of ['photo', 'signature', 'thumb'] as const) {
     const f = col.get(slot);
     const r = f && toImageRequirement(f, kbUnit);

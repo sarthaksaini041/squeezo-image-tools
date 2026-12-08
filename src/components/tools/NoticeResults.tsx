@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeRuleText } from '@/lib/requirements/types';
 import React from 'react';
 import Link from 'next/link';
 import { Camera, FileText, Fingerprint, PenLine, Trash2 } from 'lucide-react';
@@ -148,14 +149,18 @@ function SlotCard({ slot, req, onChange, agreement, edited, aiUsed, editing, onT
           <div className="nr-pair">
             <input id={`${uid}-min`} className="tool-input" type="number" inputMode="decimal" min={0} step="any" placeholder="Smallest"
               aria-label={`${SLOT_LABELS[slot]}: smallest file size in KB`}
-              value={value.minKb ?? ''} onChange={(e) => update({ minKb: toNumber(e.target.value) }, 'minKb')} />
+              value={value.minKb ?? ''} onChange={(e) => update({ minKb: toNumber(e.target.value), ...(e.target.value.trim() ? {} : { minKbExclusive: undefined }) }, 'minKb')} />
             <span aria-hidden="true">to</span>
             <input id={`${uid}-max`} className="tool-input" type="number" inputMode="decimal" min={0} step="any" placeholder="Largest"
               aria-label={`${SLOT_LABELS[slot]}: largest file size in KB`}
-              value={value.maxKb ?? ''} onChange={(e) => update({ maxKb: toNumber(e.target.value) }, 'maxKb')} />
+              value={value.maxKb ?? ''} onChange={(e) => update({ maxKb: toNumber(e.target.value), ...(e.target.value.trim() ? {} : { maxKbExclusive: undefined }) }, 'maxKb')} />
             <span className="nr-unit">KB</span>
           </div>
           <div className="nr-hints">
+            {value.minKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(value.minKbExclusive)}
+              onChange={(event) => update({ minKbExclusive: event.target.checked || undefined }, 'minKb')} /> Strictly greater than the smallest size</label>}
+            {value.maxKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(value.maxKbExclusive)}
+              onChange={(event) => update({ maxKbExclusive: event.target.checked || undefined }, 'maxKb')} /> Strictly less than the largest size</label>}
             {hint(value.minKb !== undefined && !edited.has(`${slot}.maxKb`) ? 'minKb' : 'maxKb', value.minKb !== undefined || value.maxKb !== undefined)}
           </div>
         </Row>
@@ -240,12 +245,13 @@ function SlotCard({ slot, req, onChange, agreement, edited, aiUsed, editing, onT
       }} />
 
       <div className="nr-card__links">
-        {slot !== 'documents' && (
+        {(value.minKbExclusive || value.maxKbExclusive) && <p className="editor-hint">Use the Application Kit below to keep the strict size limit.</p>}
+        {slot !== 'documents' && !value.minKbExclusive && !value.maxKbExclusive && (
           <Link className="link" href={KB_COMPRESSOR_PATH}>
             Open Compress to KB{value.maxKb !== undefined ? ` (aim for ${value.maxKb} KB)` : ''}
           </Link>
         )}
-        {slot === 'documents' && (
+        {slot === 'documents' && !value.minKbExclusive && !value.maxKbExclusive && (
           <Link
             className="link"
             href={value.maxKb !== undefined
@@ -278,8 +284,9 @@ function summaryChips(slot: SlotKey, req: FormRequirements, agreement: Map<strin
   const chips: Array<{ key: string; text: string; warn?: string }> = [];
   const min = fieldText(slot, 'minKb', req);
   const max = fieldText(slot, 'maxKb', req);
-  const r = req[slot] as { minKb?: number; maxKb?: number } | undefined;
-  if (r?.minKb !== undefined && r.maxKb !== undefined) chips.push({ key: 'kb', text: `${r.minKb}-${r.maxKb} KB`, warn: warnFor('minKb') ?? warnFor('maxKb') });
+  const r = req[slot];
+  if (r && (r.minKbExclusive || r.maxKbExclusive)) chips.push({ key: 'kb', text: sizeRuleText(r), warn: warnFor('minKb') ?? warnFor('maxKb') });
+  else if (r?.minKb !== undefined && r.maxKb !== undefined) chips.push({ key: 'kb', text: `${r.minKb}-${r.maxKb} KB`, warn: warnFor('minKb') ?? warnFor('maxKb') });
   else if (max) chips.push({ key: 'kb', text: `Up to ${max}`, warn: warnFor('maxKb') });
   else if (min) chips.push({ key: 'kb', text: `At least ${min}`, warn: warnFor('minKb') });
   for (const field of SUMMARY_FIELDS) {

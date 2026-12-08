@@ -19,10 +19,10 @@ const MAX_NOTE_LENGTH = 160;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function num(v: unknown, min: number, max: number): number | undefined {
+function num(v: unknown, min: number, max: number, exact = false): number | undefined {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) return undefined;
-  return Math.round(n * 100) / 100;
+  return exact ? n : Math.round(n * 100) / 100;
 }
 
 function pixels(v: unknown): number | undefined {
@@ -63,11 +63,11 @@ function physical(v: unknown): PhysicalSize | undefined {
 }
 
 function kbPair(r: Record<string, unknown>) {
-  let minKb = num(r.minKb, 0.1, 102_400);
-  let maxKb = num(r.maxKb, 0.1, 102_400);
-  if (minKb !== undefined && maxKb !== undefined && minKb > maxKb) { minKb = undefined; maxKb = undefined; }
+  let minKb = num(r.minKb, 0.1, 102_400, true);
+  let maxKb = num(r.maxKb, 0.1, 102_400, true);
+  if (minKb !== undefined && maxKb !== undefined && minKb > maxKb && r.minKbExclusive !== true && r.maxKbExclusive !== true) { minKb = undefined; maxKb = undefined; }
   const kbUnit: KbUnit | undefined = r.kbUnit === 1000 || r.kbUnit === 1024 ? r.kbUnit : undefined;
-  return { minKb, maxKb, kbUnit };
+  return { minKb, maxKb, kbUnit, minKbExclusive: minKb !== undefined && r.minKbExclusive === true ? true : undefined, maxKbExclusive: maxKb !== undefined && r.maxKbExclusive === true ? true : undefined };
 }
 
 function compact<T extends object>(obj: T): T | undefined {
@@ -77,7 +77,7 @@ function compact<T extends object>(obj: T): T | undefined {
 
 export function sanitizeImageRequirement(v: unknown): ImageRequirement | undefined {
   if (!isRecord(v)) return undefined;
-  const { minKb, maxKb, kbUnit } = kbPair(v);
+  const { minKb, maxKb, kbUnit, minKbExclusive, maxKbExclusive } = kbPair(v);
   const widthPx = pixels(v.widthPx);
   const heightPx = pixels(v.heightPx);
   const hasSize = widthPx !== undefined && heightPx !== undefined;
@@ -87,6 +87,8 @@ export function sanitizeImageRequirement(v: unknown): ImageRequirement | undefin
     physical: physical(v.physical),
     minKb,
     maxKb,
+    minKbExclusive,
+    maxKbExclusive,
     kbUnit: minKb !== undefined || maxKb !== undefined ? kbUnit : undefined,
     formats: formats(v.formats),
     dpi: num(v.dpi, 50, 2400) === undefined ? undefined : Math.round(num(v.dpi, 50, 2400)!),
@@ -98,10 +100,12 @@ export function sanitizeImageRequirement(v: unknown): ImageRequirement | undefin
 
 export function sanitizeDocumentRequirement(v: unknown): DocumentRequirement | undefined {
   if (!isRecord(v)) return undefined;
-  const { minKb, maxKb, kbUnit } = kbPair(v);
+  const { minKb, maxKb, kbUnit, minKbExclusive, maxKbExclusive } = kbPair(v);
   return compact<DocumentRequirement>({
     minKb,
     maxKb,
+    minKbExclusive,
+    maxKbExclusive,
     kbUnit: minKb !== undefined || maxKb !== undefined ? kbUnit : undefined,
     formats: formats(v.formats),
     notes: notes(v.notes),
@@ -117,6 +121,7 @@ export function sanitizeRequirements(
   const r = isRecord(input) ? input : {};
   const out: FormRequirements = { source };
   if (title) out.title = title;
+  if (r.livePhotoCapture === true) out.livePhotoCapture = true;
   const photo = sanitizeImageRequirement(r.photo);
   const signature = sanitizeImageRequirement(r.signature);
   const thumb = sanitizeImageRequirement(r.thumb);

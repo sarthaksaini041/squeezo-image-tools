@@ -1,3 +1,4 @@
+import { sanitizeRequirements as sanitizeNoticeRequirements } from '../src/lib/notice/sanitize';
 import assert from 'node:assert/strict';
 import { PASSPORT_PRESETS } from '../src/data/passport-presets';
 import { SIGNATURE_PRESETS } from '../src/data/signature-presets';
@@ -8,7 +9,7 @@ import {
   evaluateChecks, summarizeChecks, countSignificantFaces,
 } from '../src/lib/photo-check/checks';
 import {
-  kbRangeBytes, parseHeadCoverage, targetFromPassportPreset, targetFromCustom, targetFromRequirement,
+  impossibleByteRange, kbRangeBytes, parseHeadCoverage, targetFromPassportPreset, targetFromCustom, targetFromRequirement,
 } from '../src/lib/photo-check/target';
 import { backgroundStats, exposureStats, grayFromRgba, laplacianVariance } from '../src/lib/photo-check/stats';
 import {
@@ -305,6 +306,36 @@ function syntheticFace({ cx, cy, H, tiltDeg = 0, turn = 0 }) {
   for (const tool of [checker, kit]) {
     for (const slug of tool.relatedSlugs) assert.ok(TOOLS.some((t) => t.slug === slug), `${tool.slug} related ${slug}`);
   }
+}
+
+
+{
+  const flags = { minKbExclusive: true, maxKbExclusive: true };
+  assert.deepEqual(kbRangeBytes(10,20,1000,flags), { minBytes: 10001, maxBytes: 19999 });
+  assert.deepEqual(kbRangeBytes(10,20,1024,flags), { minBytes: 10241, maxBytes: 20479 });
+  assert.deepEqual(kbRangeBytes(10,20,undefined,flags), { minBytes: 10241, maxBytes: 19999 });
+  assert.deepEqual(kbRangeBytes(10.001,10.003,1000,flags), { minBytes: 10002, maxBytes: 10002 });
+  assert.equal(impossibleByteRange(kbRangeBytes(10,10.001,1000,flags)), true);
+  const handoff = sanitizeNoticeRequirements({ signature: { minKb: 10, maxKb: 10.002, ...flags } }, 'notice-parser');
+  assert.equal(handoff.signature.maxKb, 10.002);
+  assert.deepEqual(kbRangeBytes(handoff.signature.minKb, handoff.signature.maxKb, 1000, handoff.signature), { minBytes: 10001, maxBytes: 10001 });
+  const rule = { minKb: 10, maxKb: 20, kbUnit: 1000, ...flags };
+  const clean = sanitizeRequirements({ source: 'notice-parser', photo: rule, signature: rule, documents: rule });
+  assert.equal(clean.photo.minKbExclusive, true);
+  assert.equal(clean.signature.maxKbExclusive, true);
+  assert.equal(clean.documents.minKbExclusive, true);
+  assert.equal(describeRule(clean.signature), 'More than 10 KB · Less than 20 KB');
+  assert.equal(targetFromRequirement(clean.photo, 'strict').target.maxBytes, 19999);
+}
+
+{
+  const raw = { livePhotoCapture: true, signature: { minKb: 10, maxKb: 10.002, minKbExclusive: true, maxKbExclusive: true, kbUnit: 1000, notes: ['Preferred dimensions: 140 × 60 px (not stated as mandatory).'], formats: ['jpg'] } };
+  const handoff = sanitizeRequirements(sanitizeNoticeRequirements(raw, 'notice-parser'));
+  assert.equal(handoff.livePhotoCapture, true);
+  assert.equal(handoff.photo, undefined);
+  assert.equal(handoff.signature.widthPx, undefined);
+  assert.equal(handoff.signature.notes.length, 1);
+  assert.deepEqual(kbRangeBytes(handoff.signature.minKb, handoff.signature.maxKb, handoff.signature.kbUnit, handoff.signature), { minBytes: 10001, maxBytes: 10001 });
 }
 
 console.log('test-kit: all assertions passed');

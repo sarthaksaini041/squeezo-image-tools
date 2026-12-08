@@ -4,7 +4,7 @@ import { processSignatureCropToRgba } from '../image-engine/signature-process';
 import { analyzeCanvas, type PhotoAnalysis } from '../photo-check/analyze';
 import { encodeForTarget, renderCrop, replaceBackground } from '../photo-check/fix';
 import { planCrop, type CropAdjust } from '../photo-check/geometry';
-import { kbRangeBytes, type PhotoTarget } from '../photo-check/target';
+import { impossibleByteRange, kbRangeBytes, type PhotoTarget } from '../photo-check/target';
 import type { CheckResult } from '../photo-check/checks';
 import type { DocumentRequirement, ImageRequirement } from '../requirements/types';
 import { compressPdfToTarget } from './document-adapter';
@@ -82,6 +82,7 @@ export interface PhotoRender extends SlotOutput {
 }
 
 export async function renderPhoto(session: PhotoSession, target: PhotoTarget, options: PhotoRenderOptions = {}): Promise<PhotoRender> {
+  if (impossibleByteRange(target)) throw new Error('No whole-byte size fits these limits. Check the exact inequalities and the KB unit in your notice.');
   const { measure } = session.analysis;
   let source = session.canvas;
   if (options.makeBackground) {
@@ -180,7 +181,8 @@ export async function renderInk(
   } finally {
     bitmap.close();
   }
-  const range = kbRangeBytes(rule?.minKb, rule?.maxKb, rule?.kbUnit);
+  const range = kbRangeBytes(rule?.minKb, rule?.maxKb, rule?.kbUnit, rule);
+  if (impossibleByteRange(range)) throw new Error('No whole-byte size fits these limits. Check the exact inequalities and the KB unit in your notice.');
   let blob: Blob;
   let reached = true;
   if (range.minBytes === undefined && range.maxBytes === undefined) {
@@ -197,7 +199,7 @@ export async function renderInk(
       dpi: 200,
     });
     blob = result.blob;
-    reached = result.targetReached;
+    reached = result.targetReached && (range.minBytes === undefined || blob.size >= range.minBytes) && (range.maxBytes === undefined || blob.size <= range.maxBytes);
   }
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
@@ -226,14 +228,16 @@ export async function prepareInkSource(file: Blob): Promise<HTMLCanvasElement> {
 export async function processDocument(
   file: Blob, rule: DocumentRequirement | undefined, onProgress?: (p: number) => void,
 ): Promise<SlotOutput> {
-  const range = kbRangeBytes(rule?.minKb, rule?.maxKb, rule?.kbUnit);
+  const range = kbRangeBytes(rule?.minKb, rule?.maxKb, rule?.kbUnit, rule);
+  if (impossibleByteRange(range)) throw new Error('No whole-byte size fits these limits. Check the exact inequalities and the KB unit in your notice.');
   const target = range.maxBytes ?? 20 * 1024 * 1024;
   const result = await compressPdfToTarget(file, { targetBytes: target, minBytes: range.minBytes, onProgress });
   const problems: string[] = [];
-  if (!result.reachedTarget) {
+  const reached = result.reachedTarget && (range.minBytes === undefined || result.bytes >= range.minBytes) && (range.maxBytes === undefined || result.bytes <= range.maxBytes);
+  if (!reached) {
     problems.push(result.mode === 'lossless'
       ? `This PDF is ${kbText(result.bytes)}, which is more than the limit. Compress it with a PDF compressor or upload a smaller scan.`
       : 'It could not be made small enough. Use a smaller or simpler scan.');
   }
-  return { blob: result.blob, bytes: result.bytes, pages: result.pageCount, ok: result.reachedTarget, problems };
+  return { blob: result.blob, bytes: result.bytes, pages: result.pageCount, ok: reached, problems };
 }

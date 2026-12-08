@@ -1,3 +1,4 @@
+import { sizeRuleText } from '../requirements/types';
 import { frameMetrics, POSE_LIMITS, type FaceMeasure } from './geometry';
 import type { BackgroundStats, ExposureStats } from './stats';
 import type { PhotoTarget } from './target';
@@ -76,6 +77,7 @@ export function formatKb(bytes: number) {
 }
 
 function limitText(target: PhotoTarget) {
+  if (target.minKbExclusive || target.maxKbExclusive) return sizeRuleText(target);
   const { minKb, maxKb } = target;
   if (minKb && maxKb) return `${minKb} to ${maxKb} KB`;
   if (maxKb) return `up to ${maxKb} KB`;

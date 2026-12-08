@@ -842,7 +842,7 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['Editable rule list'],
     howItWorks: [
       'Exam and job notices bury the upload rules in long paragraphs: "20 KB to 50 KB", "3.5 cm x 4.5 cm", "140 x 60 pixels", "JPG only". This tool finds those numbers and sorts them under Photo, Signature, Thumb impression and Documents, so you can see them at a glance.',
-      'It works inside your browser with a reader built for the way Indian notices are written. If the site has switched on its optional AI service, the AI reads the text as well and the two readings are compared, so any disagreement is flagged for you to check.',
+      'It works inside your browser with a reader built for the way Indian notices are written. If the optional AI service is available, you can choose a second reading. Rules with strict limits, preferred dimensions or a required live photo stay with the browser’s reading so those distinctions are not lost.',
       'It only lists what the notice says. If a rule is missing, it shows "Not found" instead of guessing. Every value can be edited, and you should always confirm the numbers against the official notice.',
     ],
     steps: [
@@ -859,7 +859,7 @@ export const TOOLS: ToolDefinition[] = [
     faqs: [
       {
         question: 'Is my notice sent to a server?',
-        answer: 'By default no: the text is read in your browser. If the site has the optional AI service switched on, the page says so, and only the notice text (or the notice screenshot) is sent to it. Your own photos, signatures and documents are never sent by this tool.',
+        answer: 'By default no: the text is read in your browser. If the optional AI service is available and you choose to use it, only the notice text or notice screenshot is sent. Your own photos, signatures and documents are never sent by this tool.',
       },
       {
         question: 'How accurate is it?',

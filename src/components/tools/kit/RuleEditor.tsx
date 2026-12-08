@@ -52,11 +52,15 @@ export function RuleEditor({ id, rule, showPixels, showBackground, onChange }: R
   const set = (patch: Partial<ImageRequirement>) => onChange({ ...rule, ...patch });
   const int = (v: number | undefined) => (v === undefined ? undefined : Math.round(v));
   return (
-    <div className="kit-rule-fields">
+    <div className="kit-rule-fields" data-strict-bounds={rule.minKbExclusive || rule.maxKbExclusive || undefined}>
       {showPixels && <NumberField id={`${id}-w`} label="Width (px)" value={image.widthPx} onValue={(v) => set({ widthPx: int(v) })} />}
       {showPixels && <NumberField id={`${id}-h`} label="Height (px)" value={image.heightPx} onValue={(v) => set({ heightPx: int(v) })} />}
-      <NumberField id={`${id}-min`} label="Smallest file (KB)" decimal value={rule.minKb} onValue={(v) => set({ minKb: v })} />
-      <NumberField id={`${id}-max`} label="Largest file (KB)" decimal value={rule.maxKb} onValue={(v) => set({ maxKb: v })} />
+      <NumberField id={`${id}-min`} label="Smallest file (KB)" decimal value={rule.minKb} onValue={(v) => set({ minKb: v, ...(v === undefined ? { minKbExclusive: undefined } : {}) })} />
+      <NumberField id={`${id}-max`} label="Largest file (KB)" decimal value={rule.maxKb} onValue={(v) => set({ maxKb: v, ...(v === undefined ? { maxKbExclusive: undefined } : {}) })} />
+      {rule.minKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(rule.minKbExclusive)}
+        onChange={(e) => set({ minKbExclusive: e.target.checked || undefined })} /> Strictly greater than smallest size</label>}
+      {rule.maxKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(rule.maxKbExclusive)}
+        onChange={(e) => set({ maxKbExclusive: e.target.checked || undefined })} /> Strictly less than largest size</label>}
       {showBackground && (
         <label className="editor-field" htmlFor={`${id}-bg`}>
           <span>Background</span>

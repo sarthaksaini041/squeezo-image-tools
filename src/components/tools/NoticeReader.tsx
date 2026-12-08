@@ -3,7 +3,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, FileText, Image as ImageIcon, Lock, Sparkles, Type } from 'lucide-react';
-import { KIT_BUILDER_PATH, saveRequirements, type FormRequirements, type KbUnit } from '@/lib/requirements/types';
+import { hasExplicitSizeBoundary, KIT_BUILDER_PATH, saveRequirements, type FormRequirements, type KbUnit } from '@/lib/requirements/types';
 import { parseNotice } from '@/lib/notice/parse';
 import { sanitizeRequirements, hasAnyRule } from '@/lib/notice/sanitize';
 import { compareRequirements, FIELD_LABELS, SLOT_LABELS, type Agreement } from '@/lib/notice/compare';
@@ -27,11 +27,18 @@ interface Analysis {
   message?: string;
 }
 
+/** A generic AI summary must not erase exact endpoint, advisory or portal-only semantics. */
+function needsVerbatimNotice(req: FormRequirements): boolean {
+  return hasExplicitSizeBoundary(req) || Boolean(req.livePhotoCapture) ||
+    [req.photo, req.signature, req.thumb, req.documents].some((rule) =>
+      rule?.notes?.some((note) => note.startsWith('Preferred dimensions:')));
+}
+
 export function NoticeReader() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('text');
   const [text, setText] = useState('');
-  const [useAi, setUseAi] = useState(AI_ENABLED);
+  const [useAi, setUseAi] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +71,7 @@ export function NoticeReader() {
 
   async function onPdfChosen(file: File | undefined) {
     if (!file) return;
+    setUseAi(false);
     resetResult();
     setPdfPages([]); setAutoPages([]); setPicked(new Set()); setPdfText('');
     if (file.size > MAX_PDF_BYTES) { setError('This PDF is larger than 50 MB. Upload only the pages with the photo and signature rules.'); return; }
@@ -114,6 +122,7 @@ export function NoticeReader() {
 
   async function onShotChosen(file: File | undefined) {
     if (!file) return;
+    setUseAi(false);
     resetResult();
     if (shot) URL.revokeObjectURL(shot.url);
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError('Choose a JPG, PNG or WebP screenshot.'); setShot(null); return; }
@@ -122,10 +131,11 @@ export function NoticeReader() {
 
   const sourceText = mode === 'text' ? text : mode === 'pdf' ? pdfText : '';
   const canRead = !busy && (
-    mode === 'image' ? Boolean(shot) && AI_ENABLED : sourceText.trim().length > 0
+    mode === 'image' ? Boolean(shot) && AI_ENABLED && useAi : sourceText.trim().length > 0
   );
 
   async function read() {
+    if (!canRead) return;
     const id = ++runId.current;
     resetResult();
     setBusy('Reading the notice…');
@@ -141,6 +151,8 @@ export function NoticeReader() {
         const result = await readNoticeWithAi({ image });
         ai = result.requirements;
         if (result.transcript) local = parseNotice(result.transcript);
+      } else if (useAi && AI_ENABLED && needsVerbatimNotice(local)) {
+        message = 'Using the in-browser reading to keep the notice’s exact wording. Nothing was sent to the AI service.';
       } else if (useAi && AI_ENABLED) {
         let sendText = sourceText.trim();
         if (sendText.length > NOTICE_TEXT_LIMIT) {
@@ -156,7 +168,8 @@ export function NoticeReader() {
       }
       if (id !== runId.current) return;
 
-      const primary = ai && hasAnyRule(ai) ? ai : null;
+      const keepLocal = needsVerbatimNotice(local);
+      const primary = ai && hasAnyRule(ai) && !keepLocal ? ai : null;
       if (primary) {
         const { map, differences } = compareRequirements(primary, local);
         setReq(primary);
@@ -165,7 +178,9 @@ export function NoticeReader() {
         setReq({ ...local, title: 'From your pasted notice' });
         setAnalysis({
           engine: 'parser', agreement: null, differences: [],
-          message: ai && !primary ? 'The AI found no rules, so this is the in-browser reading.' : message,
+          message: ai
+            ? (keepLocal ? 'Showing the transcript reading to preserve the exact rules.' : 'The AI found no file rules, so this is the in-browser reading.')
+            : message,
         });
       }
       trackEvent({ name: 'process_success', tool: 'form-notice-reader', format: primary ? 'ai' : 'parser', durationMs: Math.round(performance.now() - started) });
@@ -220,7 +235,8 @@ export function NoticeReader() {
     { id: 'image', label: 'Screenshot', icon: <ImageIcon size={16} aria-hidden="true" /> },
   ];
 
-  const nothingFound = req && !hasAnyRule(req);
+  const noFileRules = req && !hasAnyRule(req);
+  const nothingFound = noFileRules && !req?.livePhotoCapture;
   const aiUsed = analysis?.engine === 'ai';
 
   return (
@@ -228,7 +244,7 @@ export function NoticeReader() {
       <div className="nr-input tool-panel">
         <div className="segmented nr-modes" role="group" aria-label="How do you want to add the notice?">
           {modes.map((m) => (
-            <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { setMode(m.id); setError(null); }}>
+            <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { if (m.id !== mode) { setMode(m.id); setUseAi(false); resetResult(); } }}>
               {m.icon}<span>{m.label}</span>
             </button>
           ))}
@@ -309,19 +325,21 @@ export function NoticeReader() {
           </div>
         )}
 
-        {AI_ENABLED && mode !== 'image' && (
+        {AI_ENABLED && (
           <label className="editor-check nr-ai-toggle">
             <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />
-            <span><Sparkles size={14} aria-hidden="true" /> Also use AI to read it (more accurate for unusual wording)</span>
+            <span><Sparkles size={14} aria-hidden="true" /> {mode === 'image' ? 'Send this notice screenshot to the AI service to read it' : 'Also use AI to read the notice text'}</span>
           </label>
         )}
 
         <p className="nr-privacy">
           <Lock size={14} aria-hidden="true" />
           <span>
-            {AI_ENABLED && (useAi || mode === 'image')
-              ? 'Only the notice text, or the notice screenshot, is sent to our AI service. Your own photos, signatures and documents are never sent anywhere.'
-              : 'Everything is read inside your browser. Nothing is uploaded.'}
+            {AI_ENABLED && useAi
+              ? (mode === 'image' ? 'Only send a screenshot of the notice, not your ID, photo or signature. Clicking Find the upload rules sends the screenshot to the AI service.' : 'The optional AI service receives only the notice text. Your original PDF is not sent.')
+              : mode === 'image' && AI_ENABLED
+                ? 'Nothing is sent unless you choose to use the AI service and click Find the upload rules.'
+                : 'Everything is read inside your browser. Nothing is uploaded.'}
           </span>
         </p>
 
@@ -344,7 +362,7 @@ export function NoticeReader() {
                   : aiUsed ? 'Read by AI and double-checked by the in-browser reader.' : 'Read by the in-browser reader.'}
               </p>
             </div>
-            <button type="button" className="tool-btn tool-btn--primary nr-build-top" disabled={nothingFound ?? true} onClick={buildKit}>
+            <button type="button" className="tool-btn tool-btn--primary nr-build-top" disabled={noFileRules ?? true} onClick={buildKit}>
               Build my application kit
             </button>
           </div>
@@ -367,20 +385,24 @@ export function NoticeReader() {
           )}
 
           <details className="nr-unit-pick">
-            <summary>How the notice counts 1 KB: {currentUnit ? `1 KB = ${currentUnit} bytes` : 'not stated (we assume 1024)'}</summary>
+            <summary>How the notice counts 1 KB: {currentUnit ? `1 KB = ${currentUnit} bytes` : 'not stated (Kit checks both where possible)'}</summary>
             <div className="editor-chips" role="group" aria-label="KB definition">
               {([[undefined, 'Not stated'], [1024, '1 KB = 1024 bytes'], [1000, '1 KB = 1000 bytes']] as Array<[KbUnit | undefined, string]>).map(([unit, label]) => (
                 <button key={label} type="button" className={`tool-chip ${currentUnit === unit ? 'is-active' : ''}`}
                   aria-pressed={currentUnit === unit} onClick={() => setKbUnit(unit)}>{label}</button>
               ))}
             </div>
-            <p className="editor-hint">If it is not stated, leave a few KB of room under each limit.</p>
+            <p className="editor-hint">If the notice is silent, the Kit uses the safer overlap where possible. Verify the portal’s byte limits before uploading.</p>
           </details>
+
+          {req.livePhotoCapture && (
+            <p className="nr-confirm" role="note">Live photo required: use the camera step in the official application. A saved photo or an Application Kit export cannot replace this step.</p>
+          )}
 
           <NoticeCards req={req} onChange={onChange} agreement={analysis.agreement} edited={edited} aiUsed={aiUsed} />
 
           <div className="nr-actions">
-            <button type="button" className="tool-btn tool-btn--primary" disabled={nothingFound ?? true} onClick={buildKit}>
+            <button type="button" className="tool-btn tool-btn--primary" disabled={noFileRules ?? true} onClick={buildKit}>
               Build my application kit
             </button>
           </div>

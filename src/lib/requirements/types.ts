@@ -20,6 +20,9 @@ export interface ImageRequirement {
   physical?: PhysicalSize;
   minKb?: number;
   maxKb?: number;
+  /** True only when the notice explicitly excludes the lower or upper endpoint. */
+  minKbExclusive?: boolean;
+  maxKbExclusive?: boolean;
   /** How the notice defines 1 KB. Default to 1024 when unknown and say so in the UI. */
   kbUnit?: KbUnit;
   formats?: ImageFormat[];
@@ -33,6 +36,9 @@ export interface ImageRequirement {
 export interface DocumentRequirement {
   minKb?: number;
   maxKb?: number;
+  /** True only when the notice explicitly excludes the lower or upper endpoint. */
+  minKbExclusive?: boolean;
+  maxKbExclusive?: boolean;
   kbUnit?: KbUnit;
   formats?: ImageFormat[];
   notes?: string[];
@@ -45,6 +51,8 @@ export interface FormRequirements {
   source: 'preset' | 'notice-ai' | 'notice-parser' | 'manual';
   /** e.g. "SSC CGL 2026" or "From your pasted notice". */
   title?: string;
+  /** Explicit instruction to capture a live photo in the application, not a file to prepare. */
+  livePhotoCapture?: boolean;
   photo?: ImageRequirement;
   signature?: ImageRequirement;
   thumb?: ImageRequirement;
@@ -67,6 +75,20 @@ export function loadRequirements(): FormRequirements | null {
   } catch {
     return null;
   }
+}
+
+export function sizeRuleText(rule: Pick<ImageRequirement, 'minKb' | 'maxKb' | 'minKbExclusive' | 'maxKbExclusive'>) {
+  const { minKb, maxKb, minKbExclusive, maxKbExclusive } = rule;
+  if (minKb !== undefined && maxKb !== undefined && !minKbExclusive && !maxKbExclusive) return `${minKb} to ${maxKb} KB`;
+  return [
+    minKb !== undefined ? `${minKbExclusive ? 'More than' : 'At least'} ${minKb} KB` : undefined,
+    maxKb !== undefined ? `${maxKbExclusive ? 'Less than' : 'Up to'} ${maxKb} KB` : undefined,
+  ].filter(Boolean).join(' · ');
+}
+
+export function hasExplicitSizeBoundary(req: FormRequirements) {
+  return [req.photo, req.signature, req.thumb, req.documents]
+    .some((rule) => Boolean(rule?.minKbExclusive || rule?.maxKbExclusive));
 }
 
 export function kbToBytes(kb: number, unit: KbUnit = 1024) {

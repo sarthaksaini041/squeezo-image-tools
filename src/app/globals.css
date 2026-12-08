@@ -2281,6 +2281,10 @@ label:hover > .tool-checkbox:not(:disabled) {
   .kit-slot__facts .kit-slot__buttons .tool-btn { flex: 0 1 auto; padding-inline: 10px; min-height: 40px; font-size: var(--text-sm); white-space: nowrap; }
   .kit-slot__facts .kit-slot__buttons .kit-iconbtn { margin-left: auto; }
   .kit-rule__summary { display: none; }
+  .kit-rule:has(.kit-rule-fields[data-strict-bounds]) > summary { flex-wrap: wrap; }
+  .kit-rule:has(.kit-rule-fields[data-strict-bounds]) > summary .kit-rule__summary {
+    display: block; order: 1; flex-basis: 100%; margin-inline: 0; text-align: left;
+  }
   .kit-check { grid-template-columns: 24px minmax(0, 1fr); }
   .kit-check .tool-btn { grid-column: 2; justify-self: start; }
   .kit-actions { position: sticky; bottom: calc(var(--tabbar) + 8px); z-index: 5; padding: 8px; margin-inline: -8px; background: color-mix(in oklab, var(--bg) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: var(--r-md); box-shadow: 0 4px 20px rgb(21 23 28 / 12%); }

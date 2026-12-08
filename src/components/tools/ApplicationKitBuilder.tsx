@@ -405,6 +405,7 @@ export function ApplicationKitBuilder() {
             <div className="kit-rules" data-testid="kit-rules">
               <div className="kit-rules__head">
                 <h3>{req.title ?? 'Your rules'}</h3>
+                {req.livePhotoCapture && <p>Complete live photo capture in the official application. This kit only prepares separately uploaded files.</p>}
                 <p>
                   {req.source === 'preset' && findKitPreset(presetId) ? `Source: ${findKitPreset(presetId)?.sourceName}, checked ${findKitPreset(presetId)?.lastVerified}. ` : ''}
                   {req.source === 'manual' ? 'Tick what your form asks for and type the limits.' : 'Check these against your form. Change anything that is different.'}
@@ -548,11 +549,12 @@ export function ApplicationKitBuilder() {
       {step === 3 && req && (
         <section className="pc-step" aria-labelledby="kit-download-heading" data-testid="kit-step-3">
           <h2 id="kit-download-heading" className="pc-step__title">Your application kit</h2>
+          {req.livePhotoCapture && <p className="editor-hint">Live photo capture is still required in the official application. The ZIP does not replace it.</p>}
           <div className={`pc-summary ${allOk ? 'pc-summary--good' : 'pc-summary--warn'}`} role="status" data-testid="kit-summary">
             {allOk ? <CheckCircle2 size={22} aria-hidden="true" /> : <AlertTriangle size={22} aria-hidden="true" />}
             <div>
-              <strong>{allOk ? 'Everything is ready to upload' : `${entries.filter((e) => e.ok).length} of ${entries.length} files are ready`}</strong>
-              <span>{allOk ? 'Every file is inside the size rules for this form.' : 'Fix the files marked below, or download the rest and add them later.'}</span>
+              <strong>{allOk ? (req.livePhotoCapture ? 'The files in this ZIP passed their checks' : 'Everything is ready to upload') : `${entries.filter((e) => e.ok).length} of ${entries.length} files are ready`}</strong>
+              <span>{allOk ? (req.livePhotoCapture ? 'Each included file fits its entered size rules.' : 'Every file is inside the size rules for this form.') : 'Fix the files marked below, or download the rest and add them later.'}</span>
             </div>
           </div>
           <ul className="kit-checklist" aria-label="Files in your kit">
