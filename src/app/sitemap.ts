@@ -29,11 +29,12 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/blur-image/': '2026-12-05',
   '/tools/merge-images/': '2026-12-05',
   '/tools/image-color-picker/': '2026-12-05',
-  '/tools/image-to-base64/': '2026-12-05',
+  '/tools/image-to-base64/': '2026-12-08',
+  '/tools/favicon-generator/': '2026-12-08',
   '/tools/photo-checker/': '2026-12-05',
   '/tools/application-kit/': '2026-12-05',
-  '/tools/compress-pdf-to-kb/': '2026-12-05',
-  '/tools/form-notice-reader/': '2026-12-05',
+  '/tools/compress-pdf-to-kb/': '2026-12-08',
+  '/tools/form-notice-reader/': '2026-12-08',
 };
 
 export default function sitemap(): MetadataRoute.Sitemap {
