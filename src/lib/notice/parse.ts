@@ -451,6 +451,11 @@ export function parseNotice(text: string): FormRequirements {
   // Keep required on-portal capture apart from a separately uploaded file.
   const livePhoto = /\blive[\s-]+(?:photo(?:graph)?|picture|selfie)\b/;
   const mustCapture = /\b(?:must|required|mandatory|shall|need\s+to)\b/;
+  // Active "requires" only counts when its object is the live photo/capture, not another upload nearby.
+  const requireVerb = 'requir(?:e|es|ing)';
+  const livePhotoTarget = `(?:(?:(?:(?:the|all)\\s+)?(?:candidates?|applicants?)|you|them)\\s+to\\s+)?(?:(?:take|capture)\\s+|(?:the\\s+)?(?:capture|taking)\\s+of\\s+)?(?:(?:a|the|your)\\s+)?${livePhoto.source}`;
+  const requiresLivePhoto = new RegExp(`\\b${requireVerb}\\s+${livePhotoTarget}`);
+  const nonMandatoryLivePhoto = new RegExp(`\\b(?:(?:not|never|no\\s+longer|doesn't|don't|didn't|may|might|can|could|sometimes|occasionally)\\s+${requireVerb}\\s+|${requireVerb}\\s+(?:no|not|neither)\\s+)${livePhotoTarget}`);
   const inPortal = /\b(?:capture|captured|capturing|take|taken|webcam|camera|qr\s*code|portal|application\s+form)\b/;
   const portalCaptureStep = /\b(?:application module|official (?:application|portal))\b.{0,90}\b(?:has been |is )designed to capture\s+(?:a\s+)?live[\s-]+(?:photo(?:graph)?|picture|selfie)\b/;
   const liveHeading = /^(?:\(?[a-z0-9ivx]+\)?[.)]?\s+)?live[\s-]+(?:photo(?:graph)?|picture|selfie)(?:\s+capture)?\s*:?\s*$/;
@@ -461,10 +466,12 @@ export function parseNotice(text: string): FormRequirements {
       continue;
     }
     // A requirement about a different upload must not make an optional or prohibited camera step mandatory.
-    const explicitLiveStep = sentence.split(/\b(?:but|whereas)\b|,\s*while\b/).some((clause) => {
+    // Lower-case OCR clauses like ". do not upload a photo" can remain attached after sentence splitting.
+    const explicitLiveStep = sentence.split(/\b(?:but|whereas)\b|,\s*while\b|[.!?]\s+(?=(?:do\s+not|don't)\s+upload\b)/).some((clause) => {
       if (!livePhoto.test(clause)) return false;
       const negatedOrOptional = /\b(?:not|no longer)\s+(?:required|mandatory|needed)\b|\b(?:need\s+not|not\s+need\s+to|must\s+not|shall\s+not|do\s+not|don't|cannot)\b|\b(?:optional(?:ly)?|not compulsory)\b/.test(clause);
-      return !negatedOrOptional && ((mustCapture.test(clause) && inPortal.test(clause)) || portalCaptureStep.test(clause));
+      return !negatedOrOptional && !nonMandatoryLivePhoto.test(clause) &&
+        (((mustCapture.test(clause) || requiresLivePhoto.test(clause)) && inPortal.test(clause)) || portalCaptureStep.test(clause));
     });
     if (explicitLiveStep) {
       livePhotoCapture = true;
