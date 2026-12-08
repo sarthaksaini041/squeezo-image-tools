@@ -18,15 +18,8 @@ import {
   validateImageFile,
 } from '@/lib/image-engine';
 import { trackEvent } from '@/lib/analytics';
+import { getFaviconInstallation } from '@/lib/favicon-install';
 import { DropZone } from './shared/DropZone';
-
-const HTML_SNIPPET = `<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon-48x48.png" sizes="48x48" type="image/png">
-<link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="/favicon-16x16.png" sizes="16x16" type="image/png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest">`;
 
 interface LoadedLogo {
   bitmap: ImageBitmap;
@@ -51,12 +44,21 @@ export function FaviconGenerator() {
   const [radiusPct, setRadiusPct] = useState(20);
 
   const [exporting, setExporting] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [installPath, setInstallPath] = useState('');
+  const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
   const [previewUrls, setPreviewUrls] = useState<{ s32: string; s180: string }>({ s32: '', s180: '' });
   const [generatedList, setGeneratedList] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const previewRef = useRef<HTMLCanvasElement>(null);
+  const installation = getFaviconInstallation(installPath);
+  const copied = installation !== null && copiedSnippet === installation.html;
+
+  useEffect(() => {
+    if (copiedSnippet === null) return;
+    const timeout = setTimeout(() => setCopiedSnippet(null), 1800);
+    return () => clearTimeout(timeout);
+  }, [copiedSnippet]);
 
   useEffect(() => {
     return () => {
@@ -248,7 +250,7 @@ export function FaviconGenerator() {
   };
 
   const generateZipBundle = async () => {
-    if (exporting) return;
+    if (exporting || !installation) return;
     if (sourceMode === 'logo' && !logo) {
       setErrorMsg('Upload a logo image or switch to Text Icon mode.');
       return;
@@ -280,16 +282,7 @@ export function FaviconGenerator() {
       const manifestObj = {
         name: siteName.trim() || 'Website',
         short_name: siteName.trim() || 'Website',
-        icons: [
-          { src: '/android-chrome-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/android-chrome-512x512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: '/android-chrome-maskable-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
+        icons: installation.manifestIcons,
         theme_color: bgColor,
         background_color: bgColor,
         display: 'standalone',
@@ -323,10 +316,10 @@ export function FaviconGenerator() {
   };
 
   const copyHtml = async () => {
+    if (!installation) return;
     try {
-      await navigator.clipboard.writeText(HTML_SNIPPET);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(installation.html);
+      setCopiedSnippet(installation.html);
     } catch {
       // Fallback ignored
     }
@@ -492,7 +485,7 @@ export function FaviconGenerator() {
           </div>
         </div>
 
-        <div className="lg:col-span-6 space-y-4">
+        <div className="lg:col-span-6 min-w-0 space-y-4">
           <div className="tool-panel space-y-4">
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
               <span>Live preview (180×180 &amp; Browser Tab)</span>
@@ -516,6 +509,39 @@ export function FaviconGenerator() {
               </div>
             </div>
 
+            <div>
+              <label htmlFor="fav-install-path" className="text-sm font-medium block mb-1.5">
+                Icon folder on your site (optional)
+              </label>
+              <input
+                id="fav-install-path"
+                type="text"
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="tool-input font-mono"
+                placeholder="/"
+                value={installPath}
+                disabled={exporting}
+                aria-invalid={!installation}
+                aria-describedby={installation ? 'fav-install-help' : 'fav-install-help fav-install-error'}
+                onChange={(e) => {
+                  setInstallPath(e.target.value);
+                  setCopiedSnippet(null);
+                  setGeneratedList([]);
+                }}
+              />
+              <p id="fav-install-help" className="text-xs mt-1.5 mb-0" style={{ color: 'var(--muted)' }}>
+                Leave blank for your site root, or enter a URL path like <code>/my-project/icons/</code>.
+              </p>
+              {!installation && (
+                <p id="fav-install-error" role="alert" className="text-xs text-red-700 mt-1.5 mb-0">
+                  Start with one slash. Use folder names with letters, numbers, hyphens, underscores or dots. No spaces or full URLs.
+                </p>
+              )}
+            </div>
+
             {errorMsg && (
               <p role="alert" className="text-sm text-red-700 m-0">
                 {errorMsg}
@@ -524,7 +550,7 @@ export function FaviconGenerator() {
 
             <button
               type="button"
-              disabled={exporting}
+              disabled={exporting || !installation}
               onClick={() => void generateZipBundle()}
               className="tool-btn tool-btn--primary w-full"
               data-testid="favicon-download-zip"
@@ -545,17 +571,32 @@ export function FaviconGenerator() {
               <span className="text-sm font-medium" style={{ color: 'var(--ink)' }}>
                 HTML &lt;head&gt; installation tags
               </span>
-              <button type="button" onClick={() => void copyHtml()} className="tool-btn tool-btn--secondary tool-btn--sm">
-                {copied ? <Check size={14} /> : <Copy size={14} />}
+              <button
+                type="button"
+                disabled={!installation}
+                onClick={() => void copyHtml()}
+                className="tool-btn tool-btn--secondary tool-btn--sm"
+              >
+                {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                 {copied ? 'Copied' : 'Copy snippet'}
               </button>
             </div>
-            <pre
-              className="m-0 p-3.5 rounded border border-black/10 text-xs font-mono overflow-x-auto"
-              style={{ background: '#ffffff', color: '#0b0c0e' }}
-            >
-              <code>{HTML_SNIPPET}</code>
-            </pre>
+            {installation && (
+              <>
+                <p className="text-xs m-0 break-words" style={{ color: 'var(--muted)' }}>
+                  Extract all 10 files together where they’ll be served at <code>{installation.directory}</code>.
+                  Paste these tags into your page’s <code>&lt;head&gt;</code>. If you change the folder, download a fresh ZIP.
+                </p>
+                <pre
+                  tabIndex={0}
+                  aria-label="Favicon installation snippet"
+                  className="m-0 p-3.5 rounded border border-black/10 text-xs font-mono overflow-x-auto"
+                  style={{ background: '#ffffff', color: '#0b0c0e' }}
+                >
+                  <code>{installation.html}</code>
+                </pre>
+              </>
+            )}
           </div>
         </div>
       </div>
