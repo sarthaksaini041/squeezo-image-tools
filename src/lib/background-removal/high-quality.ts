@@ -1,6 +1,6 @@
 // High-detail segmentation with BiRefNet-lite (MIT licence, https://github.com/ZhengPeng7/BiRefNet).
-// Runs only on WebGPU devices with shader-f16. The weights are fetched once from a pinned
-// Hugging Face revision, checked against a fixed SHA-256 and kept in Cache Storage.
+// Runs only on WebGPU devices with shader-f16. The weights are fetched from a pinned
+// Hugging Face revision, checked against a fixed SHA-256 and cached when available.
 // Images never leave the device: only the model file is downloaded.
 
 import type { InferenceSession } from 'onnxruntime-web';

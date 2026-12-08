@@ -416,8 +416,8 @@ export const TOOLS: ToolDefinition[] = [
       'Choose Transparent, White, or a custom color. Download the finished image or save multiple cutouts in one ZIP. Use Copy PNG where supported to paste the selected image into another app.',
     ],
     technicalNotes: [
-      'The first use downloads the background-removal model, which can take a few seconds on a slow connection. Later photos start right away.',
-      'On computers and phones with a recent graphics chip, High edge detail uses a larger AI model that handles hair, fur and thin edges much better. It downloads once (115 MB) and is then stored by your browser. Choose Standard to save data.',
+      'Standard is the default and loads the smaller background-removal model when needed.',
+      'On supported devices, choosing High can preserve more detail around hair and fur. The larger model may download about 115 MB when you process an image. Your browser may keep it in its cache, but it can be downloaded again.',
       'Exports keep the original proportions, up to 4,096 pixels on the longest side.',
     ],
     faqs: [
@@ -427,7 +427,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'What if the cutout misses hair, fur, or a thin edge?',
-        answer: 'If Edge detail is shown above the upload area, choose High: it keeps fine hair and fur far better. You can also open Refine edges and use the Restore brush on the missing area, or Erase to remove leftover background.',
+        answer: 'On supported devices, High can help with fine hair and fur, but it can require a large download. You can also open Refine edges and use Restore on missing areas or Erase on leftover background.',
       },
       {
         question: 'Can I remove backgrounds from multiple photos at once?',

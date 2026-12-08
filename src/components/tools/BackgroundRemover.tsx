@@ -28,7 +28,8 @@ const maxBatch = 8;
 const { original, cutout } = backgroundRemovalExamples;
 const initialColor = '#ffffff';
 const supportedFormats = 'image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif';
-const QUALITY_KEY = 'squeezo:cutout-quality';
+// Only restore choices made after the size and cache warning became visible before selection.
+const QUALITY_KEY = 'squeezo:cutout-quality:v2';
 const hqMegabytes = Math.round(HQ_MODEL.bytes / 1_000_000);
 let nextId = 0;
 
@@ -85,7 +86,7 @@ export function BackgroundRemover() {
       let saved: string | null = null;
       try { saved = localStorage.getItem(QUALITY_KEY); } catch { /* storage blocked */ }
       const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-      setQuality(saved === 'standard' || saved === 'high' ? saved : saveData ? 'standard' : 'high');
+      if (saved === 'high' && !saveData) setQuality('high');
     });
     return () => { active = false; };
   }, []);
@@ -122,7 +123,7 @@ export function BackgroundRemover() {
         terminateWorker();
         reject(new Error('Background removal took too long. Try again or choose a smaller image.'));
       };
-      // Restarted on every progress message, so a slow one-time model download is not cut off.
+      // Restarted on every progress message, so a slow model download is not cut off.
       let timeout = window.setTimeout(expire, 120_000);
       signal.addEventListener('abort', abort, { once: true });
       worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
@@ -296,14 +297,12 @@ export function BackgroundRemover() {
         <fieldset className="cutout-quality">
           <legend>Edge detail</legend>
           <div className="segmented">
-            <button type="button" aria-pressed={quality === 'standard'} disabled={running}
+            <button type="button" aria-pressed={quality === 'standard'} disabled={running || loadingSample}
               onClick={() => chooseQuality('standard')}>Standard</button>
-            <button type="button" aria-pressed={quality === 'high'} disabled={running}
+            <button type="button" aria-pressed={quality === 'high'} aria-describedby="cutout-high-detail-cost" disabled={running || loadingSample}
               onClick={() => chooseQuality('high')}>High</button>
           </div>
-          <p>{quality === 'high'
-            ? `Sharper hair and fine edges. Downloads a ${hqMegabytes} MB model once, then works offline.`
-            : 'Fast and light. Good for simple subjects on plain backgrounds.'}</p>
+          <p id="cutout-high-detail-cost">Standard is the default. High can keep more detail around hair and fine edges, but processing may download about {hqMegabytes} MB. Your browser may keep the model in its cache or need to download it again.</p>
         </fieldset>
       )}
       <div className={images.length === 0 ? 'cutout-start' : 'cutout-add'}>
