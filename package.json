@@ -8,6 +8,7 @@
     "start": "npx serve out",
     "lint": "tsc --noEmit",
     "test:engine": "tsx scripts/test-engine.mjs",
+    "test:base64": "tsx scripts/test-base64-image.mjs",
     "test:notice": "tsx scripts/test-notice-parser.mjs",
     "test:e2e": "node scripts/e2e-tools.mjs",
     "benchmark": "node scripts/benchmark-codecs.mjs",
