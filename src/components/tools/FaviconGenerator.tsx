@@ -21,6 +21,28 @@ import { trackEvent } from '@/lib/analytics';
 import { getFaviconInstallation } from '@/lib/favicon-install';
 import { DropZone } from './shared/DropZone';
 
+// Keep the editable draft intact so IME composition is never cut mid-character.
+function displayMonogram(draft: string) {
+  const invalid = (reason: string) => ({ text: '', pair: false, reason });
+  if (draft.length > 128) return invalid('Entry is too long. Enter just your initials or symbols.');
+  const input = (draft || 'B').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '\uFFFD');
+  if (typeof Intl.Segmenter !== 'function') {
+    if (/^[\x20-\x7E]+$/.test(input)) return { text: input.slice(0, 2), pair: input.length > 1, reason: '' };
+    if (Array.from(input).length === 1) return { text: input, pair: false, reason: '' };
+    return invalid('This browser cannot safely split these characters. Use one symbol, two basic Latin initials, or a newer browser.');
+  }
+  const parts: string[] = [];
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(input)) {
+    parts.push(segment);
+    if (parts.length === 2) break;
+  }
+  return { text: parts.join(''), pair: parts.length === 2, reason: '' };
+}
+
+function xmlText(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 interface LoadedLogo {
   bitmap: ImageBitmap;
   rgba: Uint8ClampedArray;
@@ -37,6 +59,7 @@ export function FaviconGenerator() {
 
   const [siteName, setSiteName] = useState('Squeezo');
   const [monogram, setMonogram] = useState('B');
+  const monogramIssue = sourceMode === 'text' ? displayMonogram(monogram).reason : '';
   const [textColor, setTextColor] = useState('#ffffff');
   const [bgColor, setBgColor] = useState('#15171c');
   const [transparentBg, setTransparentBg] = useState(false);
@@ -132,11 +155,11 @@ export function FaviconGenerator() {
         );
         ctx.drawImage(iconTile, dx, dy, dw, dh);
       } else {
-        const cleanText = (monogram || 'B').slice(0, 2);
+        const { text: cleanText, pair } = displayMonogram(monogram);
         ctx.fillStyle = textColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const fontScale = cleanText.length === 2 ? 0.56 : 0.7;
+        const fontScale = pair ? 0.56 : 0.7;
         ctx.font = `600 ${Math.round(box * fontScale)}px system-ui, -apple-system, sans-serif`;
         ctx.fillText(cleanText, size / 2, size / 2 + size * 0.03);
       }
@@ -217,8 +240,9 @@ export function FaviconGenerator() {
     if (sourceMode === 'text') {
       const rx64 = Math.round((radiusPct / 100) * 64);
       const bg64 = transparentBg ? '' : `<rect width="64" height="64" rx="${rx64}" fill="${bgColor}"/>`;
-      const escText = (monogram || 'B').slice(0, 2).replace(/[<>&"]/g, '');
-      const fontSize = escText.length === 2 ? 28 : 36;
+      const { text, pair } = displayMonogram(monogram);
+      const escText = xmlText(text);
+      const fontSize = pair ? 28 : 36;
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">${bg64}<text x="32" y="34" text-anchor="middle" dominant-baseline="central" font-family="system-ui,-apple-system,sans-serif" font-weight="600" font-size="${fontSize}" fill="${textColor}">${escText}</text></svg>`;
     }
 
@@ -250,7 +274,7 @@ export function FaviconGenerator() {
   };
 
   const generateZipBundle = async () => {
-    if (exporting || !installation) return;
+    if (exporting || !installation || monogramIssue) return;
     if (sourceMode === 'logo' && !logo) {
       setErrorMsg('Upload a logo image or switch to Text Icon mode.');
       return;
@@ -387,17 +411,21 @@ export function FaviconGenerator() {
             <div className="tool-panel tool-grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="fav-chars" className="text-sm font-medium block mb-1.5">
-                  Monogram (1–2 chars)
+                  Monogram
                 </label>
                 <input
                   id="fav-chars"
                   type="text"
-                  maxLength={2}
+                  aria-describedby="fav-monogram-help"
+                  aria-invalid={Boolean(monogramIssue)}
                   value={monogram}
                   onChange={(e) => setMonogram(e.target.value)}
                   className="tool-input font-mono"
                   data-testid="favicon-monogram-input"
                 />
+                <p id="fav-monogram-help" className="mt-1 text-xs">
+                  {monogramIssue || 'Use one or two initials or symbols. The preview uses the first two whole characters.'}
+                </p>
               </div>
               <div>
                 <label htmlFor="fav-text-color" className="text-sm font-medium block mb-1.5">
@@ -550,7 +578,7 @@ export function FaviconGenerator() {
 
             <button
               type="button"
-              disabled={exporting || !installation}
+              disabled={exporting || !installation || Boolean(monogramIssue)}
               onClick={() => void generateZipBundle()}
               className="tool-btn tool-btn--primary w-full"
               data-testid="favicon-download-zip"

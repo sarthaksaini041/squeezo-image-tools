@@ -70,7 +70,7 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP', 'AVIF', 'HEIC', 'HEIF', 'GIF', 'BMP'],
     outputFormats: ['Auto (keeps transparency)', 'JPG', 'WebP', 'PNG'],
     howItWorks: [
-      'Online forms, job portals and exam applications often reject photos that are larger than a fixed size, such as 50 KB. This tool finds the highest quality that still fits under your limit, so you do not have to guess a quality setting.',
+      'Online forms, job portals and exam applications often reject photos that are larger than a fixed size, such as 50 KB. This tool tries different quality settings for your target. Check the result against the byte limit before uploading.',
       'It first tries to keep the original width and height. If the image cannot fit without looking blocky, it asks before compressing harder, and it can shrink the dimensions slightly when resizing is allowed.',
       'Each result shows the exact final size next to the file name, and you can compare the result with the original before downloading.',
     ],
@@ -80,7 +80,7 @@ export const TOOLS: ToolDefinition[] = [
       'Add one or more images. Check the size shown next to each file, preview it, then download one image or a ZIP.',
     ],
     technicalNotes: [
-      'Some portals count 1 KB as 1,000 bytes instead of 1,024. If a 50 KB file is rejected, try 48 KB.',
+      'If your form specifies 50,000 bytes, enter 50 KB and turn on Use strict form limit under Compression options. A 50 KB target then means 50,000 bytes instead of 51,200. Check any separate format and dimension rules too.',
       'If the form also has a minimum size, Increase image size can pad a small JPG. Select the same KB unit in both tools.',
       'Large phone photos (4000 × 3000 pixels) usually need to be resized to reach 20 KB. Check the form for required pixel dimensions first.',
     ],
