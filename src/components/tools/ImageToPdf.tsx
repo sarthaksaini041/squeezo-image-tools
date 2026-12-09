@@ -76,6 +76,8 @@ function pageGeometry(imageWidth: number, imageHeight: number, layout: PdfLayout
     height = landscape ? Math.min(base.width, base.height) : Math.max(base.width, base.height);
   }
   if (Math.max(width, height) > MAX_PAGE_PT) throw new Error('A page is too large for the PDF. Increase Fit resolution or reduce the page size.');
+  // Acrobat's documented default-user-space minimum is 3 pt on both axes.
+  if (Math.min(width, height) < 3) throw new Error('A PDF page would be shorter than 3 points on one side. Add a margin, lower Fit resolution or choose a standard page size.');
   const innerWidth = width - 2 * margin;
   const innerHeight = height - 2 * margin;
   if (innerWidth <= 0 || innerHeight <= 0) throw new Error('Margins leave no room for the image. Choose a smaller margin or a larger page.');
