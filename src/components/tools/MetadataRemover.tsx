@@ -45,6 +45,7 @@ export function MetadataRemover() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editorReady, setEditorReady] = useState(false);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleLoaded, setSampleLoaded] = useState(false);
   const uploadControl = useRef<HTMLDivElement>(null);
@@ -56,6 +57,8 @@ export function MetadataRemover() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => setEditorReady(true), []);
 
   const current = auditedFiles.find((f) => f.id === selectedId) || auditedFiles[0] || null;
 
@@ -120,7 +123,7 @@ export function MetadataRemover() {
   };
 
   const loadSample = async () => {
-    if (sampleLoading || loading || auditedFiles.length) return;
+    if (!editorReady || sampleLoading || loading || auditedFiles.length) return;
     setSampleLoading(true);
     setErrorMsg(null);
     try {
@@ -244,10 +247,11 @@ export function MetadataRemover() {
           <button
             type="button"
             className="tool-btn tool-btn--secondary tool-btn--sm"
-            aria-disabled={loading || sampleLoading || auditedFiles.length > 0}
+            disabled={!editorReady}
+            aria-disabled={!editorReady || loading || sampleLoading || auditedFiles.length > 0}
             onClick={() => void loadSample()}
           >
-            {sampleLoading ? 'Loading sample…' : sampleLoaded ? 'Sample loaded' : 'Try a sample image'}
+            {!editorReady ? 'Loading editor…' : sampleLoading ? 'Loading sample…' : sampleLoaded ? 'Sample loaded' : 'Try a sample image'}
           </button>
           <p className="editor-hint">{sampleLoaded
             ? 'This sample has a fictional location and comment. Clear it to choose your own image.'
