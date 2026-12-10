@@ -11,6 +11,7 @@ interface Adjust {
   grayscale: boolean;
   sepia: boolean;
   invert: boolean;
+  threshold?: number;
 }
 
 const NEUTRAL: Adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grayscale: false, sepia: false, invert: false };
@@ -19,6 +20,7 @@ const PRESETS: Array<{ id: string; label: string; adjust: Adjust }> = [
   { id: 'original', label: 'Original', adjust: NEUTRAL },
   { id: 'bw', label: 'Black & white', adjust: { ...NEUTRAL, grayscale: true } },
   { id: 'bw-contrast', label: 'B&W high contrast', adjust: { ...NEUTRAL, grayscale: true, contrast: 35 } },
+  { id: 'threshold', label: 'Pure black & white', adjust: { ...NEUTRAL, threshold: 128 } },
   { id: 'sepia', label: 'Sepia', adjust: { ...NEUTRAL, sepia: true } },
   { id: 'vintage', label: 'Vintage', adjust: { ...NEUTRAL, sepia: true, contrast: -12, brightness: 6, saturation: -20 } },
   { id: 'vivid', label: 'Vivid', adjust: { ...NEUTRAL, saturation: 40, contrast: 12 } },
@@ -49,6 +51,11 @@ export function applyAdjustments(src: HTMLCanvasElement, a: Adjust) {
 
   for (let i = 0; i < d.length; i += 4) {
     let r = d[i], g = d[i + 1], bl = d[i + 2];
+    if (a.threshold !== undefined) {
+      const value = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * bl) >= a.threshold ? 255 : 0;
+      d[i] = d[i + 1] = d[i + 2] = value;
+      continue;
+    }
     if (a.grayscale || a.sepia) {
       const y = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
       if (a.sepia) { r = y * 1.07 + 20; g = y * 0.95 + 8; bl = y * 0.78; } else { r = g = bl = Math.round(y); }
@@ -94,7 +101,7 @@ export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string 
     <ImageEditorShell
       tool="photo-filters"
       example={{ label: "Try a sample", create: makeFilterExample }}
-      suffix={adjust.grayscale ? '-bw' : '-edited'}
+      suffix={adjust.threshold !== undefined ? '-pure-bw' : adjust.grayscale ? '-bw' : '-edited'}
       render={({ canvas }: SourceImage) => applyAdjustments(canvas, adjust)}
       settingsKey={JSON.stringify(adjust)}
       controls={
@@ -110,12 +117,21 @@ export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string 
               ))}
             </div>
           </div>
-          <RangeField id="f-brightness" label="Brightness" value={adjust.brightness} min={-100} max={100} onChange={(v) => update({ brightness: v })} />
-          <RangeField id="f-contrast" label="Contrast" value={adjust.contrast} min={-100} max={100} onChange={(v) => update({ contrast: v })} />
-          {!adjust.grayscale && !adjust.sepia && (
-            <RangeField id="f-saturation" label="Saturation" value={adjust.saturation} min={-100} max={100} onChange={(v) => update({ saturation: v })} />
+          {adjust.threshold !== undefined ? (
+            <>
+              <RangeField id="f-threshold" label="Black/white cutoff" value={adjust.threshold} min={0} max={255} onChange={(v) => setAdjust((prev) => ({ ...prev, threshold: v }))} />
+              <p className="editor-hint">Raise the cutoff for more black. Save as PNG to keep exact black and white pixels and transparency.</p>
+            </>
+          ) : (
+            <>
+              <RangeField id="f-brightness" label="Brightness" value={adjust.brightness} min={-100} max={100} onChange={(v) => update({ brightness: v })} />
+              <RangeField id="f-contrast" label="Contrast" value={adjust.contrast} min={-100} max={100} onChange={(v) => update({ contrast: v })} />
+              {!adjust.grayscale && !adjust.sepia && (
+                <RangeField id="f-saturation" label="Saturation" value={adjust.saturation} min={-100} max={100} onChange={(v) => update({ saturation: v })} />
+              )}
+              <RangeField id="f-warmth" label="Warmth" value={adjust.warmth} min={-100} max={100} onChange={(v) => update({ warmth: v })} />
+            </>
           )}
-          <RangeField id="f-warmth" label="Warmth" value={adjust.warmth} min={-100} max={100} onChange={(v) => update({ warmth: v })} />
         </>
       }
     />

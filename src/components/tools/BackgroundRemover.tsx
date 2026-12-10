@@ -52,6 +52,8 @@ export function BackgroundRemover() {
   const transferRef = useRef(false);
   const sampleRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const [sampleReady, setSampleReady] = useState(false);
+  useEffect(() => { setSampleReady(true); }, []);
   const sampleButtonRef = useRef<HTMLButtonElement>(null);
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const removalFocus = useRef<{ nextId?: string } | null>(null);
@@ -349,8 +351,8 @@ export function BackgroundRemover() {
                 </div>
               </figure>
             </div>
-            <button type="button" ref={sampleButtonRef} disabled={loadingSample} className="tool-btn tool-btn--secondary" onClick={() => void trySample()}>
-              {loadingSample ? 'Opening sample…' : 'Try a sample'}
+            <button type="button" ref={sampleButtonRef} disabled={!sampleReady || loadingSample} aria-busy={!sampleReady || loadingSample} className="tool-btn tool-btn--secondary" onClick={() => void trySample()}>
+              {!sampleReady ? 'Loading editor…' : loadingSample ? 'Opening sample…' : 'Try a sample'}
             </button>
           </div>
         )}

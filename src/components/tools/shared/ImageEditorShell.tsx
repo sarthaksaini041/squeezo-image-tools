@@ -212,6 +212,9 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
   const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [format, setFormat] = useState<EditorFormat | null>(null);
+  const [sampleReady, setSampleReady] = useState(false);
+  const hasExample = Boolean(example);
+  useEffect(() => { if (hasExample) setSampleReady(true); }, [hasExample]);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
@@ -289,9 +292,9 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
   if (!active) return (
     <>
       <EditorDropZone multiple={multiple} busy={busy} error={error} onFiles={onFiles} />
-      {example && <button ref={exampleButton} type="button" className="tool-btn tool-btn--secondary mt-3" disabled={busy} onClick={() => {
+      {example && <button ref={exampleButton} type="button" className="tool-btn tool-btn--secondary mt-3" disabled={!sampleReady || busy} aria-busy={!sampleReady} onClick={() => {
         const img = example.create(); sampleFocus.current = 'editor'; setImages([img]); setActiveId(img.id); setError(null);
-      }}>{example.label}</button>}
+      }}>{sampleReady ? example.label : 'Loading editor…'}</button>}
     </>
   );
 
