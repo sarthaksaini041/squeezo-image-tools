@@ -200,20 +200,34 @@ interface ShellProps {
   settingsKey: string;
   multiple?: boolean;
   allowTransparent?: boolean;
+  example?: { label: string; create: () => SourceImage };
+  dimensions?: (width: number, height: number) => { width: number; height: number };
 }
 
 /**
  * The shared layout for single-step image editors: pick images, adjust settings
  * with a live preview, then download one image or all of them as a ZIP.
  */
-export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true }: ShellProps) {
-  const { images, add, remove, clear, busy, error, setError } = useSourceImages(tool);
+export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, dimensions }: ShellProps) {
+  const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [format, setFormat] = useState<EditorFormat | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
+  const editorPanel = useRef<HTMLDivElement>(null);
+  const exampleButton = useRef<HTMLButtonElement>(null);
+  const sampleFocus = useRef<'editor' | 'example' | null>(null);
   const active = images.find((img) => img.id === activeId) ?? images[0] ?? null;
+  useEffect(() => {
+    if (sampleFocus.current === 'editor' && active) {
+      editorPanel.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      sampleFocus.current = null;
+    } else if (sampleFocus.current === 'example' && !active) {
+      exampleButton.current?.focus();
+      sampleFocus.current = null;
+    }
+  }, [active]);
   const outFormat: EditorFormat = format ?? (active ? defaultFormatFor(active.format) : 'jpeg');
 
   // Preview on a downscaled copy so sliders stay responsive; downloads use full resolution.
@@ -225,9 +239,10 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
   }, [previewSource, settingsKey]);
   const fullSize = React.useMemo(() => {
     if (!active || !preview || !previewSource) return null;
+    if (dimensions) return dimensions(active.canvas.width, active.canvas.height);
     const scale = active.canvas.width / previewSource.canvas.width;
     return { width: Math.round(preview.width * scale), height: Math.round(preview.height * scale) };
-  }, [active, preview, previewSource]);
+  }, [active, preview, previewSource, dimensions]);
 
   useEffect(() => { setDone(null); }, [settingsKey, outFormat]);
 
@@ -271,7 +286,14 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
     }
   };
 
-  if (!active) return <EditorDropZone multiple={multiple} busy={busy} error={error} onFiles={onFiles} />;
+  if (!active) return (
+    <>
+      <EditorDropZone multiple={multiple} busy={busy} error={error} onFiles={onFiles} />
+      {example && <button ref={exampleButton} type="button" className="tool-btn tool-btn--secondary mt-3" disabled={busy} onClick={() => {
+        const img = example.create(); sampleFocus.current = 'editor'; setImages([img]); setActiveId(img.id); setError(null);
+      }}>{example.label}</button>}
+    </>
+  );
 
   return (
     <div className="editor">
@@ -299,7 +321,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
           {fullSize && <p className="editor-meta font-mono">{fullSize.width} × {fullSize.height} px</p>}
         </div>
 
-        <div className="editor-panel">
+        <div className="editor-panel" ref={editorPanel}>
           {controls}
           <div className="editor-field">
             <label htmlFor={`${tool}-format`}>Save as</label>
@@ -324,7 +346,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
                 <DropZone compact accept="image/*,.heic,.heif" allowedFormats={EDITOR_INPUTS} formatHint={EDITOR_INPUT_HINT}
                   disabled={busy} onFilesAccepted={(files, formats) => void add(files, formats)} />
               )}
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setActiveId(null); setFormat(null); setDone(null); }}>
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { if (example) sampleFocus.current = 'example'; clear(); setActiveId(null); setFormat(null); setDone(null); }}>
                 Start over
               </button>
           </div>

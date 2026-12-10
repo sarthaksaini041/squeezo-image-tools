@@ -4,6 +4,22 @@ import { useState } from 'react';
 import { FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw } from 'lucide-react';
 import { ImageEditorShell, RangeField, makeCanvas, type SourceImage } from './shared/ImageEditorShell';
 
+function bounds(width: number, height: number, degrees: number) {
+  if (degrees % 180 === 0) return { width, height };
+  if (degrees % 90 === 0) return { width: height, height: width };
+  const radians = degrees * Math.PI / 180;
+  const sin = Math.abs(Math.sin(radians)), cos = Math.abs(Math.cos(radians));
+  return { width: Math.ceil(width * cos + height * sin), height: Math.ceil(width * sin + height * cos) };
+}
+
+function horizonSample(): SourceImage {
+  const canvas = makeCanvas(240, 140), ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e0f2fe'; ctx.fillRect(0, 0, 240, 140);
+  ctx.fillStyle = '#166534'; ctx.beginPath(); ctx.moveTo(0, 48); ctx.lineTo(240, 72);
+  ctx.lineTo(240, 140); ctx.lineTo(0, 140); ctx.closePath(); ctx.fill();
+  return { id: 'tilted-horizon-sample', name: 'tilted-horizon.png', format: 'png', canvas };
+}
+
 export function RotateImage() {
   const [quarter, setQuarter] = useState(0); // 0..3, multiples of 90°
   const [angle, setAngle] = useState(0); // fine angle, -45..45
@@ -11,14 +27,16 @@ export function RotateImage() {
   const [flipV, setFlipV] = useState(false);
   const [fill, setFill] = useState<'transparent' | 'white' | 'black'>('transparent');
 
+  const [run, setRun] = useState('');
+  const [drop, setDrop] = useState('');
+  const validPx = (s: string) => /^[+-]?\d{1,7}$/.test(s);
+  const valid = validPx(run) && Number(run) > 0 && validPx(drop) && Math.abs(Number(drop)) <= Number(run);
+  const correction = valid ? Math.round((-Math.atan2(Number(drop), Number(run)) * 180 / Math.PI) * 2) / 2 : null;
   const totalDeg = quarter * 90 + angle;
 
   const render = ({ canvas: src }: SourceImage) => {
     const rad = (totalDeg * Math.PI) / 180;
-    const sin = Math.abs(Math.sin(rad));
-    const cos = Math.abs(Math.cos(rad));
-    const w = Math.round(src.width * cos + src.height * sin);
-    const h = Math.round(src.width * sin + src.height * cos);
+    const { width: w, height: h } = bounds(src.width, src.height, totalDeg);
     const out = makeCanvas(w, h);
     const ctx = out.getContext('2d')!;
     if (fill !== 'transparent') { ctx.fillStyle = fill; ctx.fillRect(0, 0, w, h); }
@@ -34,6 +52,8 @@ export function RotateImage() {
     <ImageEditorShell
       tool="rotate-image"
       suffix="-rotated"
+      example={{ label: 'Try the tilted horizon sample', create: horizonSample }}
+      dimensions={(w, h) => bounds(w, h, totalDeg)}
       render={render}
       settingsKey={`${quarter}|${angle}|${flipH}|${flipV}|${fill}`}
       controls={
@@ -56,6 +76,16 @@ export function RotateImage() {
             </div>
           </div>
           <RangeField id="rotate-angle" label="Straighten" value={angle} min={-45} max={45} step={0.5} unit="°" onChange={setAngle} />
+          <details className="editor-field">
+            <summary>Level a measured horizon</summary>
+            <p className="editor-hint">On the original upright image, measure from left to right along a line that should be horizontal. A lower right endpoint is a positive drop; a higher right endpoint is negative. For the sample, use 160 px across and +16 px down. Applying sets rotation from the original and turns off flips.</p>
+            <label>Distance across (px)<input type="text" inputMode="numeric" className="tool-input w-full" value={run} onChange={e => setRun(e.target.value)} /></label>
+            <label>Drop (px; negative if it rises)<input type="text" className="tool-input w-full" value={drop} onChange={e => setDrop(e.target.value)} /></label>
+            <p role="status" className="editor-hint">{correction === null ? 'Enter whole pixels: a positive distance across and a drop no greater in magnitude than that distance (up to 45°).' : correction === 0 ? 'No correction at the nearest half degree.' : `Correction: ${Math.abs(correction)}° ${correction < 0 ? 'counterclockwise' : 'clockwise'} (nearest half degree).`}</p>
+            <button type="button" className="tool-btn tool-btn--secondary" disabled={correction === null} onClick={() => {
+              if (correction !== null) { setQuarter(0); setFlipH(false); setFlipV(false); setAngle(correction); }
+            }}>Apply correction</button>
+          </details>
           {angle % 90 !== 0 && (
             <div className="editor-field">
               <span className="editor-field__label">Corners</span>
