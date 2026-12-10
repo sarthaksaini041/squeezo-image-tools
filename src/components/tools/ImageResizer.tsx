@@ -329,14 +329,16 @@ export function ImageResizer() {
             </label>
             <Select
               id="resize-fmt"
+              aria-describedby={outputFormat === 'original' ? 'resize-format-note' : undefined}
               value={outputFormat}
               onChange={(e) => setOutputFormat(e.target.value as 'original' | OutputFormat)}
             >
-              <option value="original">Keep original</option>
+              <option value="original">Match input when possible</option>
               <option value="jpeg">JPG</option>
               <option value="png">PNG</option>
               <option value="webp">WebP</option>
             </Select>
+            {outputFormat === 'original' && <p id="resize-format-note" className="text-xs">JPG, PNG and WebP keep their format. GIF becomes a still PNG; BMP becomes JPG.</p>}
           </div>
 
           <div>
@@ -429,7 +431,7 @@ export function ImageResizer() {
         </div>
       </div>
 
-      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} />}
+      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setBaseAspect(w / h); }} />}
 
       <DropZone
         accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"

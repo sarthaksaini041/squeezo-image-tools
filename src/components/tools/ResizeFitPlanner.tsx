@@ -7,11 +7,28 @@ function dimension(value: string) {
   const n = Number(value);
   return n <= 16384 ? n : null;
 }
-export function ResizeFitPlanner({ width, height, preventUpscale }: { width: number; height: number; preventUpscale: boolean }) {
+// Match the long edge to the largest whole-pixel pair that fits the cap.
+function budgetBox(w: number, h: number, raw: string) {
+  if (!/^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,6})?$/.test(raw)) return null;
+  const [whole, decimal = ''] = raw.split('.');
+  const cap = Number(whole) * 1_000_000 + Number(decimal.padEnd(6, '0'));
+  if (cap < 1 || cap > MAX_PIXELS) return null;
+  const long = Math.max(w, h), short = Math.min(w, h);
+  const other = (n: number) => Math.max(1, Math.round(n * short / long));
+  let lo = 1, hi = long;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (mid * other(mid) <= cap) lo = mid; else hi = mid - 1;
+  }
+  return w >= h ? [lo, other(lo)] : [other(lo), lo];
+}
+export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }: { width: number; height: number; preventUpscale: boolean; applyBudget: (w: number, h: number) => void }) {
   const [sw, setSw] = useState('1200');
   const [sh, setSh] = useState('800');
+  const [mp, setMp] = useState('1');
   const w = dimension(sw);
   const h = dimension(sh);
+  const planned = w !== null && h !== null && w * h <= MAX_PIXELS ? budgetBox(w, h, mp) : null;
   const results = (() => {
     if (w === null || h === null || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 16384 || height > 16384) return null;
     if (w * h > MAX_PIXELS) return null;
@@ -46,6 +63,15 @@ export function ResizeFitPlanner({ width, height, preventUpscale }: { width: num
           <ul className="mt-2 space-y-2">{results.map(([mode, rw, rh, note]) => <li key={mode}><strong>{mode}: {rw} × {rh} px.</strong> {note}</li>)}</ul>
         </> : <p>{w !== null && h !== null && w * h > MAX_PIXELS ? 'The original image must be 50 megapixels or smaller.' : 'Use whole numbers from 1 to 16,384 for all original and target dimensions.'}</p>}
       </div>
+      <details className="mt-4">
+        <summary className="cursor-pointer font-medium">Find dimensions for a megapixel limit</summary>
+        <p className="mt-2 text-sm">Use the original dimensions above. One megapixel is 1,000,000 pixels; this limit does not predict file size in KB.</p>
+        <label className="mt-2 block text-sm">Maximum megapixels (MP)
+          <input className="tool-input mt-1" type="text" inputMode="decimal" value={mp} onChange={e => setMp(e.target.value)} />
+        </label>
+        <p role="status" className="mt-2 text-sm">{planned ? <><strong>{planned[0]} × {planned[1]} px</strong> ({(planned[0] * planned[1]).toLocaleString('en-US')} pixels). {planned[0] === w && planned[1] === h ? 'The original is already within the limit.' : 'Rounded to whole pixels without enlarging the original.'}</> : 'Enter valid original dimensions (up to 50 MP) and a limit from 0.000001 to 50 MP, with up to six decimal places.'}</p>
+        {planned && <button type="button" className="tool-chip mt-2" onClick={() => applyBudget(planned[0], planned[1])}>Use these dimensions with Contain</button>}
+      </details>
     </details>
   );
 }
