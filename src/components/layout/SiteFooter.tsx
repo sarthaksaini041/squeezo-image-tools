@@ -8,7 +8,7 @@ export function SiteFooter() {
       <div className="wrap">
         <div className="site-footer__grid">
           <div className="site-footer__identity">
-            <Link className="site-brand" href="/">
+            <Link className="site-brand" href="/" prefetch={false}>
               <img className="site-logo" src="/squeezo-logo.png" width={32} height={32} alt="" />
               {SITE_NAME}
             </Link>
@@ -30,12 +30,12 @@ export function SiteFooter() {
         <div className="site-footer__base">
           <small>© {new Date().getFullYear()} {SITE_NAME}</small>
           <nav aria-label="Site">
-            <Link href={TOOLS_PATH}>All tools</Link>
-            <Link href={FORM_IMAGE_GUIDE_PATH}>Photo upload guide</Link>
-            <Link href="/about/">About</Link>
-            <Link href="/contact/">Contact</Link>
-            <Link href="/privacy/">Privacy</Link>
-            <Link href="/terms/">Terms</Link>
+            <Link href={TOOLS_PATH} prefetch={false}>All tools</Link>
+            <Link href={FORM_IMAGE_GUIDE_PATH} prefetch={false}>Photo upload guide</Link>
+            <Link href="/about/" prefetch={false}>About</Link>
+            <Link href="/contact/" prefetch={false}>Contact</Link>
+            <Link href="/privacy/" prefetch={false}>Privacy</Link>
+            <Link href="/terms/" prefetch={false}>Terms</Link>
           </nav>
         </div>
       </div>

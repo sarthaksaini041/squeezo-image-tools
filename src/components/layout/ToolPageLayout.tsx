@@ -85,7 +85,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
               {breadcrumbs.map(({ name, path }, index) => (
                 <React.Fragment key={path}>
                   {index > 0 && <span aria-hidden="true">/</span>}
-                  {path === tool.route ? <span aria-current="page">{name}</span> : <Link href={path}>{name}</Link>}
+                  {path === tool.route ? <span aria-current="page">{name}</span> : <Link href={path} prefetch={false}>{name}</Link>}
                 </React.Fragment>
               ))}
             </nav>
@@ -166,7 +166,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
                 </div>
                 {category && (
                   <p className="tool-more">
-                    <Link className="link" href={TOOLS_PATH}>See all {TOOLS.length} image tools</Link>
+                    <Link className="link" href={TOOLS_PATH} prefetch={false}>See all {TOOLS.length} image tools</Link>
                   </p>
                 )}
               </section>
