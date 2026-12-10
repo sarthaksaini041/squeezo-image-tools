@@ -1101,9 +1101,9 @@ export const TOOLS: ToolDefinition[] = [
     category: 'effects',
     seoTitle: 'Black and White Photo Converter & Photo Filters Online Free | Squeezo',
     seoDescription:
-      'Convert a photo to black and white, sepia or vintage in one click, and adjust brightness, contrast, saturation and warmth. Free photo filters that run in your browser.',
+      'Convert a photo to grayscale or pure black and white with an adjustable cutoff. Preview the result and save as PNG. Free, with no upload.',
     h1: 'Black and white photo converter and filters',
-    intro: 'Turn any picture black and white or apply a quick filter, then fine-tune brightness and contrast.',
+    intro: 'Keep shades of gray, or use a cutoff for pure black and white. Includes sepia and other filters.',
     keywords: [
       'black and white photo', 'convert image to black and white', 'grayscale image', 'sepia filter',
       'photo filters online', 'brighten photo', 'increase contrast', 'vintage filter', 'invert image colors', 'photo editor',
@@ -1116,11 +1116,11 @@ export const TOOLS: ToolDefinition[] = [
     ],
     steps: ['Add one or more photos.', 'Choose a filter and adjust the sliders until the preview looks right.', 'Download the photo, or all of them as a ZIP.'],
     technicalNotes: [
-      'For a scanned document or signature, B&W high contrast makes the paper whiter and the ink darker.',
-      'Saving as PNG keeps transparent areas; JPG fills them with white.',
+      'For faint ink, try B&W high contrast first. If you need exactly black and white, choose Pure black & white and raise the cutoff if strokes disappear, or lower it if paper specks remain.',
+      'Choose PNG to preserve transparency and exact black and white pixel values. JPG fills transparent areas with white and lossy compression can introduce gray pixels.',
     ],
     faqs: [
-      { question: 'Is grayscale the same as black and white?', answer: 'Yes, in everyday use. Grayscale keeps every shade from black to white; it is what most people mean by a black and white photo.' },
+      { question: 'Is grayscale the same as black and white?', answer: 'Not quite. Grayscale keeps intermediate shades. Pure black & white uses a brightness cutoff: pixels meeting the cutoff become white and darker ones become black. Neither mode removes transparency when saved as PNG.' },
       { question: 'Can I brighten a dark photo?', answer: 'Yes. Start with Original and raise Brightness, then add a little Contrast so the photo does not look washed out.' },
       PRIVACY_FAQ,
     ],

@@ -302,6 +302,8 @@ export function BackgroundRemover() {
       const index = images.findIndex((image) => image.id === id);
       removalFocus.current = { nextId: (remaining[index] ?? remaining[index - 1])?.id };
     }
+    // Reuse the inference session between images, but release it when the user clears the workspace.
+    if (remaining.length === 0) terminateWorker();
     setImages(remaining);
     if (id === selectedId) setSelectedId(remaining.find((image) => image.status === 'ready')?.id ?? null);
   }
