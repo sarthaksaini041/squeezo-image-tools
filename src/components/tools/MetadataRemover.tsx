@@ -48,6 +48,7 @@ export function MetadataRemover() {
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleLoaded, setSampleLoaded] = useState(false);
   const uploadControl = useRef<HTMLDivElement>(null);
+  const optionsBeforeSample = useRef<MetadataStripOptions | null>(null);
 
   useEffect(() => {
     return () => {
@@ -92,7 +93,10 @@ export function MetadataRemover() {
 
       setAuditedFiles((prev) => [...prev, ...nextEntries]);
       if (nextEntries[0]) {
-        if (sample) setSampleLoaded(true);
+        if (sample) {
+          optionsBeforeSample.current = options;
+          setSampleLoaded(true);
+        }
         setSelectedId((cur) => cur || nextEntries[0].id);
       }
     } catch (err) {
@@ -108,7 +112,11 @@ export function MetadataRemover() {
     setSelectedId(null);
     setSampleLoaded(false);
     setErrorMsg(null);
-    uploadControl.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (optionsBeforeSample.current) {
+      setOptions(optionsBeforeSample.current);
+      optionsBeforeSample.current = null;
+    }
+    requestAnimationFrame(() => uploadControl.current?.querySelector<HTMLButtonElement>('button')?.focus());
   };
 
   const loadSample = async () => {
@@ -215,7 +223,7 @@ export function MetadataRemover() {
           multiple
           allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
           formatHint="JPG, PNG, WebP, HEIC/HEIF (single or batch upload)"
-          disabled={loading || sampleLoading}
+          disabled={loading || sampleLoading || sampleLoaded}
           onFilesAccepted={(files) => void inspectFiles(files)}
         />
       </div>
@@ -241,7 +249,9 @@ export function MetadataRemover() {
           >
             {sampleLoading ? 'Loading sample…' : sampleLoaded ? 'Sample loaded' : 'Try a sample image'}
           </button>
-          <p className="editor-hint">A generated picture with a fictional location and comment. No personal photo needed.</p>
+          <p className="editor-hint">{sampleLoaded
+            ? 'This sample has a fictional location and comment. Clear it to choose your own image.'
+            : 'A generated picture with a fictional location and comment. No personal photo needed.'}</p>
         </div>
       )}
 
