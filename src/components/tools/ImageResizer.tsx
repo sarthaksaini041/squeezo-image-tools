@@ -1,5 +1,6 @@
 'use client';
 
+import { ResizeFitPlanner } from './ResizeFitPlanner';
 import { Select, Checkbox } from '@/components/ui';
 
 import React, { useCallback, useRef, useState } from 'react';
@@ -343,9 +344,11 @@ export function ImageResizer() {
               <label htmlFor="resize-q" style={{ color: 'var(--ink)' }}>
                 Quality
               </label>
-              <span className="font-mono">{quality}%</span>
+              <span className="font-mono">{outputFormat === 'png' ? 'Lossless' : quality + '%'}</span>
             </div>
             <input
+              disabled={outputFormat === 'png'}
+              aria-describedby="resize-quality-help"
               id="resize-q"
               type="range"
               min={10}
@@ -354,6 +357,7 @@ export function ImageResizer() {
               onChange={(e) => setQuality(Number(e.target.value))}
               className="w-full"
             />
+            <p id="resize-quality-help" className="text-xs">{outputFormat === 'png' ? 'PNG uses lossless encoding; the quality slider has no effect.' : 'Encoding quality applies to JPG and WebP output only.'}</p>
           </div>
         </div>
 
@@ -424,6 +428,8 @@ export function ImageResizer() {
           )}
         </div>
       </div>
+
+      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} />}
 
       <DropZone
         accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
