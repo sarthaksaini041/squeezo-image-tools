@@ -311,8 +311,9 @@ export const TOOLS: ToolDefinition[] = [
       'bulk image resizer', 'resize image for instagram',
     ],
     supportedInputs: ['JPG', 'PNG', 'WebP', 'GIF', 'BMP'],
-    outputFormats: ['Same as original', 'JPG', 'PNG', 'WebP'],
+    outputFormats: ['JPG', 'PNG', 'WebP'],
     howItWorks: [
+      'With the default format, JPG, PNG and WebP keep their format; GIF becomes a still PNG and BMP becomes JPG.',
       'Resizing changes the number of pixels in an image. Use it when a form or website asks for exact dimensions, such as 200 × 230 pixels, or to make large photos lighter before sharing.',
       'Keep the proportions locked to avoid stretching. If you need an exact shape and the photo has different proportions, choose Cover to crop the edges, or use the Crop tool first to choose which part to keep.',
       'Small images are not enlarged unless you allow it, because enlarging makes photos look soft.',
