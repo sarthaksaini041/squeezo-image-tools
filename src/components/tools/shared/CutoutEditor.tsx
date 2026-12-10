@@ -23,8 +23,9 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [before, setBefore] = useState(false);
   const [mode, setMode] = useState<Stroke['mode']>('erase');
   const [brushSize, setBrushSize] = useState(6);
-  const [source, setSource] = useState<ImageBitmap | null>(null);
+  const [source, setSource] = useState<ImageBitmap | HTMLCanvasElement | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
   const [spotX, setSpotX] = useState(() => String(Math.floor(width / 2)));
   const [spotY, setSpotY] = useState(() => String(Math.floor(height / 2)));
@@ -41,23 +42,71 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   useEffect(() => {
     let cancelled = false;
     let bitmap: ImageBitmap | undefined;
-    void createImageBitmap(file, {
-      imageOrientation: 'from-image',
-      resizeWidth: preview.width,
-      resizeHeight: preview.height,
-      resizeQuality: 'high',
-    }).then((result) => {
-      bitmap = result;
-      if (cancelled) bitmap.close();
-      else setSource(bitmap);
-    }).catch(() => {
-      if (!cancelled) setPreviewFailed(true);
-    });
+    let thumbnail: HTMLCanvasElement | undefined;
+    let image: HTMLImageElement | undefined;
+    let url: string | undefined;
+    function releaseImage() {
+      if (image) {
+        image.onload = image.onerror = null;
+        image.removeAttribute('src');
+        image = undefined;
+      }
+      if (url) URL.revokeObjectURL(url);
+      url = undefined;
+    }
+    setSource(null);
+    setPreviewFailed(false);
+    setEditing(false);
+    async function decode() {
+      try {
+        const result = await createImageBitmap(file, {
+          imageOrientation: 'from-image', resizeWidth: preview.width,
+          resizeHeight: preview.height, resizeQuality: 'high',
+        });
+        if (cancelled) { result.close(); return; }
+        bitmap = result;
+        setSource(result);
+        return;
+      } catch {
+        if (cancelled) return;
+      }
+      // Some mobile decoders support this file but not the resized bitmap overload.
+      // Let the native image decoder apply orientation, then retain only a thumbnail.
+      try {
+        const element = new Image();
+        image = element;
+        element.onload = () => {
+          if (cancelled) return;
+          try {
+            thumbnail = document.createElement('canvas');
+            thumbnail.width = preview.width;
+            thumbnail.height = preview.height;
+            const ctx = thumbnail.getContext('2d');
+            if (!ctx) throw new Error('Preview canvas unavailable');
+            ctx.drawImage(element, 0, 0, preview.width, preview.height);
+            setSource(thumbnail);
+          } catch { setPreviewFailed(true); }
+          finally { releaseImage(); }
+        };
+        element.onerror = () => {
+          if (!cancelled) setPreviewFailed(true);
+          releaseImage();
+        };
+        url = URL.createObjectURL(file);
+        element.src = url;
+      } catch {
+        releaseImage();
+        if (!cancelled) setPreviewFailed(true);
+      }
+    }
+    void decode();
     return () => {
       cancelled = true;
       bitmap?.close();
+      releaseImage();
+      if (thumbnail) thumbnail.width = thumbnail.height = 0;
     };
-  }, [file, preview.width, preview.height]);
+  }, [file, preview.width, preview.height, attempt]);
 
   function paint() {
     const output = stage.current;
@@ -105,10 +154,10 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-chip" aria-pressed={!before}
             onClick={() => setBefore(false)}>Cutout</button>
           <button type="button" className="tool-chip" aria-pressed={before}
-            onClick={() => setBefore(true)}>Original</button>
+            onClick={() => { setEditing(false); setBefore(true); }}>Original</button>
         </div>
       </div>
-      <div className="cutout-stage tool-checkerboard">
+      <div className="cutout-stage tool-checkerboard" hidden={previewFailed} style={previewFailed ? { display: 'none' } : undefined}>
         <canvas
           ref={stage}
           width={preview.width}
@@ -148,13 +197,18 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           }}
         />
       </div>
-      {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still try downloading the cutout.</p>}
+      {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still download the cutout. <button type="button" className="tool-chip" onClick={() => setAttempt(n => n + 1)}>Retry preview</button></p>}
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;
-        setEditing(open);
+        if (!open) setEditing(false);
         if (open) setBefore(false);
       }}>
         <summary>Refine edges</summary>
+        <button type="button" className="tool-btn tool-btn--secondary" disabled={!source}
+          aria-pressed={editing} onClick={() => { setBefore(false); setEditing(!editing); }}>
+          {editing ? 'Finish brushing' : 'Brush on image'}
+        </button>
+        <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing to scroll on the image again.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
         <div className="cutout-brushes" role="group" aria-label="Retouch brush">
           <button type="button" aria-pressed={mode === 'erase'} className="tool-btn tool-btn--secondary"
             onClick={() => { setMode('erase'); setBefore(false); }}><Eraser size={16} aria-hidden="true" /> Erase</button>
@@ -190,7 +244,6 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             }}>Apply brush spot</button>
           <p role="status" className="text-sm">{px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}</p>
         </details>
-        <p className="text-sm">Drag on the image to touch up the edges. Close this section to scroll over the image again.</p>
       </details>
     </div>
   );
