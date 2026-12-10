@@ -1064,9 +1064,9 @@ export const TOOLS: ToolDefinition[] = [
     shortName: 'Rotate & flip',
     cardSummary: 'Rotate by 90°, straighten a tilted photo, or mirror an image.',
     category: 'edit',
-    seoTitle: 'Rotate Image Online Free (90°, Any Angle, Flip & Mirror) | Squeezo',
+    seoTitle: 'Rotate, Straighten or Flip a Photo Online | Squeezo',
     seoDescription:
-      'Rotate a photo 90° left or right, straighten it by any angle, or flip and mirror it. Works on JPG, PNG, WebP and HEIC, in batches, without uploading your files.',
+      'Rotate a photo 90°, mirror it, or straighten a tilted horizon in half-degree steps. Try the sample or use your own images privately in your browser.',
     h1: 'Rotate, straighten or flip an image',
     intro: 'Turn a sideways photo upright, fix a tilted horizon, or mirror a selfie. Batch rotate many images at once.',
     keywords: [
@@ -1077,10 +1077,11 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['JPG', 'PNG', 'WebP'],
     howItWorks: [
       'Phone photos and scans often come out sideways or upside down, and selfies are mirrored. This tool turns the actual pixels, so the image stays the right way up in every app, form and website, not just on your phone.',
-      'Use Left and Right for 90° turns, Mirror and Flip to reverse the image, and the Straighten slider to fix a slightly tilted horizon or document. Corners created by straightening can be transparent, white or black.',
+      'Use Left or Right for quarter turns, or adjust the Straighten slider in half-degree steps. To level a horizon from measurements, use two points on the original image. Enter their horizontal distance and how far the right point sits below the left (negative if it sits higher). The tool suggests a correction up to 45° in either direction.',
     ],
     steps: ['Add one or more images.', 'Rotate, flip or straighten until the preview looks right.', 'Download the image, or all of them as a ZIP.'],
     technicalNotes: [
+      'Try it without a file: the sample horizon drops 16 pixels over 160 pixels from left to right. Apply the suggested 5.5° counterclockwise correction. Applying a measurement replaces prior rotations and flips; it does not crop away the corners.',
       'The image is drawn upright using its EXIF orientation first, so phone photos are never rotated twice.',
       'Choose PNG or WebP to keep transparent corners after straightening. JPG fills them with white.',
     ],
