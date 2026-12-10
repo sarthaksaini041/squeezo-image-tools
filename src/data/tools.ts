@@ -515,7 +515,7 @@ export const TOOLS: ToolDefinition[] = [
       'Check GPS and the remaining detected tags before downloading.',
     ],
     technicalNotes: [
-      'Many social networks remove location data when you post, but messaging apps that send the original file, and email, usually do not.',
+      'Even after GPS tags are removed, street signs and landmarks can reveal where the photo was taken. Check the image itself before sharing.',
       'Photos that rely on a rotation tag are straightened before the tag is removed, so they stay upright.',
     ],
     faqs: [
@@ -525,7 +525,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'How do I know the location was really removed?',
-        answer: 'After cleaning, Squeezo reads the new file again and shows the remaining tags, so you can see that the GPS data is gone.',
+        answer: 'Look for GPS after in the audit. “No longer detected” means Squeezo found GPS tags before cleaning but not after. “Not detected” means neither scan found GPS tags.',
       },
       PRIVACY_FAQ,
     ],
