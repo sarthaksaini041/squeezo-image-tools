@@ -201,6 +201,9 @@ interface ShellProps {
   multiple?: boolean;
   allowTransparent?: boolean;
   example?: { label: string; create: () => SourceImage };
+  /** Optional upper bound for interactive previews on narrow screens, not downloads. */
+  phonePreviewMaxSide?: number;
+  /** Required for an editor whose output dimensions differ from the input. */
   dimensions?: (width: number, height: number) => { width: number; height: number };
 }
 
@@ -208,10 +211,19 @@ interface ShellProps {
  * The shared layout for single-step image editors: pick images, adjust settings
  * with a live preview, then download one image or all of them as a ZIP.
  */
-export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, dimensions }: ShellProps) {
+export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions }: ShellProps) {
   const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [format, setFormat] = useState<EditorFormat | null>(null);
+  const [isNarrowPreview, setNarrowPreview] = useState(false);
+  useEffect(() => {
+    if (!phonePreviewMaxSide) return;
+    const query = window.matchMedia('(max-width: 600px)');
+    const update = () => setNarrowPreview(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [phonePreviewMaxSide]);
   const [sampleReady, setSampleReady] = useState(false);
   const hasExample = Boolean(example);
   useEffect(() => { if (hasExample) setSampleReady(true); }, [hasExample]);
@@ -234,7 +246,8 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
   const outFormat: EditorFormat = format ?? (active ? defaultFormatFor(active.format) : 'jpeg');
 
   // Preview on a downscaled copy so sliders stay responsive; downloads use full resolution.
-  const previewSource = React.useMemo(() => (active ? downscaleSource(active, PREVIEW_MAX_SIDE) : null), [active]);
+  const previewMaxSide = isNarrowPreview && phonePreviewMaxSide ? phonePreviewMaxSide : PREVIEW_MAX_SIDE;
+  const previewSource = React.useMemo(() => (active ? downscaleSource(active, previewMaxSide) : null), [active, previewMaxSide]);
   const preview = React.useMemo(() => {
     if (!previewSource) return null;
     try { return render(previewSource); } catch { return null; }
@@ -243,8 +256,8 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
   const fullSize = React.useMemo(() => {
     if (!active || !preview || !previewSource) return null;
     if (dimensions) return dimensions(active.canvas.width, active.canvas.height);
-    const scale = active.canvas.width / previewSource.canvas.width;
-    return { width: Math.round(preview.width * scale), height: Math.round(preview.height * scale) };
+    // Resized preview axes round independently and cannot reliably infer export dimensions.
+    return { width: active.canvas.width, height: active.canvas.height };
   }, [active, preview, previewSource, dimensions]);
 
   useEffect(() => { setDone(null); }, [settingsKey, outFormat]);
