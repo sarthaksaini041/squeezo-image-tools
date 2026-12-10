@@ -324,7 +324,8 @@ export function BackgroundRemover() {
         <DropZone
           accept={supportedFormats}
           allowedFormats={allowedFormats}
-          formatHint="JPG, PNG, WebP, AVIF · Up to 8 images"
+          formatHint="JPG, PNG, WebP, AVIF"
+          sizeHint={'8\u00a0images max · 100\u00a0MB/file'}
           compact={images.length > 0}
           maxFiles={Math.max(1, maxBatch - images.length)}
           disabled={running || loadingSample || saving || copying || images.length >= maxBatch}

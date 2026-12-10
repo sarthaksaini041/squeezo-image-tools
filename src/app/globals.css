@@ -1336,6 +1336,13 @@ label:hover > .tool-checkbox:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+.cutout-file-name strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .cutout-file-name span {
   display: block;
   color: var(--muted);
@@ -1385,6 +1392,11 @@ label:hover > .tool-checkbox:not(:disabled) {
 .cutout-start .tool-dropzone {
   min-block-size: clamp(210px, 27vw, 325px);
   padding: clamp(24px, 4vw, 52px) clamp(16px, 2vw, 30px);
+}
+
+.cutout-start .tool-dropzone__hint {
+  text-wrap: balance;
+  line-height: 1.45;
 }
 
 .cutout-example {
