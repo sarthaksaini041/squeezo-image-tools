@@ -60,7 +60,7 @@ async function standardMatte(rgba: Uint8ClampedArray) {
 async function highQualityMatte(rgba: Uint8ClampedArray) {
   post({ type: 'status', message: 'Loading the high-detail model…' });
   const { ort, session: hq } = await getHighQualitySession((percent) => {
-    post({ type: 'status', message: `Downloading the high-detail model (one time)… ${percent}%` });
+    post({ type: 'status', message: `Downloading the high-detail model… ${percent}%` });
   });
   post({ type: 'status', message: 'Finding the subject in high detail…' });
   const tensor = new ort.Tensor('float32', toPlanarTensor(rgba, HQ_SIZE, IMAGENET), [1, 3, HQ_SIZE, HQ_SIZE]);
