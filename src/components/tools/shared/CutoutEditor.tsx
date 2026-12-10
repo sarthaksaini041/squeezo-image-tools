@@ -26,6 +26,11 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [source, setSource] = useState<ImageBitmap | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [spotX, setSpotX] = useState(() => String(Math.floor(width / 2)));
+  const [spotY, setSpotY] = useState(() => String(Math.floor(height / 2)));
+  const pixel = (text: string, length: number) => /^\d{1,8}$/.test(text) && Number(text) < length ? Number(text) : null;
+  const px = pixel(spotX, width);
+  const py = pixel(spotY, height);
   const stage = useRef<HTMLCanvasElement>(null);
   const scratch = useRef<HTMLCanvasElement | null>(null);
   const active = useRef<{ pointer: number; stroke: Stroke; bounds: DOMRect } | null>(null);
@@ -155,15 +160,36 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { setMode('erase'); setBefore(false); }}><Eraser size={16} aria-hidden="true" /> Erase</button>
           <button type="button" aria-pressed={mode === 'restore'} className="tool-btn tool-btn--secondary"
             onClick={() => { setMode('restore'); setBefore(false); }}><Brush size={16} aria-hidden="true" /> Restore</button>
-          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Undo brush stroke" onClick={onUndo}
+          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Undo brush stroke" onClick={() => { setBefore(false); onUndo(); }}
             disabled={!strokes.length}><RotateCcw size={16} aria-hidden="true" /></button>
-          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Redo brush stroke" onClick={onRedo}
+          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Redo brush stroke" onClick={() => { setBefore(false); onRedo(); }}
             disabled={!redo.length}><RotateCw size={16} aria-hidden="true" /></button>
         </div>
         <label className="cutout-brush-size">
           Brush size
           <input type="range" min={1} max={30} value={brushSize} onChange={(event) => setBrushSize(event.target.valueAsNumber)} />
         </label>
+        <details className="mt-3">
+          <summary>Place a brush spot by coordinates</summary>
+          <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and size.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-sm">X pixel (0–{width - 1})
+              <input className="tool-input" type="text" inputMode="numeric" value={spotX}
+                aria-invalid={px === null} onChange={(event) => setSpotX(event.currentTarget.value)} />
+            </label>
+            <label className="text-sm">Y pixel (0–{height - 1})
+              <input className="tool-input" type="text" inputMode="numeric" value={spotY}
+                aria-invalid={py === null} onChange={(event) => setSpotY(event.currentTarget.value)} />
+            </label>
+          </div>
+          <button type="button" className="tool-btn tool-btn--secondary mt-2" disabled={!source || px === null || py === null}
+            onClick={() => {
+              if (px === null || py === null || !source) return;
+              setBefore(false);
+              onStroke({ mode, size: brushSize / 100, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }] });
+            }}>Apply brush spot</button>
+          <p role="status" className="text-sm">{px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}</p>
+        </details>
         <p className="text-sm">Drag on the image to touch up the edges. Close this section to scroll over the image again.</p>
       </details>
     </div>
