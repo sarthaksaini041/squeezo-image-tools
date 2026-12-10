@@ -51,7 +51,8 @@ export function BackgroundRemover() {
   const [quality, setQuality] = useState<Quality>('standard');
   const transferRef = useRef(false);
   const sampleRef = useRef<AbortController | null>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
+  const focusSamplePreview = useRef(false);
   const [sampleReady, setSampleReady] = useState(false);
   useEffect(() => { setSampleReady(true); }, []);
   const sampleButtonRef = useRef<HTMLButtonElement>(null);
@@ -67,6 +68,16 @@ export function BackgroundRemover() {
   const workerRef = useRef<Worker | null>(null);
   const batchRef = useRef<AbortController | null>(null);
   const activeImage = images.find((image) => image.id === selectedId && image.status === 'ready');
+  useEffect(() => {
+    if (!focusSamplePreview.current) return;
+    if (activeImage) {
+      focusSamplePreview.current = false;
+      // Don't steal focus if the person moved elsewhere while the sample ran.
+      if (document.activeElement === document.body) previewRef.current?.focus();
+    } else if (!running && images.length > 0) {
+      focusSamplePreview.current = false;
+    }
+  }, [activeImage, running, images.length]);
   const dimensions = activeImage?.result && cutoutExportDimensions(activeImage.result.width, activeImage.result.height);
   const visibleCopyResult = activeImage && copyResult && copyResult.imageId === activeImage.id &&
     copyResult.strokes === activeImage.strokes && copyResult.background === background ? copyResult : null;
@@ -209,7 +220,7 @@ export function BackgroundRemover() {
     void processImages(incoming);
   }
 
-  async function trySample() {
+  async function trySample(keyboard: boolean) {
     if (sampleRef.current || images.length) return;
     const controller = new AbortController();
     sampleRef.current = controller;
@@ -219,7 +230,11 @@ export function BackgroundRemover() {
       const response = await fetch(original.path, { signal: controller.signal });
       if (!response.ok) throw new Error();
       const blob = await response.blob();
-      if (!controller.signal.aborted) addImages([new File([blob], 'coffee-beans.webp', { type: 'image/webp' })]);
+      if (!controller.signal.aborted) {
+        focusSamplePreview.current = keyboard &&
+          (document.activeElement === document.body || document.activeElement === sampleButtonRef.current);
+        addImages([new File([blob], 'coffee-beans.webp', { type: 'image/webp' })]);
+      }
     } catch {
       if (!controller.signal.aborted) setError('The sample could not load. Try again or choose your own image.');
     } finally {
@@ -238,6 +253,7 @@ export function BackgroundRemover() {
   }
 
   function cancel() {
+    focusSamplePreview.current = false;
     const batch = batchRef.current;
     batchRef.current = null;
     batch?.abort();
@@ -353,7 +369,7 @@ export function BackgroundRemover() {
                 </div>
               </figure>
             </div>
-            <button type="button" ref={sampleButtonRef} disabled={!sampleReady || loadingSample} aria-busy={!sampleReady || loadingSample} className="tool-btn tool-btn--secondary" onClick={() => void trySample()}>
+            <button type="button" ref={sampleButtonRef} disabled={!sampleReady || loadingSample} aria-busy={!sampleReady || loadingSample} className="tool-btn tool-btn--secondary" onClick={(event) => void trySample(event.detail === 0)}>
               {!sampleReady ? 'Loading editor…' : loadingSample ? 'Opening sample…' : 'Try a sample'}
             </button>
           </div>
@@ -367,7 +383,7 @@ export function BackgroundRemover() {
       )}
       {error && <p role="alert" className="tool-alert-error rounded-lg p-3 break-words">{error}</p>}
       {activeImage?.result && (
-        <div className="cutout-result" ref={previewRef}>
+        <section className="cutout-result focus-visible:outline-2 focus-visible:outline-offset-2" ref={previewRef} tabIndex={-1} aria-label="Cutout preview">
           <CutoutEditor
             key={activeImage.id}
             file={activeImage.file}
@@ -430,7 +446,7 @@ export function BackgroundRemover() {
             </div>
             <span role="status" className={visibleCopyResult?.kind === 'error' ? 'text-sm text-amber-800' : visibleCopyResult ? 'text-sm' : 'sr-only'}>{visibleCopyResult?.message}</span>
           </div>
-        </div>
+        </section>
       )}
       {images.length > 0 && (
         <section className="cutout-files" aria-label="Selected images">
