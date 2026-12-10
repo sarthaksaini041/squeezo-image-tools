@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 import { formatBytes, triggerBlobDownload, type DetectedFormat } from '@/lib/image-engine';
 import { trackEvent } from '@/lib/analytics';
@@ -23,18 +23,31 @@ function readAsDataUrl(file: Blob) {
 }
 
 function CopyBlock({ label, value, testId }: { label: string; value: string; testId?: string }) {
+  const output = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
   return (
     <div className="b64-block">
       <div className="b64-block__head">
         <span>{label}</span>
-        <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => {
-          void navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); });
+        <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" aria-label={`Copy ${label}`} onClick={async () => {
+          setCopied(false);
+          setManual(false);
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1400);
+          } catch {
+            output.current?.focus({ preventScroll: true });
+            output.current?.select();
+            setManual(true);
+          }
         }}>
           {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />} {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <textarea className="b64-text font-mono" readOnly value={value} rows={3} aria-label={label} data-testid={testId}
+      {manual && <p className="editor-hint" role="status">Automatic copy isn’t available. The text is selected; use your device’s Copy command.</p>}
+      <textarea ref={output} className="b64-text font-mono" readOnly value={value} rows={3} aria-label={label} data-testid={testId}
         onFocus={(e) => e.currentTarget.select()} />
     </div>
   );
@@ -44,24 +57,45 @@ function Encoder() {
   const [items, setItems] = useState<Encoded[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const onFiles = async (files: File[], formats: DetectedFormat[]) => {
-    setError(null);
-    const out: Encoded[] = [];
-    for (let i = 0; i < files.length; i++) {
-      if (files[i].size > MAX_BASE64_IMAGE_BYTES) { setError(`${files[i].name} is over 10 MB. Base64 is meant for small images such as icons and logos.`); continue; }
-      const mime = MIME[formats[i]] ?? (files[i].type || 'application/octet-stream');
-      const raw = await readAsDataUrl(files[i]);
-      out.push({ name: files[i].name, mime, bytes: files[i].size, dataUrl: `data:${mime};base64,${raw.slice(raw.indexOf(',') + 1)}` });
+  const encoding = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [sampleLoaded, setSampleLoaded] = useState(false);
+
+  const onFiles = async (files: File[], formats: DetectedFormat[], sample = false) => {
+    if (encoding.current) return;
+    encoding.current = true;
+    setBusy(true);
+    try {
+      setError(null);
+      const out: Encoded[] = [];
+      for (let i = 0; i < files.length; i++) {
+        if (files[i].size > MAX_BASE64_IMAGE_BYTES) { setError(`${files[i].name} is over 10 MB. Base64 is meant for small images such as icons and logos.`); continue; }
+        const mime = MIME[formats[i]] ?? (files[i].type || 'application/octet-stream');
+        const raw = await readAsDataUrl(files[i]);
+        out.push({ name: files[i].name, mime, bytes: files[i].size, dataUrl: `data:${mime};base64,${raw.slice(raw.indexOf(',') + 1)}` });
+      }
+      setItems(out);
+      setSampleLoaded(sample && out.length > 0);
+      if (out.length && !sample) trackEvent({ name: 'process_success', tool: 'image-to-base64', count: out.length });
+    } catch {
+      setError('This image could not be read. Try again or choose another image.');
+    } finally {
+      encoding.current = false;
+      setBusy(false);
     }
-    setItems(out);
-    if (out.length) trackEvent({ name: 'process_success', tool: 'image-to-base64', count: out.length });
   };
 
   return (
     <div className="space-y-4">
       <DropZone accept="image/*,.svg" allowedFormats={['jpeg', 'png', 'webp', 'gif', 'avif', 'bmp', 'svg']}
-        formatHint="JPG, PNG, WebP, GIF, SVG, AVIF or BMP" sizeHint="Up to 10 MB" maxFiles={10} compact={items.length > 0} onFilesAccepted={onFiles} />
+        formatHint="JPG, PNG, WebP, GIF, SVG, AVIF or BMP" sizeHint="Up to 10 MB" maxFiles={10} compact={items.length > 0} disabled={busy} onFilesAccepted={onFiles} />
       {error && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">{error}</p>}
+      {(items.length === 0 || sampleLoaded) && <button type="button" aria-disabled={busy || sampleLoaded} className="tool-btn tool-btn--secondary" onClick={() => {
+        if (sampleLoaded || encoding.current) return;
+        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAYAAABWKLW/AAAAMklEQVR4AQEnANj/ACVj6wAlY+v/JWPrAAAlY+v/JWPr/yVj6/8AJWPrACVj6/8lY+sAV8ISByTlCAMAAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
+        const sample = new File([bytes], 'sample-blue-cross.png', { type: 'image/png' });
+        void onFiles([sample], ['png'], true);
+      }}>{sampleLoaded ? 'Sample loaded' : 'Try a 3 × 3 PNG sample'}</button>}
       {items.map((item) => {
         const b64 = item.dataUrl.slice(item.dataUrl.indexOf(',') + 1);
         return (
