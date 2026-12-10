@@ -320,7 +320,7 @@ export function BackgroundRemover() {
               onClick={() => chooseQuality('high')}>High</button>
           </div>
           <p>{quality === 'high'
-            ? `Sharper hair and fine edges. Downloads a ${hqMegabytes} MB model once, then works offline.`
+            ? `High may download about ${hqMegabytes} MB when you process a photo. A cached model can be reused.`
             : 'Fast and light. Good for simple subjects on plain backgrounds.'}</p>
         </fieldset>
       )}
