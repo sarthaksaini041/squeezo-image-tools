@@ -69,6 +69,7 @@ export function FaviconGenerator() {
   const [exporting, setExporting] = useState(false);
   const [installPath, setInstallPath] = useState('');
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
+  const [manualSnippet, setManualSnippet] = useState<string | null>(null);
   const [previewUrls, setPreviewUrls] = useState<{ s32: string; s180: string }>({ s32: '', s180: '' });
   const [generatedList, setGeneratedList] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -343,9 +344,11 @@ export function FaviconGenerator() {
     if (!installation) return;
     try {
       await navigator.clipboard.writeText(installation.html);
+      setManualSnippet(null);
       setCopiedSnippet(installation.html);
     } catch {
-      // Fallback ignored
+      setCopiedSnippet(null);
+      setManualSnippet(installation.html);
     }
   };
 
@@ -615,14 +618,29 @@ export function FaviconGenerator() {
                   Extract all 10 files together where they’ll be served at <code>{installation.directory}</code>.
                   Paste these tags into your page’s <code>&lt;head&gt;</code>. If you change the folder, download a fresh ZIP.
                 </p>
-                <pre
-                  tabIndex={0}
-                  aria-label="Favicon installation snippet"
-                  className="m-0 p-3.5 rounded border border-black/10 text-xs font-mono overflow-x-auto"
-                  style={{ background: '#ffffff', color: '#0b0c0e' }}
-                >
-                  <code>{installation.html}</code>
-                </pre>
+                {manualSnippet === installation.html ? (
+                  <div>
+                    <p role="status" id="fav-manual-copy-help">Automatic copy is unavailable. Select the HTML below and copy it manually.</p>
+                    <textarea
+                      aria-label="Favicon installation HTML for manual copying"
+                      aria-describedby="fav-manual-copy-help"
+                      readOnly
+                      rows={5}
+                      value={installation.html}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="tool-input w-full font-mono text-xs"
+                    />
+                  </div>
+                ) : (
+                  <pre
+                    tabIndex={0}
+                    aria-label="Favicon installation snippet"
+                    className="m-0 p-3.5 rounded border border-black/10 text-xs font-mono overflow-x-auto"
+                    style={{ background: '#ffffff', color: '#0b0c0e' }}
+                  >
+                    <code>{installation.html}</code>
+                  </pre>
+                )}
               </>
             )}
           </div>
