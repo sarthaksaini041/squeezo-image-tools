@@ -100,6 +100,7 @@ export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string 
   return (
     <ImageEditorShell
       tool="photo-filters"
+      phonePreviewMaxSide={1024}
       example={{ label: "Try a sample", create: makeFilterExample }}
       suffix={adjust.threshold !== undefined ? '-pure-bw' : adjust.grayscale ? '-bw' : '-edited'}
       render={({ canvas }: SourceImage) => applyAdjustments(canvas, adjust)}
