@@ -43,9 +43,18 @@ function resizeAxis(length: number, size: number) {
   });
 }
 
+type ColorGuide = { guide: Uint8ClampedArray; detail: Uint8ClampedArray };
+type ChromaCoefficients = { slope: Float32Array; intercept: Float32Array; strength: Float32Array };
+
+function opponentChannel(rgba: Uint8ClampedArray, channel: 0 | 2) {
+  const guide = new Float32Array(rgba.length / 4);
+  for (let i = 0; i < guide.length; i++) guide[i] = (rgba[i * 4 + channel] - rgba[i * 4 + 1]) / 255;
+  return guide;
+}
+
 export function refineMask(
   matte: Float32Array, guide: Float32Array, size: number,
-  detail: Float32Array, width: number, height: number,
+  detail: Float32Array, width: number, height: number, color?: ColorGuide,
 ) {
   const radius = 3;
   const regularization = 0.001;
@@ -65,6 +74,30 @@ export function refineMask(
   const intercept = meanMatte.map((value, index) => value - slope[index] * meanGuide[index]);
   const meanSlope = mean(slope);
   const meanIntercept = mean(intercept);
+  // Luminance alone cannot resolve boundaries between similarly bright colors.
+  // Fit two color contrasts, but let them compete only where they explain the
+  // model matte substantially better than luminance. Keep the original path
+  // for confident pixels and for edges with no useful color evidence.
+  const explained = color ? covariance.map((value, i) => {
+    const signal = value - meanGuide[i] * meanMatte[i];
+    return signal * slope[i];
+  }) : null;
+  const chroma: ChromaCoefficients[] = !color || !explained ? [] : ([0, 2] as const).map((channel) => {
+    const samples = opponentChannel(color.guide, channel);
+    const average = mean(samples);
+    const moment = mean(samples.map((value) => value * value));
+    const cross = mean(samples.map((value, i) => value * matte[i]));
+    const slopes = cross.map((value, i) => (
+      (value - average[i] * meanMatte[i]) / (Math.max(0, moment[i] - average[i] ** 2) + regularization)
+    ));
+    const offsets = meanMatte.map((value, i) => value - slopes[i] * average[i]);
+    const gain = cross.map((value, i) => {
+      const colorExplained = (value - average[i] * meanMatte[i]) * slopes[i];
+      return Math.max(0, colorExplained - 1.35 * explained[i]);
+    });
+    return { slope: mean(slopes), intercept: mean(offsets), strength: mean(gain) };
+  });
+
   const xCoords = resizeAxis(width, size);
   const yCoords = resizeAxis(height, size);
   const alpha = new Uint8ClampedArray(width * height);
@@ -93,7 +126,22 @@ export function refineMask(
 
       const a = meanSlope[p00] * w00 + meanSlope[p01] * w01 + meanSlope[p10] * w10 + meanSlope[p11] * w11;
       const b = meanIntercept[p00] * w00 + meanIntercept[p01] * w01 + meanIntercept[p10] * w10 + meanIntercept[p11] * w11;
-      const guided = Math.max(0, Math.min(1, a * detail[index] + b));
+      let guided = Math.max(0, Math.min(1, a * detail[index] + b));
+      if (color && chroma.length === 2) {
+        const interpolate = (field: Float32Array) => field[p00] * w00 + field[p01] * w01 + field[p10] * w10 + field[p11] * w11;
+        const redGain = interpolate(chroma[0].strength);
+        const blueGain = interpolate(chroma[1].strength);
+        const strongest = Math.max(redGain, blueGain);
+        if (strongest > 0.002) {
+          const offset = index * 4;
+          const green = color.detail[offset + 1];
+          const red = interpolate(chroma[0].slope) * ((color.detail[offset] - green) / 255) + interpolate(chroma[0].intercept);
+          const blue = interpolate(chroma[1].slope) * ((color.detail[offset + 2] - green) / 255) + interpolate(chroma[1].intercept);
+          const prediction = Math.max(0, Math.min(1, (red * redGain + blue * blueGain) / (redGain + blueGain)));
+          const weight = Math.min(1, (strongest - 0.002) / 0.012);
+          guided += weight * (prediction - guided);
+        }
+      }
       // Apply the correction at uncertain edges and keep confident model pixels.
       const mix = 4 * base * (1 - base);
       alpha[index] = 255 * (base + mix * (guided - base));

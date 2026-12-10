@@ -91,7 +91,7 @@ async function removeBackground({ file, quality }: WorkerRequest) {
   const maskHeight = Math.max(1, Math.round(height * guideScale));
   let standardInput: Uint8ClampedArray;
   let highInput: Uint8ClampedArray | undefined;
-  let detail: Float32Array;
+  let detailPixels: Uint8ClampedArray;
 
   try {
     if (width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
@@ -105,7 +105,7 @@ async function removeBackground({ file, quality }: WorkerRequest) {
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, maskWidth, maskHeight);
     context.drawImage(bitmap, 0, 0, maskWidth, maskHeight);
-    detail = imageLuminance(context.getImageData(0, 0, maskWidth, maskHeight).data);
+    detailPixels = context.getImageData(0, 0, maskWidth, maskHeight).data;
   } finally {
     bitmap.close();
   }
@@ -146,7 +146,10 @@ async function removeBackground({ file, quality }: WorkerRequest) {
   if (!matte) throw new Error(NO_SUBJECT);
 
   post({ type: 'status', message: 'Refining the edges…' });
-  const bytes = refineMask(matte, imageLuminance(guideSource), size, detail, maskWidth, maskHeight);
+  const bytes = refineMask(
+    matte, imageLuminance(guideSource), size, imageLuminance(detailPixels), maskWidth, maskHeight,
+    used === 'standard' ? { guide: guideSource, detail: detailPixels } : undefined,
+  );
   post({ type: 'result', mask: { bytes, width: maskWidth, height: maskHeight }, width, height, quality: used }, [bytes.buffer]);
 }
 
