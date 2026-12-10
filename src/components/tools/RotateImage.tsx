@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw } from 'lucide-react';
 import { ImageEditorShell, RangeField, makeCanvas, type SourceImage } from './shared/ImageEditorShell';
 
@@ -21,6 +21,7 @@ function horizonSample(): SourceImage {
 }
 
 export function RotateImage() {
+  const rotateLeft = useRef<HTMLButtonElement>(null);
   const [quarter, setQuarter] = useState(0); // 0..3, multiples of 90°
   const [angle, setAngle] = useState(0); // fine angle, -45..45
   const [flipH, setFlipH] = useState(false);
@@ -61,7 +62,7 @@ export function RotateImage() {
           <div className="editor-field">
             <span className="editor-field__label">Rotate and flip</span>
             <div className="editor-chips">
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => setQuarter((q) => (q + 3) % 4)}>
+              <button ref={rotateLeft} type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => setQuarter((q) => (q + 3) % 4)}>
                 <RotateCcw size={16} aria-hidden="true" /> Left
               </button>
               <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => setQuarter((q) => (q + 1) % 4)} data-testid="rotate-right">
@@ -99,8 +100,12 @@ export function RotateImage() {
             </div>
           )}
           <p className="editor-hint">Total rotation: {((totalDeg % 360) + 360) % 360}°</p>
-          {(quarter || angle || flipH || flipV) ? (
-            <button type="button" className="editor-reset" onClick={() => { setQuarter(0); setAngle(0); setFlipH(false); setFlipV(false); }}>Reset</button>
+          {(quarter || angle || flipH || flipV || fill !== 'transparent' || run || drop) ? (
+            <button type="button" className="editor-reset" onClick={() => {
+              setQuarter(0); setAngle(0); setFlipH(false); setFlipV(false);
+              setFill('transparent'); setRun(''); setDrop('');
+              rotateLeft.current?.focus();
+            }}>Reset</button>
           ) : null}
         </>
       }

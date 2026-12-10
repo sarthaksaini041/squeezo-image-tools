@@ -25,7 +25,7 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/photo-signature-joiner/': '2026-12-04', // #7: verify file-size range
   // New tools.
   '/tools/add-watermark/': '2026-12-05',
-  '/tools/rotate-image/': '2026-12-05',
+  '/tools/rotate-image/': '2026-12-10', // measured horizon workflow and guidance
   '/tools/black-and-white-photo/': '2026-12-05',
   '/tools/blur-image/': '2026-12-05',
   '/tools/merge-images/': '2026-12-05',
