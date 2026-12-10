@@ -408,6 +408,34 @@ async function run() {
   const grayArgs = [grayMatte, imageLuminance(grayGuide), maskSize, imageLuminance(grayDetail), guideWidth, guideHeight];
   assert.deepEqual(refineMask(...grayArgs), refineMask(...grayArgs, { guide: grayGuide, detail: grayDetail }));
 
+  console.log('8. Testing the cutout PNG header-only dimension preflight...');
+  const { pngHeaderDimensions, decodeCutoutImage } = await import('../src/lib/background-removal/png-preflight.ts');
+  // Complete IHDR chunks only, not files with image pixel data. The decoder below is a stub.
+  const atLimit = Buffer.from('89504e470d0a1a0a0000000d494844520000271000001388080600000017577748', 'hex');
+  const overArea = Buffer.from('89504e470d0a1a0a0000000d4948445200002710000013890806000000dc0ba4ed', 'hex');
+  const overEdge = Buffer.from('89504e470d0a1a0a0000000d4948445200004001000000010806000000c95ddd66', 'hex');
+  const badCrc = Buffer.from(overArea);
+  badCrc[32] ^= 1;
+  const smallPng = await sharp({ create: { width: 10, height: 20, channels: 4, background: '#abc' } }).png().toBuffer();
+  const smallJpeg = await sharp(smallPng).jpeg().toBuffer();
+  assert.deepEqual(pngHeaderDimensions(smallPng.subarray(0, 33)), {width: 10, height: 20});
+  assert.equal(pngHeaderDimensions(badCrc), null);
+  const decode = async (blob) => blob;
+  for (const bytes of [smallPng, smallJpeg, atLimit, badCrc, overArea.subarray(0, 32)]) {
+    const file = new Blob([bytes]);
+    assert.strictEqual(await decodeCutoutImage(file, decode), file);
+  }
+  for (const bytes of [overArea, overEdge]) {
+    const file = new Blob([bytes]);
+    const realSlice = file.slice.bind(file);
+    const reads = [];
+    file.slice = (start, end) => { reads.push([start, end]); return realSlice(start, end); };
+    let started = false;
+    await assert.rejects(decodeCutoutImage(file, async () => { started = true; }), /too large/);
+    assert.equal(started, false);
+    assert.deepEqual(reads, [[0, 33]]);
+  }
+
   console.log('ALL ENGINE UNIT CHECKS PASSED.');
 }
 

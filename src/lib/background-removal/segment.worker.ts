@@ -1,5 +1,5 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
-import { MAX_DIMENSION, MAX_PIXELS } from '../image-engine/magic-bytes';
+import { checkCutoutDimensions, decodeCutoutImage } from './png-preflight';
 
 import { getHighQualitySession, HQ_SIZE, resetHighQuality } from './high-quality';
 import { imageLuminance, refineMask } from './refine-mask';
@@ -82,9 +82,9 @@ async function highQualityMatte(rgba: Uint8ClampedArray) {
 }
 
 async function removeBackground({ file, quality }: WorkerRequest) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+  const bitmap = await decodeCutoutImage(file, (input) => createImageBitmap(input, { imageOrientation: 'from-image' }).catch(() => {
     throw new Error('This image could not be opened. Choose a readable JPG, PNG, WebP, or AVIF.');
-  });
+  }));
   const { width, height } = bitmap;
   const guideScale = Math.min(1, MAX_GUIDE_EDGE / Math.max(width, height));
   const maskWidth = Math.max(1, Math.round(width * guideScale));
@@ -94,9 +94,7 @@ async function removeBackground({ file, quality }: WorkerRequest) {
   let detailPixels: Uint8ClampedArray;
 
   try {
-    if (width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
-      throw new Error('This image is too large to edit. Resize it to under 50 megapixels and try again.');
-    }
+    checkCutoutDimensions(width, height);
     standardInput = squarePixels(bitmap, MASK_SIZE);
     if (quality === 'high' && !highQualityFailed) highInput = squarePixels(bitmap, HQ_SIZE);
     const canvas = new OffscreenCanvas(maskWidth, maskHeight);
