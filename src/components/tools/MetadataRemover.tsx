@@ -2,7 +2,7 @@
 
 import { Checkbox } from '@/components/ui';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, ShieldCheck, AlertTriangle, Trash2, Archive } from 'lucide-react';
 import {
   downloadFilesAsZip,
@@ -46,11 +46,16 @@ export function MetadataRemover() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const previews = useRef(new Set<string>());
+  const inspectionEpoch = useRef(0);
+
   useEffect(() => {
+    const owned = previews.current;
     return () => {
-      auditedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+      inspectionEpoch.current += 1;
+      owned.forEach((url) => URL.revokeObjectURL(url));
+      owned.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const current = auditedFiles.find((f) => f.id === selectedId) || auditedFiles[0] || null;
@@ -61,8 +66,9 @@ export function MetadataRemover() {
     setErrorMsg(null);
     trackEvent({ name: 'files_added', tool: 'remove-image-metadata', count: files.length });
 
+    const epoch = inspectionEpoch.current;
+    const nextEntries: AuditedFile[] = [];
     try {
-      const nextEntries: AuditedFile[] = [];
       let rejectedReason: string | null = null;
 
       for (const file of files) {
@@ -72,7 +78,9 @@ export function MetadataRemover() {
           continue;
         }
         const summary = await readMetadata(file);
+        if (epoch !== inspectionEpoch.current) return;
         const url = URL.createObjectURL(file);
+        previews.current.add(url);
         nextEntries.push({
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           file,
@@ -82,6 +90,7 @@ export function MetadataRemover() {
         });
       }
 
+      if (epoch !== inspectionEpoch.current) return;
       if (rejectedReason && nextEntries.length === 0) {
         setErrorMsg(rejectedReason);
         return;
@@ -92,9 +101,12 @@ export function MetadataRemover() {
         setSelectedId((cur) => cur || nextEntries[0].id);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not read image metadata.');
+      for (const { previewUrl } of nextEntries) {
+        if (previews.current.delete(previewUrl)) URL.revokeObjectURL(previewUrl);
+      }
+      if (epoch === inspectionEpoch.current) setErrorMsg(err instanceof Error ? err.message : 'Could not read image metadata.');
     } finally {
-      setLoading(false);
+      if (epoch === inspectionEpoch.current) setLoading(false);
     }
   };
 
@@ -229,7 +241,9 @@ export function MetadataRemover() {
                 type="button"
                 disabled={loading}
                 onClick={() => {
-                  auditedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+                  inspectionEpoch.current += 1;
+                  previews.current.forEach((url) => URL.revokeObjectURL(url));
+                  previews.current.clear();
                   setAuditedFiles([]);
                   setSelectedId(null);
                 }}
