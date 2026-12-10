@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Eraser, RotateCcw, RotateCw, Brush } from 'lucide-react';
 import { fitImage, makeMaskImage, paintCutout, type Background, type Point, type Stroke } from '@/lib/background-removal/cutout';
 
@@ -18,6 +18,34 @@ type Props = {
   onUndo: () => void;
   onRedo: () => void;
 };
+
+function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop: boolean; failed: boolean; children: ReactNode }) {
+  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light'>('checkerboard');
+  const preview = showBackdrop ? backdrop : 'checkerboard';
+  const fieldId = useId();
+  return (
+    <div className="cutout-preview-surface">
+      {showBackdrop && (
+        <div className="cutout-preview-backdrop">
+          <label htmlFor={fieldId}>Preview backdrop</label>
+          <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
+            const value = event.currentTarget.value;
+            setBackdrop(value === 'dark' || value === 'light' ? value : 'checkerboard');
+          }}>
+            <option value="checkerboard">Checkerboard</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">Preview only. Your PNG stays transparent.</span>
+        </div>
+      )}
+      <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
+        style={failed ? { display: 'none' } : undefined}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function CutoutEditor({ file, mask, width, height, background, strokes, redo, onStroke, onUndo, onRedo }: Props) {
   const [before, setBefore] = useState(false);
@@ -108,7 +136,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     };
   }, [file, preview.width, preview.height, attempt]);
 
-  function paint() {
+  const paint = useCallback(() => {
     const output = stage.current;
     if (!output || !source) return;
     if (before) {
@@ -120,7 +148,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     scratch.current ??= document.createElement('canvas');
     const draft = active.current?.stroke;
     paintCutout(output, scratch.current, source, baseMask, draft ? [...strokes, draft] : strokes, background);
-  }
+  }, [background, baseMask, before, source, strokes]);
 
   // Coalesce pointer updates without re-rendering the controls on each move.
   function schedulePaint() {
@@ -137,7 +165,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
     };
-  });
+  }, [paint, preview.width, preview.height]);
 
   function point(event: PointerEvent<HTMLCanvasElement>, bounds: DOMRect): Point {
     return {
@@ -157,7 +185,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { setEditing(false); setBefore(true); }}>Original</button>
         </div>
       </div>
-      <div className="cutout-stage tool-checkerboard" hidden={previewFailed} style={previewFailed ? { display: 'none' } : undefined}>
+      <CutoutPreviewSurface showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
         <canvas
           ref={stage}
           width={preview.width}
@@ -196,7 +224,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             schedulePaint();
           }}
         />
-      </div>
+      </CutoutPreviewSurface>
       {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still download the cutout. <button type="button" className="tool-chip" onClick={() => setAttempt(n => n + 1)}>Retry preview</button></p>}
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;

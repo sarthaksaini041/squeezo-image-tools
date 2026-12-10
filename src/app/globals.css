@@ -1245,6 +1245,31 @@ label:hover > .tool-checkbox:not(:disabled) {
   border-color: var(--action);
 }
 
+.cutout-preview-surface {
+  display: grid;
+  min-inline-size: 0;
+  gap: 8px;
+}
+
+.cutout-preview-backdrop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: .875rem;
+}
+
+.cutout-preview-backdrop .tool-input {
+  inline-size: auto;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+}
+
+.cutout-preview-backdrop-note { color: var(--muted); }
+
+.cutout-stage--dark { background: #20242a; }
+.cutout-stage--light { background: #f6f7f9; }
+
 .cutout-stage {
   display: grid;
   place-items: center;
@@ -1454,7 +1479,7 @@ label:hover > .tool-checkbox:not(:disabled) {
 
   .cutout-editor:has(.cutout-refine[open]) .cutout-preview-header { grid-area: view; }
   .cutout-editor:has(.cutout-refine[open]) .cutout-refine { grid-area: brush; }
-  .cutout-editor:has(.cutout-refine[open]) .cutout-stage { grid-area: image; }
+  .cutout-editor:has(.cutout-refine[open]) .cutout-preview-surface { grid-area: image; }
 }
 /* ---------------------------------------------------------------- header */
 .site-header {
