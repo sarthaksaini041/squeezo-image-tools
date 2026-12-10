@@ -51,7 +51,7 @@ export function applyAdjustments(src: HTMLCanvasElement, a: Adjust) {
     let r = d[i], g = d[i + 1], bl = d[i + 2];
     if (a.grayscale || a.sepia) {
       const y = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-      if (a.sepia) { r = y * 1.07 + 20; g = y * 0.95 + 8; bl = y * 0.78; } else { r = g = bl = y; }
+      if (a.sepia) { r = y * 1.07 + 20; g = y * 0.95 + 8; bl = y * 0.78; } else { r = g = bl = Math.round(y); }
     } else if (s !== 1) {
       const y = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
       r = y + (r - y) * s; g = y + (g - y) * s; bl = y + (bl - y) * s;
@@ -67,6 +67,23 @@ export function applyAdjustments(src: HTMLCanvasElement, a: Adjust) {
   return out;
 }
 
+function makeFilterExample(): SourceImage {
+  const canvas = makeCanvas(256, 128);
+  const ctx = canvas.getContext("2d")!;
+  const ramp = ctx.createImageData(256, 32);
+  for (let i = 0; i < ramp.data.length; i += 4) {
+    const gray = (i / 4) % 256;
+    ramp.data[i] = ramp.data[i + 1] = ramp.data[i + 2] = gray;
+    ramp.data[i + 3] = 255;
+  }
+  ctx.putImageData(ramp, 0, 0);
+  for (const [i, color] of ["#ff0000", "#00ff00", "#0000ff", "#f4a261"].entries()) {
+    ctx.fillStyle = color;
+    ctx.fillRect(i * 64, 32, 64, 96);
+  }
+  return { id: "filter-example", name: "filter-example.png", format: "png", canvas };
+}
+
 export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string }) {
   const [preset, setPreset] = useState(initialPreset);
   const [adjust, setAdjust] = useState<Adjust>(PRESETS.find((p) => p.id === initialPreset)?.adjust ?? NEUTRAL);
@@ -76,6 +93,7 @@ export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string 
   return (
     <ImageEditorShell
       tool="photo-filters"
+      example={{ label: "Try a sample", create: makeFilterExample }}
       suffix={adjust.grayscale ? '-bw' : '-edited'}
       render={({ canvas }: SourceImage) => applyAdjustments(canvas, adjust)}
       settingsKey={JSON.stringify(adjust)}
