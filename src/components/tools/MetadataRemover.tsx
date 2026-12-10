@@ -45,6 +45,10 @@ export function MetadataRemover() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [sampleLoaded, setSampleLoaded] = useState(false);
+  const uploadControl = useRef<HTMLDivElement>(null);
+  const optionsBeforeSample = useRef<MetadataStripOptions | null>(null);
 
   const previews = useRef(new Set<string>());
   const inspectionEpoch = useRef(0);
@@ -60,11 +64,11 @@ export function MetadataRemover() {
 
   const current = auditedFiles.find((f) => f.id === selectedId) || auditedFiles[0] || null;
 
-  const inspectFiles = async (files: File[]) => {
+  const inspectFiles = async (files: File[], sample = false) => {
     if (files.length === 0) return;
     setLoading(true);
     setErrorMsg(null);
-    trackEvent({ name: 'files_added', tool: 'remove-image-metadata', count: files.length });
+    if (!sample) trackEvent({ name: 'files_added', tool: 'remove-image-metadata', count: files.length });
 
     const epoch = inspectionEpoch.current;
     const nextEntries: AuditedFile[] = [];
@@ -73,6 +77,7 @@ export function MetadataRemover() {
 
       for (const file of files) {
         const val = await validateImageFile(file, ['jpeg', 'png', 'webp', 'heic', 'heif']);
+        if (epoch !== inspectionEpoch.current) return;
         if (!val.valid) {
           rejectedReason = val.error || 'Unsupported format.';
           continue;
@@ -98,6 +103,10 @@ export function MetadataRemover() {
 
       setAuditedFiles((prev) => [...prev, ...nextEntries]);
       if (nextEntries[0]) {
+        if (sample) {
+          optionsBeforeSample.current = options;
+          setSampleLoaded(true);
+        }
         setSelectedId((cur) => cur || nextEntries[0].id);
       }
     } catch (err) {
@@ -107,6 +116,37 @@ export function MetadataRemover() {
       if (epoch === inspectionEpoch.current) setErrorMsg(err instanceof Error ? err.message : 'Could not read image metadata.');
     } finally {
       if (epoch === inspectionEpoch.current) setLoading(false);
+    }
+  };
+
+  const clearAudit = () => {
+    inspectionEpoch.current += 1;
+    previews.current.forEach((url) => URL.revokeObjectURL(url));
+    previews.current.clear();
+    setAuditedFiles([]);
+    setSelectedId(null);
+    setSampleLoaded(false);
+    setErrorMsg(null);
+    if (optionsBeforeSample.current) {
+      setOptions(optionsBeforeSample.current);
+      optionsBeforeSample.current = null;
+    }
+    requestAnimationFrame(() => uploadControl.current?.querySelector<HTMLButtonElement>('button')?.focus());
+  };
+
+  const loadSample = async () => {
+    if (sampleLoading || loading || auditedFiles.length) return;
+    const epoch = inspectionEpoch.current;
+    setSampleLoading(true);
+    setErrorMsg(null);
+    try {
+      const { makeMetadataSample } = await import('@/lib/image-engine/metadata-sample');
+      if (epoch !== inspectionEpoch.current) return;
+      await inspectFiles([makeMetadataSample()], true);
+    } catch {
+      if (epoch === inspectionEpoch.current) setErrorMsg('The sample could not load. Try again or choose your own image.');
+    } finally {
+      if (epoch === inspectionEpoch.current) setSampleLoading(false);
     }
   };
 
@@ -194,14 +234,43 @@ export function MetadataRemover() {
 
   return (
     <div className="space-y-6">
-      <DropZone
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
-        multiple
-        allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
-        formatHint="JPG, PNG, WebP, HEIC/HEIF (single or batch upload)"
-        disabled={loading}
-        onFilesAccepted={(files) => void inspectFiles(files)}
-      />
+      <div ref={uploadControl}>
+        <DropZone
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+          multiple
+          allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
+          formatHint="JPG, PNG, WebP, HEIC/HEIF (single or batch upload)"
+          disabled={loading || sampleLoading || sampleLoaded}
+          onFilesAccepted={(files) => void inspectFiles(files)}
+        />
+      </div>
+
+      {auditedFiles.length === 1 && (
+        <button
+          type="button"
+          className="tool-btn tool-btn--secondary tool-btn--sm"
+          disabled={loading || sampleLoading}
+          onClick={clearAudit}
+        >
+          Clear image
+        </button>
+      )}
+
+      {(auditedFiles.length === 0 || sampleLoaded) && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            className="tool-btn tool-btn--secondary tool-btn--sm"
+            aria-disabled={loading || sampleLoading || auditedFiles.length > 0}
+            onClick={() => void loadSample()}
+          >
+            {sampleLoading ? 'Loading sample…' : sampleLoaded ? 'Sample loaded' : 'Try a sample image'}
+          </button>
+          <p className="editor-hint">{sampleLoaded
+            ? 'This sample has a fictional location and comment. Clear it to choose your own image.'
+            : 'A generated picture with a fictional location and comment. No personal photo needed.'}</p>
+        </div>
+      )}
 
       {errorMsg && (
         <div role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">
@@ -240,13 +309,7 @@ export function MetadataRemover() {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => {
-                  inspectionEpoch.current += 1;
-                  previews.current.forEach((url) => URL.revokeObjectURL(url));
-                  previews.current.clear();
-                  setAuditedFiles([]);
-                  setSelectedId(null);
-                }}
+                onClick={clearAudit}
                 className="tool-btn tool-btn--secondary tool-btn--sm"
               >
                 Clear
