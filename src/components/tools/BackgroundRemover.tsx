@@ -52,6 +52,16 @@ export function BackgroundRemover() {
   const transferRef = useRef(false);
   const sampleRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const sampleButtonRef = useRef<HTMLButtonElement>(null);
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const removalFocus = useRef<{ nextId?: string } | null>(null);
+  useEffect(() => {
+    const pending = removalFocus.current;
+    if (!pending) return;
+    removalFocus.current = null;
+    const target = pending.nextId ? removeButtons.current.get(pending.nextId) : sampleButtonRef.current;
+    target?.focus();
+  }, [images]);
   const workerRef = useRef<Worker | null>(null);
   const batchRef = useRef<AbortController | null>(null);
   const activeImage = images.find((image) => image.id === selectedId && image.status === 'ready');
@@ -286,6 +296,10 @@ export function BackgroundRemover() {
 
   function remove(id: string) {
     const remaining = images.filter((image) => image.id !== id);
+    if (document.activeElement === removeButtons.current.get(id)) {
+      const index = images.findIndex((image) => image.id === id);
+      removalFocus.current = { nextId: (remaining[index] ?? remaining[index - 1])?.id };
+    }
     setImages(remaining);
     if (id === selectedId) setSelectedId(remaining.find((image) => image.status === 'ready')?.id ?? null);
   }
@@ -334,7 +348,7 @@ export function BackgroundRemover() {
                 </div>
               </figure>
             </div>
-            <button type="button" disabled={loadingSample} className="tool-btn tool-btn--secondary" onClick={() => void trySample()}>
+            <button type="button" ref={sampleButtonRef} disabled={loadingSample} className="tool-btn tool-btn--secondary" onClick={() => void trySample()}>
               {loadingSample ? 'Opening sample…' : 'Try a sample'}
             </button>
           </div>
@@ -438,6 +452,7 @@ export function BackgroundRemover() {
                       onClick={() => selectImage(image.id)}><ImagePlus size={16} aria-hidden="true" /> Edit</button>
                   )}
                   <button type="button" className="tool-btn tool-btn--secondary" disabled={running || saving || copying}
+                    ref={(node) => { if (node) removeButtons.current.set(image.id, node); else removeButtons.current.delete(image.id); }}
                     aria-label={`Remove ${image.file.name}`} onClick={() => remove(image.id)}><X size={16} aria-hidden="true" /></button>
                 </div>
               </li>

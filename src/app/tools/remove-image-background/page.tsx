@@ -24,6 +24,11 @@ export default function Page() {
         </ol>
         <p className="mt-3">If you need a smaller file, try the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> and check the result on the same contrasting background.</p>
       </details>
+      <details className="tool-seo-section mt-6">
+        <summary>How to save a cutout as a JPG with a white background</summary>
+        <p className="mt-3">Choose White under the cutout, then select JPG in Download format and choose Download image. For another solid color, use Custom background color instead. JPG cannot store transparent pixels, so its option stays unavailable while Transparent is selected.</p>
+        <p className="mt-3">Keep a transparent PNG too if you may need another background later. A white JPG has the white pixels baked in; converting it back to PNG does not recover the cutout.</p>
+      </details>
     </ToolPageLayout>
   );
 }
