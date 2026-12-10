@@ -15,7 +15,7 @@ export function SiteHeader({ currentPath }: { currentPath?: string }) {
     <header className="site-header no-print">
       <a className="skip-link" href="#top">Skip to content</a>
       <div className="wrap site-header__inner">
-        <Link className="site-brand" href="/">
+        <Link className="site-brand" href="/" prefetch={false}>
           <img className="site-logo" src="/squeezo-logo.png" width={32} height={32} alt="" />
           {SITE_NAME}
         </Link>
@@ -25,10 +25,10 @@ export function SiteHeader({ currentPath }: { currentPath?: string }) {
               {label}
             </Link>
           ))}
-          <Link className="site-nav__all" href={TOOLS_PATH} aria-current={currentPath === TOOLS_PATH ? 'page' : undefined}>
+          <Link className="site-nav__all" href={TOOLS_PATH} prefetch={false} aria-current={currentPath === TOOLS_PATH ? 'page' : undefined}>
             All tools
           </Link>
-          <Link className="site-nav__search" href="/#tools" aria-label="Search all tools">
+          <Link className="site-nav__search" href="/#tools" prefetch={false} aria-label="Search all tools">
             <Search size={20} aria-hidden="true" />
           </Link>
         </nav>

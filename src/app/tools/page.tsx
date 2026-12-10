@@ -45,7 +45,7 @@ export default function ToolsHubPage() {
         <div className="wrap">
           <section className="hub-intro">
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link><span aria-hidden="true">/</span><span aria-current="page">Tools</span>
+              <Link href="/" prefetch={false}>Home</Link><span aria-hidden="true">/</span><span aria-current="page">Tools</span>
             </nav>
             <h1>All image tools</h1>
             <p>{TOOLS.length} free tools for everyday image jobs. Each one runs in your browser, so your files stay on your device.</p>
