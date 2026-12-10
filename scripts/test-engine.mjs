@@ -375,6 +375,39 @@ async function run() {
     assert.ok(guidedError < baseError * 0.8, 'Guide must sharpen edges in both directions');
   }
 
+
+  console.log('7. Testing color guidance for equally bright subject edges...');
+  const { imageLuminance } = await import('../src/lib/background-removal/refine-mask.ts');
+  const makeEdge = (w, h, palette, invert) => {
+    const pixels = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const color = palette[Number((i % w >= w / 2) !== invert)];
+      pixels.set([...color, 255], i * 4);
+    }
+    return pixels;
+  };
+  for (const palette of [[[255, 0, 0], [0, 76, 0]], [[0, 0, 255], [0, 26, 0]]]) {
+    for (const invert of [false, true]) {
+      const pixels = makeEdge(maskSize, maskSize, palette, invert);
+      const detail = makeEdge(guideWidth, guideHeight, palette, invert);
+      const matte = Float32Array.from({ length: maskSize ** 2 }, (_, i) => Math.max(0, Math.min(1, (i % maskSize - 13.5) / 4)));
+      const args = [matte, imageLuminance(pixels), maskSize, imageLuminance(detail), guideWidth, guideHeight];
+      const old = refineMask(...args);
+      const refined = refineMask(...args, { guide: pixels, detail });
+      const error = (row) => row.slice(0, guideWidth).reduce((sum, value, x) => sum + Math.abs(value - (x < guideWidth / 2 ? 0 : 255)), 0);
+      assert.ok(error(refined) < 0.8 * error(old), 'Chroma guide must sharpen equal-luminance edges of either polarity');
+      for (let i = 0; i < refined.length; i++) {
+        if (old[i] === 0 || old[i] === 255) assert.equal(refined[i], old[i], 'Confident output must stay untouched');
+      }
+    }
+  }
+  const gray = [[16, 16, 16], [210, 210, 210]];
+  const grayGuide = makeEdge(maskSize, maskSize, gray, false);
+  const grayDetail = makeEdge(guideWidth, guideHeight, gray, false);
+  const grayMatte = Float32Array.from({ length: maskSize ** 2 }, (_, i) => Math.max(0, Math.min(1, (i % maskSize - 13.5) / 4)));
+  const grayArgs = [grayMatte, imageLuminance(grayGuide), maskSize, imageLuminance(grayDetail), guideWidth, guideHeight];
+  assert.deepEqual(refineMask(...grayArgs), refineMask(...grayArgs, { guide: grayGuide, detail: grayDetail }));
+
   console.log('ALL ENGINE UNIT CHECKS PASSED.');
 }
 
