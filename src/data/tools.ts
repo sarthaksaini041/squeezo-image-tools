@@ -431,6 +431,10 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Open Refine edges and use Restore to paint back missing details, or Erase to remove leftover background. If High is available, you can try it on a new run and compare the edges before saving.',
       },
       {
+        question: 'Why is the background still visible between bicycle spokes?',
+        answer: 'The cutout can treat small enclosed gaps as part of the subject. Open Refine edges, choose Brush on image, and use Erase with a small brush inside each gap. Choose Finish brushing to scroll again on a phone. Check the result against the dark and light preview backgrounds before you save.',
+      },
+      {
         question: 'Can I remove backgrounds from multiple photos at once?',
         answer: 'Yes. Add up to eight images and review each cutout before downloading a ZIP. For a set of product photos, choose White and JPG once to apply those export settings across the batch.',
       },
