@@ -17,12 +17,12 @@ type Props = {
   onStroke: (stroke: Stroke) => void;
   onUndo: () => void;
   onRedo: () => void;
-  onSaveMask: () => void;
+  onSaveMask: (inverted: boolean) => void;
   transferBusy: boolean;
 };
 
-function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: () => void; transferBusy: boolean }) {
-  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask'>('checkerboard');
+function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (inverted: boolean) => void; transferBusy: boolean }) {
+  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse'>('checkerboard');
   const preview = showBackdrop ? backdrop : 'checkerboard';
   const fieldId = useId();
   return (
@@ -32,20 +32,22 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
           <label htmlFor={fieldId}>Preview display</label>
           <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
             const value = event.currentTarget.value;
-            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' ? value : 'checkerboard');
+            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' ? value : 'checkerboard');
           }}>
             <option value="checkerboard">Checkerboard</option>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
             <option value="mask">Grayscale mask</option>
+            <option value="inverse">Background mask (inverted)</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
-          {backdrop === 'mask' && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={onSaveMask}>Download mask PNG</button>}
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse')}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
         </div>
       )}
       <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
-        style={failed ? { display: 'none' } : preview === 'mask' ? { background: '#000' } : undefined}>
+        style={failed ? { display: 'none' } : preview === 'mask' ? { background: '#000' } : preview === 'inverse' ? { background: '#fff' } : undefined}>
         {preview === 'mask' && <style>{'.cutout-stage--mask canvas { filter: brightness(0) invert(1); }'}</style>}
+        {preview === 'inverse' && <style>{'.cutout-stage--inverse canvas { filter: brightness(0); }'}</style>}
         {children}
       </div>
     </div>
@@ -70,6 +72,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const stage = useRef<HTMLCanvasElement>(null);
   const brushToggle = useRef<HTMLButtonElement>(null);
   const scratch = useRef<HTMLCanvasElement | null>(null);
+  const preparedMask = useRef<{ base: HTMLCanvasElement; strokes: Stroke[]; width: number; height: number } | null>(null);
   const active = useRef<{ pointer: number; stroke: Stroke; bounds: DOMRect } | null>(null);
   const frame = useRef<number | undefined>(undefined);
   const baseMask = useMemo(() => makeMaskImage(mask), [mask]);
@@ -155,7 +158,12 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     }
     scratch.current ??= document.createElement('canvas');
     const draft = active.current?.stroke;
-    paintCutout(output, scratch.current, source, baseMask, draft ? [...strokes, draft] : strokes, background);
+    const last = preparedMask.current;
+    const reuseMask = !draft && last?.base === baseMask && last.strokes === strokes &&
+      last.width === output.width && last.height === output.height;
+    paintCutout(output, scratch.current, source, baseMask, draft ? [...strokes, draft] : strokes, background, reuseMask);
+    // Output color changes do not invalidate the mask. Never reuse a pending pointer stroke.
+    preparedMask.current = draft ? null : { base: baseMask, strokes, width: output.width, height: output.height };
   }, [background, baseMask, before, source, strokes]);
 
   // Coalesce pointer updates without re-rendering the controls on each move.

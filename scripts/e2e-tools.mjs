@@ -1431,6 +1431,22 @@ async function run() {
     assert.equal(cutoutPixels.info.height, 400);
     const bean = { x: 233, y: 191 };
     assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
+    const display = page.getByRole('combobox', { name: 'Preview display' });
+    await display.selectOption('inverse');
+    const inverse = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download background mask PNG', exact: true }).click(),
+    ]).then(([download]) => readDownloadBuffer(download));
+    assert.equal(inverse.filename, 'coffee-beans-background-mask.png');
+    const bgMask = await sharp(inverse.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(bgMask.info.width, cutoutPixels.info.width);
+    assert.equal(bgMask.info.height, cutoutPixels.info.height);
+    for (let i = 0; i < bgMask.data.length; i += 4) {
+      const expected = 255 - cutoutPixels.data[i + 3];
+      assert.ok(bgMask.data[i] === expected && bgMask.data[i + 1] === expected &&
+        bgMask.data[i + 2] === expected && bgMask.data[i + 3] === 255, 'Background mask must complement final cutout opacity');
+    }
+    await display.selectOption('checkerboard');
     const copy = page.getByRole('button', { name: 'Copy PNG', exact: true });
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl });
     async function copyCutout() {
