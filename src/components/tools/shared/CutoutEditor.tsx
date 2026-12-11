@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Eraser, RotateCcw, RotateCw, Brush } from 'lucide-react';
-import { fitImage, makeMaskImage, paintCutout, type Background, type Point, type Stroke } from '@/lib/background-removal/cutout';
+import { cutoutExportDimensions, fitImage, makeMaskImage, paintCutout, type Background, type Point, type Stroke } from '@/lib/background-removal/cutout';
 
 import type { AlphaMask } from '@/lib/background-removal/protocol';
 
@@ -36,7 +36,7 @@ function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">Preview only. Your PNG stays transparent.</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">Preview only. This backdrop is not added to your download.</span>
         </div>
       )}
       <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
@@ -51,6 +51,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [before, setBefore] = useState(false);
   const [mode, setMode] = useState<Stroke['mode']>('erase');
   const [brushSize, setBrushSize] = useState(6);
+  const [pixelSpot, setPixelSpot] = useState(false);
   const [source, setSource] = useState<ImageBitmap | HTMLCanvasElement | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -253,7 +254,11 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
         </label>
         <details className="mt-3">
           <summary>Place a brush spot by coordinates</summary>
-          <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and size.</p>
+          <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush.</p>
+          <label className="text-sm flex items-center gap-2 my-2">
+            <input type="checkbox" checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
+            Edit one mask pixel at export size
+          </label>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="text-sm">X pixel (0–{width - 1})
               <input className="tool-input" type="text" inputMode="numeric" value={spotX}
@@ -268,7 +273,8 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => {
               if (px === null || py === null || !source) return;
               setBefore(false);
-              onStroke({ mode, size: brushSize / 100, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }] });
+              onStroke({ mode, size: brushSize / 100, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }],
+                ...(pixelSpot ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
             }}>Apply brush spot</button>
           <p role="status" className="text-sm">{px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}</p>
         </details>

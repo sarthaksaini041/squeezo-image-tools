@@ -3,7 +3,7 @@ import type { AlphaMask } from './protocol';
 const MAX_EXPORT_EDGE = 4096;
 
 export type Point = { x: number; y: number };
-export type Stroke = { mode: 'erase' | 'restore'; size: number; points: Point[] };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; points: Point[]; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
 export type Background = 'transparent' | string;
 
@@ -52,6 +52,14 @@ export function paintCutout(
     mask.lineWidth = diameter;
     mask.strokeStyle = '#fff';
     mask.fillStyle = '#fff';
+    if (stroke.pixelGrid) {
+      // Draw precisely one export cell, scaling the same cell for the smaller preview.
+      const grid = stroke.pixelGrid;
+      const x = Math.min(grid.width - 1, Math.floor(start.x * grid.width));
+      const y = Math.min(grid.height - 1, Math.floor(start.y * grid.height));
+      mask.fillRect(x * width / grid.width, y * height / grid.height, width / grid.width, height / grid.height);
+      continue;
+    }
     mask.beginPath();
     if (stroke.points.length > 1) {
       mask.moveTo(start.x * width, start.y * height);
