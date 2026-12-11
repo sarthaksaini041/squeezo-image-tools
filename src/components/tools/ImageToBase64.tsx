@@ -193,7 +193,8 @@ export function ImageToBase64() {
         <button type="button" aria-pressed={mode === 'encode'} onClick={() => setMode('encode')}>Image → Base64</button>
         <button type="button" aria-pressed={mode === 'decode'} onClick={() => setMode('decode')}>Base64 → Image</button>
       </div>
-      {mode === 'encode' ? <Encoder /> : <Decoder input={decodeInput} setInput={setDecodeInput} />}
+      <div hidden={mode !== 'encode'}><Encoder /></div>
+      {mode === 'decode' && <Decoder input={decodeInput} setInput={setDecodeInput} />}
     </div>
   );
 }
