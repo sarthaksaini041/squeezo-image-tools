@@ -65,6 +65,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const px = pixel(spotX, width);
   const py = pixel(spotY, height);
   const stage = useRef<HTMLCanvasElement>(null);
+  const brushToggle = useRef<HTMLButtonElement>(null);
   const scratch = useRef<HTMLCanvasElement | null>(null);
   const active = useRef<{ pointer: number; stroke: Stroke; bounds: DOMRect } | null>(null);
   const frame = useRef<number | undefined>(undefined);
@@ -190,7 +191,15 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   }
 
   return (
-    <div className="cutout-editor">
+    <div className="cutout-editor" onKeyDown={(event) => {
+      if (!editing || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable="true"]'))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finishBrushing();
+      brushToggle.current?.focus({ preventScroll: true });
+    }}>
       <div className="cutout-preview-header">
         <p className="cutout-preview-name" title={file.name}>{file.name}</p>
         <div className="cutout-compare" role="group" aria-label="Image view">
@@ -203,6 +212,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       <CutoutPreviewSurface showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
         <canvas
           ref={stage}
+          tabIndex={editing ? -1 : undefined}
           width={preview.width}
           height={preview.height}
           aria-label={before ? 'Original image' : 'Background removal preview'}
@@ -210,6 +220,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           className={editing && !before ? 'is-brushing' : undefined}
           onPointerDown={(event) => {
             if (!editing || before || !source || event.button !== 0 || active.current) return;
+            event.currentTarget.focus({ preventScroll: true });
             const bounds = event.currentTarget.getBoundingClientRect();
             event.currentTarget.setPointerCapture(event.pointerId);
             active.current = {
@@ -254,10 +265,10 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           if ((event.currentTarget.parentElement as HTMLDetailsElement).open) finishBrushing();
         }}>Refine edges</summary>
         <button type="button" className="tool-btn tool-btn--secondary" disabled={!source}
-          aria-pressed={editing} onClick={() => { setBefore(false); if (editing) finishBrushing(); else setEditing(true); }}>
+          ref={brushToggle} aria-keyshortcuts={editing ? 'Escape' : undefined} aria-pressed={editing} onClick={() => { setBefore(false); if (editing) finishBrushing(); else setEditing(true); }}>
           {editing ? 'Finish brushing' : 'Brush on image'}
         </button>
-        <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing to scroll on the image again.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
+        <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing or press Escape to scroll again. Escape discards an unfinished stroke.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
         <div className="cutout-brushes" role="group" aria-label="Retouch brush">
           <button type="button" aria-pressed={mode === 'erase'} className="tool-btn tool-btn--secondary"
             onClick={() => { setMode('erase'); setBefore(false); }}><Eraser size={16} aria-hidden="true" /> Erase</button>
