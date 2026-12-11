@@ -53,7 +53,7 @@ function CopyBlock({ label, value, testId }: { label: string; value: string; tes
   );
 }
 
-function Encoder() {
+function Encoder({ showResults }: { showResults: boolean }) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [items, setItems] = useState<Encoded[]>([]);
@@ -106,7 +106,7 @@ function Encoder() {
         setSampleLoaded(false);
         requestAnimationFrame(() => sampleButton.current?.focus());
       }}>Clear results</button>}
-      {items.map((item) => {
+      {showResults && items.map((item) => {
         const b64 = item.dataUrl.slice(item.dataUrl.indexOf(',') + 1);
         return (
           <div key={item.name + item.bytes} className="b64-item">
@@ -195,7 +195,7 @@ export function ImageToBase64() {
         <button type="button" aria-pressed={mode === 'encode'} onClick={() => setMode('encode')}>Image → Base64</button>
         <button type="button" aria-pressed={mode === 'decode'} onClick={() => setMode('decode')}>Base64 → Image</button>
       </div>
-      <div hidden={mode !== 'encode'}><Encoder /></div>
+      <div hidden={mode !== 'encode'}><Encoder showResults={mode === 'encode'} /></div>
       {mode === 'decode' && <Decoder input={decodeInput} setInput={setDecodeInput} />}
     </div>
   );
