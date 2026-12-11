@@ -31,7 +31,9 @@ export const KB_PRESETS_FOR_SEARCH: KbPreset[] = [
         'Add your photo or signature.',
         'Check the exact bytes, then use Preview to check that the strokes or face are clear.',
       ],
-      technicalNotes: ['If the form says strictly below the limit, enter a slightly smaller maximum and check any minimum.'],
+      technicalNotes: [
+        'If the form says strictly below 20,000 bytes, keep “Use strict form limit” on and set the maximum to 19.999 KB (19,999 bytes). If it says up to 20,000 bytes, a 20 KB maximum is enough. Check any minimum, file type and pixel dimensions separately.',
+      ],
       faqs: [
         {
           question: 'What if my signature must be between 10 KB and 20 KB?',

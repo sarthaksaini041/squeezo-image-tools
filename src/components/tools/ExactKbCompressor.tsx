@@ -313,7 +313,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
                 max={MAX_TARGET_KB}
                 step="any"
                 aria-invalid={invalidTarget}
-                aria-describedby={invalidTarget ? 'custom-kb-error' : strictFormLimit ? 'custom-kb-byte-limit' : undefined}
+                aria-describedby={invalidTarget ? 'custom-kb-error' : 'custom-kb-byte-limit'}
                 value={Number.isNaN(targetKb) ? '' : targetKb}
                 onChange={(e) => setTargetKb(e.target.valueAsNumber)}
                 onKeyDown={(event) => {
@@ -347,9 +347,9 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
             {invalidTarget && (
               <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target between 1 KB and 10,240 KB.</p>
             )}
-            {!invalidTarget && strictFormLimit && (
+            {!invalidTarget && (
               <p id="custom-kb-byte-limit" className="text-xs mt-1 m-0" style={{ color: 'var(--muted)' }}>
-                Form limit: {byteLimit.toLocaleString('en-US')} bytes
+                {strictFormLimit ? 'Form limit' : 'File limit'}: {byteLimit.toLocaleString('en-US')} bytes
               </p>
             )}
             <div className="kb-size-presets mt-2 flex flex-wrap gap-2" role="group" aria-label="Preset size limits">
