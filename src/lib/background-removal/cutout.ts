@@ -72,12 +72,12 @@ function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, stro
 
 export function paintCutout(
   output: HTMLCanvasElement, scratch: HTMLCanvasElement, source: CanvasImageSource,
-  baseMask: HTMLCanvasElement, strokes: Stroke[], background: Background,
+  baseMask: HTMLCanvasElement, strokes: Stroke[], background: Background, reuseMask = false,
 ) {
   const { width, height } = output;
-  if (scratch.width !== width) scratch.width = width;
-  if (scratch.height !== height) scratch.height = height;
-  paintMask(scratch, baseMask, strokes);
+  if (scratch.width !== width) { scratch.width = width; reuseMask = false; }
+  if (scratch.height !== height) { scratch.height = height; reuseMask = false; }
+  if (!reuseMask) paintMask(scratch, baseMask, strokes);
   const context = output.getContext('2d')!;
   context.globalCompositeOperation = 'source-over';
   context.clearRect(0, 0, width, height);
@@ -93,7 +93,7 @@ export function paintCutout(
 }
 
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte = false,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: boolean | 'inverse' = false,
 ) {
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const output = document.createElement('canvas');
@@ -126,10 +126,10 @@ export async function exportCutout(
       // Use the final alpha (including original transparency and edits), in place.
       const ctx = output.getContext('2d')!;
       ctx.globalCompositeOperation = 'source-in';
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = matte === 'inverse' ? '#000' : '#fff';
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = matte === 'inverse' ? '#fff' : '#000';
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = 'source-over';
     }

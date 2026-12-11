@@ -286,7 +286,7 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, matte = false) {
+  async function save(outputs: ImageJob[], zip: boolean, matte: boolean | 'inverse' = false) {
     if (transferRef.current || !outputs.length) return;
     transferRef.current = true;
     setSaving(true);
@@ -296,7 +296,7 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: matte ? replaceFileExtension(image.file.name, 'png', '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          filename: matte ? replaceFileExtension(image.file.name, 'png', matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
           blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte ? 'png' : format, matte),
         });
       }
@@ -411,7 +411,7 @@ export function BackgroundRemover() {
         <section className="cutout-result focus-visible:outline-2 focus-visible:outline-offset-2" ref={previewRef} tabIndex={-1} aria-label="Cutout preview">
           <CutoutEditor
             key={activeImage.id}
-            onSaveMask={() => void save([activeImage], false, true)}
+            onSaveMask={(inverted) => void save([activeImage], false, inverted ? 'inverse' : true)}
             transferBusy={saving || copying}
             file={activeImage.file}
             mask={activeImage.result.mask}
