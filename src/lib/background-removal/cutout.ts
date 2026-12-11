@@ -93,7 +93,7 @@ export function paintCutout(
 }
 
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: boolean | 'inverse' = false,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: boolean | 'inverse' = false, trim = false,
 ) {
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const output = document.createElement('canvas');
@@ -132,6 +132,37 @@ export async function exportCutout(
       ctx.fillStyle = matte === 'inverse' ? '#fff' : '#000';
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = 'source-over';
+    }
+    if (trim) {
+      if (matte || background !== 'transparent' || format !== 'png') throw new Error('Trimming requires a transparent PNG.');
+      // Only the optional trim reads pixels. Keep each read at or below 65,536 pixels (256 KiB).
+      let left = width, right = -1, top = height, bottom = -1;
+      const strip = Math.max(1, Math.floor(65_536 / width));
+      for (let y = 0; y < height; y += strip) {
+        const rows = Math.min(strip, height - y);
+        const rgba = context.getImageData(0, y, width, rows).data;
+        for (let row = 0; row < rows; row++) {
+          const start = row * width * 4 + 3;
+          let first = 0, last = width - 1;
+          while (first < width && rgba[start + first * 4] === 0) first++;
+          if (first === width) continue;
+          while (last > first && rgba[start + last * 4] === 0) last--;
+          left = Math.min(left, first);
+          right = Math.max(right, last);
+          top = Math.min(top, y + row);
+          bottom = y + row;
+        }
+      }
+      if (right < 0) throw new Error('No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
+      if (left || top || right !== width - 1 || bottom !== height - 1) {
+        const w = right - left + 1, h = bottom - top + 1;
+        const crop = await createImageBitmap(output, left, top, w, h);
+        try {
+          output.width = w;
+          output.height = h;
+          context.drawImage(crop, 0, 0);
+        } finally { crop.close(); }
+      }
     }
     const type = `image/${format}`;
     const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, type, 0.92));

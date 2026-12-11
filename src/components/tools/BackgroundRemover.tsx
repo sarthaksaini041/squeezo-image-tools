@@ -286,7 +286,9 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, matte: boolean | 'inverse' = false) {
+  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' = false) {
+    const trimmed = variant === 'trim';
+    const matte = variant === 'trim' ? false : variant;
     if (transferRef.current || !outputs.length) return;
     transferRef.current = true;
     setSaving(true);
@@ -296,8 +298,8 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: matte ? replaceFileExtension(image.file.name, 'png', matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
-          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte ? 'png' : format, matte),
+          filename: trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed ? 'png' : format, matte, trimmed),
         });
       }
       if (zip) await downloadFilesAsZip(entries, 'squeezo-cutouts.zip');
@@ -453,6 +455,14 @@ export function BackgroundRemover() {
               </Select>
             </div>
             {dimensions && <p className="m-0 text-sm" style={{ color: 'var(--muted)' }} data-testid="cutout-output-size">Export size: {dimensions.width} × {dimensions.height} px</p>}
+            {background === 'transparent' && (
+              <details>
+                <summary>Trim transparent margins</summary>
+                <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and both masks keep the full export frame.</p>
+                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying}
+                  onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
+              </details>
+            )}
             <div className="cutout-downloads">
               <button type="button" className="tool-btn tool-btn--primary" disabled={saving || copying}
                 onClick={() => void save([activeImage], false)}>
