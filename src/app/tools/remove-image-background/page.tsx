@@ -31,6 +31,15 @@ export default function Page() {
         <p className="mt-3">If your original already has transparency, keep a copy. In GIMP, <a className="link" href="https://docs.gimp.org/3.0/en/gimp-layer-mask-add.html">Transfer layer’s alpha channel</a> moves the original opacity into a mask and makes the layer itself opaque. Replace that mask with Squeezo’s final mask rather than stacking the two.</p>
       </details>
       <details className="tool-seo-section mt-6">
+        <summary>Why does my CSS mask show the whole rectangle?</summary>
+        <p className="mt-3">Squeezo’s mask PNG is opaque, even where it looks black. By default, CSS reads a PNG mask’s transparency, so it shows the entire image. To use the gray tones instead, apply the mask to an opaque image with the same crop and proportions:</p>
+        <pre className="mt-3 overflow-x-auto"><code>{`mask-image: url("photo-mask.png");
+mask-mode: luminance;
+mask-size: 100% 100%;
+mask-repeat: no-repeat;`}</code></pre>
+        <p className="mt-3">Replace the filename with your mask’s URL. In <a className="link" href="https://www.w3.org/TR/css-masking-1/#the-mask-mode">luminance mode</a>, black hides the image, white shows it, and gray reveals it partially. If you only need the finished cutout, use the transparent PNG directly without a CSS mask.</p>
+      </details>
+      <details className="tool-seo-section mt-6">
         <summary>How to save a cutout as a JPG with a white background</summary>
         <p className="mt-3">Choose White under the cutout, then select JPG in Download format and choose Download image. For another solid color, use Custom background color instead. JPG cannot store transparent pixels, so its option stays unavailable while Transparent is selected.</p>
         <p className="mt-3">Keep a transparent PNG too if you may need another background later. A white JPG has the white pixels baked in; converting it back to PNG does not recover the cutout.</p>
