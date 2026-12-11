@@ -20,27 +20,29 @@ type Props = {
 };
 
 function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop: boolean; failed: boolean; children: ReactNode }) {
-  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light'>('checkerboard');
+  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask'>('checkerboard');
   const preview = showBackdrop ? backdrop : 'checkerboard';
   const fieldId = useId();
   return (
     <div className="cutout-preview-surface">
       {showBackdrop && (
         <div className="cutout-preview-backdrop">
-          <label htmlFor={fieldId}>Preview backdrop</label>
+          <label htmlFor={fieldId}>Preview display</label>
           <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
             const value = event.currentTarget.value;
-            setBackdrop(value === 'dark' || value === 'light' ? value : 'checkerboard');
+            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' ? value : 'checkerboard');
           }}>
             <option value="checkerboard">Checkerboard</option>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
+            <option value="mask">Grayscale mask</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">Preview only. This backdrop is not added to your download.</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Preview only; your download is unchanged.' : 'Preview only. This backdrop is not added to your download.'}</span>
         </div>
       )}
       <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
-        style={failed ? { display: 'none' } : undefined}>
+        style={failed ? { display: 'none' } : preview === 'mask' ? { background: '#000' } : undefined}>
+        {preview === 'mask' && <style>{'.cutout-stage--mask canvas { filter: brightness(0) invert(1); }'}</style>}
         {children}
       </div>
     </div>
@@ -216,6 +218,9 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           onPointerUp={(event) => {
             const draft = active.current;
             if (!draft || draft.pointer !== event.pointerId) return;
+            const next = point(event, draft.bounds);
+            const previous = draft.stroke.points.at(-1)!;
+            if (next.x !== previous.x || next.y !== previous.y) draft.stroke.points.push(next);
             active.current = null;
             onStroke(draft.stroke);
           }}
@@ -282,3 +287,4 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     </div>
   );
 }
+
