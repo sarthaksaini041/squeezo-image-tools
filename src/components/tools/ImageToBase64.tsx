@@ -58,6 +58,7 @@ function Encoder() {
   const [error, setError] = useState<string | null>(null);
 
   const encoding = useRef(false);
+  const sampleButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [sampleLoaded, setSampleLoaded] = useState(false);
 
@@ -90,12 +91,19 @@ function Encoder() {
       <DropZone accept="image/*,.svg" allowedFormats={['jpeg', 'png', 'webp', 'gif', 'avif', 'bmp', 'svg']}
         formatHint="JPG, PNG, WebP, GIF, SVG, AVIF or BMP" sizeHint="Up to 10 MB" maxFiles={10} compact={items.length > 0} disabled={busy} onFilesAccepted={onFiles} />
       {error && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">{error}</p>}
-      {(items.length === 0 || sampleLoaded) && <button type="button" aria-disabled={busy || sampleLoaded} className="tool-btn tool-btn--secondary" onClick={() => {
+      {(items.length === 0 || sampleLoaded) && <button type="button" ref={sampleButton} aria-disabled={busy || sampleLoaded} className="tool-btn tool-btn--secondary" onClick={() => {
         if (sampleLoaded || encoding.current) return;
         const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAYAAABWKLW/AAAAMklEQVR4AQEnANj/ACVj6wAlY+v/JWPrAAAlY+v/JWPr/yVj6/8AJWPrACVj6/8lY+sAV8ISByTlCAMAAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
         const sample = new File([bytes], 'sample-blue-cross.png', { type: 'image/png' });
         void onFiles([sample], ['png'], true);
       }}>{sampleLoaded ? 'Sample loaded' : 'Try a 3 × 3 PNG sample'}</button>}
+      {items.length > 0 && <button type="button" disabled={busy} className="tool-btn tool-btn--secondary ml-2" onClick={() => {
+        if (encoding.current) return;
+        setItems([]);
+        setError(null);
+        setSampleLoaded(false);
+        requestAnimationFrame(() => sampleButton.current?.focus());
+      }}>Clear results</button>}
       {items.map((item) => {
         const b64 = item.dataUrl.slice(item.dataUrl.indexOf(',') + 1);
         return (
