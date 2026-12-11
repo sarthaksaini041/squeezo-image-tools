@@ -19,7 +19,8 @@ export default function Page() {
         <summary>How to check whether a PNG is really transparent</summary>
         <ol className="tool-steps mt-3">
           <li>Try the built-in sample above. In Cutout, choose Transparent. Compare it with Original and check the spaces between the fingers and beans, not just the corners.</li>
-          <li>If an edge looks wrong, choose Dark or Light under Preview backdrop to check the edge without changing your download. Use Refine edges: Erase removes leftover background and Restore brings back a missing piece.</li>
+          <li>Under Preview display, switch between Dark and Light to spot a pale or dark fringe. Choose Grayscale mask to inspect the cutout itself: white is kept, black is removed, and gray is partly transparent. Gray along a soft edge is not necessarily a mistake. These views do not change the download.</li>
+          <li>Compare a suspect gap with Original. If the mask is white where background should show through, use Erase under Refine edges; if part of the subject is black, use Restore. Use Undo brush stroke if you remove too much.</li>
           <li>Keep the download background set to Transparent and save as PNG. A PNG can also contain a solid background, so its file extension alone is not proof. In your destination editor, place it over a contrasting shape: the shape should show through the cutout.</li>
         </ol>
         <p className="mt-3">If you need a smaller file, try the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> and check the result on the same contrasting background.</p>

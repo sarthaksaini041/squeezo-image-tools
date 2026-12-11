@@ -45,6 +45,13 @@ export function BackgroundRemover() {
     imageId: string; strokes: Stroke[]; background: Background; kind: 'success' | 'error'; message: string;
   } | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const focusRetryAfterCancel = useRef(false);
+  useEffect(() => {
+    if (running || !focusRetryAfterCancel.current) return;
+    focusRetryAfterCancel.current = false;
+    if (document.activeElement === document.body) retryButton.current?.focus();
+  }, [running]);
   const [background, setBackground] = useState<Background>('transparent');
   const [format, setFormat] = useState<ExportFormat>('png');
   const [hqSupported, setHqSupported] = useState(false);
@@ -378,7 +385,10 @@ export function BackgroundRemover() {
       {running && (
         <div className="cutout-progress">
           <span role="status"><Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true" />{status}</span>
-          <button type="button" className="tool-btn tool-btn--secondary" onClick={cancel}>Cancel</button>
+          <button type="button" className="tool-btn tool-btn--secondary" onClick={(event) => {
+            focusRetryAfterCancel.current = event.detail === 0 && document.activeElement === event.currentTarget;
+            cancel();
+          }}>Cancel</button>
         </div>
       )}
       {error && <p role="alert" className="tool-alert-error rounded-lg p-3 break-words">{error}</p>}
@@ -453,7 +463,7 @@ export function BackgroundRemover() {
           <div className="cutout-file-toolbar">
             <strong>{readyImages.length} of {images.length} ready</strong>
             {!running && !saving && !copying && hasRetry && (
-              <button className="tool-btn tool-btn--secondary" type="button" onClick={() => {
+              <button ref={retryButton} className="tool-btn tool-btn--secondary" type="button" onClick={() => {
                 const retry = images.filter((image) => image.status === 'error' || image.status === 'cancelled');
                 setImages((previous) => previous.map((image) => retry.includes(image) ? { ...image, status: 'queued' } : image));
                 void processImages(retry);
