@@ -21,7 +21,8 @@ import { BatchQueue } from './shared/BatchQueue';
 const PhotoPreflight = dynamic(() => import('./shared/PhotoPreflight').then((mod) => mod.PhotoPreflight));
 const CompareSlider = dynamic(() => import('./shared/CompareSlider').then((mod) => mod.CompareSlider), { ssr: false });
 
-const MIN_TARGET_KB = 1;
+// Match the exact-KB worker’s minimum without importing its codec bundle.
+const MIN_TARGET_BYTES = 1024;
 const MAX_TARGET_KB = 10240;
 const KB_PRESETS = [20, 30, 50, 100, 200, 500];
 
@@ -81,7 +82,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
   const processBatch = useCallback(
     async (newItems: BatchItemResult[], kb: number, targetMaxBytes: number, fmt: 'auto' | OutputFormat, resize: boolean, aggressive: boolean, bg: string, useAggressive: boolean) => {
       if (newItems.length === 0) return;
-      if (!Number.isFinite(kb) || kb < MIN_TARGET_KB || kb > MAX_TARGET_KB) return;
+      if (!Number.isFinite(kb) || kb > MAX_TARGET_KB || targetMaxBytes < MIN_TARGET_BYTES) return;
 
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -269,16 +270,17 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
     setItems(cancelPendingBatchItems);
   };
 
+  const minimumTargetKb = MIN_TARGET_BYTES / (strictFormLimit ? 1000 : 1024);
   const adjustTarget = (delta: number) => {
     setTargetKb((value) => {
-      if (!Number.isFinite(value)) return MIN_TARGET_KB;
+      if (!Number.isFinite(value)) return minimumTargetKb;
       const nextValue = Number((value + delta).toPrecision(15));
-      return Math.min(MAX_TARGET_KB, Math.max(MIN_TARGET_KB, nextValue));
+      return Math.min(MAX_TARGET_KB, Math.max(minimumTargetKb, nextValue));
     });
   };
 
-  const invalidTarget = !Number.isFinite(targetKb) || targetKb < MIN_TARGET_KB || targetKb > MAX_TARGET_KB;
   const byteLimit = kbTargetBytes(targetKb, strictFormLimit);
+  const invalidTarget = !Number.isFinite(targetKb) || targetKb < minimumTargetKb || targetKb > MAX_TARGET_KB || byteLimit < MIN_TARGET_BYTES;
   const settingsKey = compressionSettingsKey(byteLimit, outputFormat, allowResize, allowAggressive, flattenBg);
   const currentItems: BatchItemResult[] = items.map((item) => {
     if (item.status === 'done' && (invalidTarget || item.meta?.settingsKey !== settingsKey)) {
@@ -309,7 +311,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
               <input
                 id="custom-kb-input"
                 type="number"
-                min={MIN_TARGET_KB}
+                min={minimumTargetKb}
                 max={MAX_TARGET_KB}
                 step="any"
                 aria-invalid={invalidTarget}
@@ -337,7 +339,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
                 <button
                   type="button"
                   aria-label="Decrease file size limit by 1 KB"
-                  disabled={targetKb === MIN_TARGET_KB}
+                  disabled={targetKb <= minimumTargetKb}
                   onClick={() => adjustTarget(-1)}
                 >
                   <ChevronDown size={18} aria-hidden="true" />
@@ -345,7 +347,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
               </div>
             </div>
             {invalidTarget && (
-              <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target between 1 KB and 10,240 KB.</p>
+              <p id="custom-kb-error" className="text-xs text-red-700 mt-1 m-0">Enter a target from {minimumTargetKb} KB (1,024 bytes) to 10,240 KB.</p>
             )}
             {!invalidTarget && (
               <p id="custom-kb-byte-limit" className="text-xs mt-1 m-0" style={{ color: 'var(--muted)' }}>
