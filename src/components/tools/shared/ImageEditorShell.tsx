@@ -203,6 +203,8 @@ interface ShellProps {
   example?: { label: string; create: () => SourceImage };
   /** Optional upper bound for interactive previews on narrow screens, not downloads. */
   phonePreviewMaxSide?: number;
+  /** Reset tool-owned controls when starting a fresh editing session. */
+  onStartOver?: () => void;
   /** Required for an editor whose output dimensions differ from the input. */
   dimensions?: (width: number, height: number) => { width: number; height: number };
 }
@@ -211,7 +213,7 @@ interface ShellProps {
  * The shared layout for single-step image editors: pick images, adjust settings
  * with a live preview, then download one image or all of them as a ZIP.
  */
-export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions }: ShellProps) {
+export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions, onStartOver }: ShellProps) {
   const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [format, setFormat] = useState<EditorFormat | null>(null);
@@ -362,7 +364,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
                 <DropZone compact accept="image/*,.heic,.heif" allowedFormats={EDITOR_INPUTS} formatHint={EDITOR_INPUT_HINT}
                   disabled={busy} onFilesAccepted={(files, formats) => void add(files, formats)} />
               )}
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { if (example) sampleFocus.current = 'example'; clear(); setActiveId(null); setFormat(null); setDone(null); }}>
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { if (example) sampleFocus.current = 'example'; clear(); setActiveId(null); setFormat(null); setDone(null); onStartOver?.(); }}>
                 Start over
               </button>
           </div>
