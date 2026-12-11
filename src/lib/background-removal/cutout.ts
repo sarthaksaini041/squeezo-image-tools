@@ -27,17 +27,8 @@ export function cutoutExportDimensions(width: number, height: number) {
   return fitImage(width, height, MAX_EXPORT_EDGE);
 }
 
-export function paintCutout(
-  output: HTMLCanvasElement,
-  scratch: HTMLCanvasElement,
-  source: CanvasImageSource,
-  baseMask: HTMLCanvasElement,
-  strokes: Stroke[],
-  background: Background,
-) {
-  const { width, height } = output;
-  if (scratch.width !== width) scratch.width = width;
-  if (scratch.height !== height) scratch.height = height;
+function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, strokes: Stroke[]) {
+  const { width, height } = scratch;
   const mask = scratch.getContext('2d')!;
   mask.globalCompositeOperation = 'source-over';
   mask.globalAlpha = 1;
@@ -77,6 +68,16 @@ export function paintCutout(
   }
 
   mask.globalAlpha = 1;
+}
+
+export function paintCutout(
+  output: HTMLCanvasElement, scratch: HTMLCanvasElement, source: CanvasImageSource,
+  baseMask: HTMLCanvasElement, strokes: Stroke[], background: Background,
+) {
+  const { width, height } = output;
+  if (scratch.width !== width) scratch.width = width;
+  if (scratch.height !== height) scratch.height = height;
+  paintMask(scratch, baseMask, strokes);
   const context = output.getContext('2d')!;
   context.globalCompositeOperation = 'source-over';
   context.clearRect(0, 0, width, height);
@@ -96,13 +97,31 @@ export async function exportCutout(
 ) {
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const output = document.createElement('canvas');
-  const scratch = document.createElement('canvas');
+  let bitmapOpen = true;
   try {
     const { width, height } = cutoutExportDimensions(source.width, source.height);
     output.width = width;
     output.height = height;
-    paintCutout(output, scratch, source, makeMaskImage(mask), strokes,
-      matte ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background);
+    // Compose in place: first the edited mask, then the source constrained by its alpha.
+    // Unlike the interactive preview, a one-shot export needs no second full-size canvas.
+    const baseMask = makeMaskImage(mask);
+    try {
+      paintMask(output, baseMask, strokes);
+    } finally {
+      baseMask.width = baseMask.height = 0;
+    }
+    const context = output.getContext('2d')!;
+    context.globalCompositeOperation = 'source-in';
+    context.drawImage(source, 0, 0, width, height);
+    source.close();
+    bitmapOpen = false;
+    const fill = matte ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
+    if (fill !== 'transparent') {
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = fill;
+      context.fillRect(0, 0, width, height);
+    }
+    context.globalCompositeOperation = 'source-over';
     if (matte) {
       // Use the final alpha (including original transparency and edits), in place.
       const ctx = output.getContext('2d')!;
@@ -124,7 +143,7 @@ export async function exportCutout(
     }
     throw new Error('This image could not be saved. Try PNG or a smaller image.');
   } finally {
-    source.close();
-    output.width = output.height = scratch.width = scratch.height = 0;
+    if (bitmapOpen) source.close();
+    output.width = output.height = 0;
   }
 }
