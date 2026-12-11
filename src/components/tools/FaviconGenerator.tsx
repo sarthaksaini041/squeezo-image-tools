@@ -51,6 +51,14 @@ interface LoadedLogo {
   svgText?: string;
 }
 
+function paddedIconBox(size: number, paddingPct: number) {
+  return Math.max(2, Math.round(size * (1 - (paddingPct / 100) * 2)));
+}
+
+function monogramFontSize(box: number, pair: boolean) {
+  return Math.round(box * (pair ? 0.56 : 0.7));
+}
+
 export function FaviconGenerator() {
   const [sourceMode, setSourceMode] = useState<'logo' | 'text'>('text');
   const [logo, setLogo] = useState<LoadedLogo | null>(null);
@@ -109,8 +117,7 @@ export function FaviconGenerator() {
         ctx.fillRect(0, 0, size, size);
       }
 
-      const effectivePad = (paddingPct + extraSafeZonePct) / 100;
-      const box = Math.max(2, Math.round(size * (1 - effectivePad * 2)));
+      const box = paddedIconBox(size, paddingPct + extraSafeZonePct);
       const offset = Math.round((size - box) / 2);
 
       if (sourceMode === 'logo' && logo) {
@@ -160,8 +167,7 @@ export function FaviconGenerator() {
         ctx.fillStyle = textColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const fontScale = pair ? 0.56 : 0.7;
-        ctx.font = `600 ${Math.round(box * fontScale)}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `600 ${monogramFontSize(box, pair)}px system-ui, -apple-system, sans-serif`;
         ctx.fillText(cleanText, size / 2, size / 2 + size * 0.03);
       }
       ctx.restore();
@@ -243,7 +249,7 @@ export function FaviconGenerator() {
       const bg64 = transparentBg ? '' : `<rect width="64" height="64" rx="${rx64}" fill="${bgColor}"/>`;
       const { text, pair } = displayMonogram(monogram);
       const escText = xmlText(text);
-      const fontSize = pair ? 28 : 36;
+      const fontSize = monogramFontSize(paddedIconBox(64, paddingPct), pair);
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">${bg64}<text x="32" y="34" text-anchor="middle" dominant-baseline="central" font-family="system-ui,-apple-system,sans-serif" font-weight="600" font-size="${fontSize}" fill="${textColor}">${escText}</text></svg>`;
     }
 
