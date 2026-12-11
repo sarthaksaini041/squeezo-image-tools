@@ -490,7 +490,7 @@ export function ExactKbCompressor({ initialSettings, showFormFormatHint }: {
         toolSlug="compress-image-to-kb"
         items={currentItems}
         isProcessing={isProcessing}
-        zipFilename={`squeezo-${targetKb}kb-images.zip`}
+        zipFilename={`squeezo-${byteLimit}B-images.zip`}
         isChecking={isChecking}
         omitOverLimitFromZip={strictFormLimit}
         uploadAction={
