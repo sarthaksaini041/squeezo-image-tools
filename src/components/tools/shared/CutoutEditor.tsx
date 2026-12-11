@@ -71,6 +71,19 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const py = pixel(spotY, height);
   const stage = useRef<HTMLCanvasElement>(null);
   const brushToggle = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const redoButton = useRef<HTMLButtonElement>(null);
+  const historyFocus = useRef<'undo' | 'redo' | null>(null);
+  useEffect(() => {
+    const pending = historyFocus.current;
+    if (!pending) return;
+    historyFocus.current = null;
+    const from = pending === 'undo' ? redoButton.current : undoButton.current;
+    const to = pending === 'undo' ? undoButton.current : redoButton.current;
+    if (from?.disabled && to && !to.disabled && (document.activeElement === document.body || document.activeElement === from)) {
+      to.focus({ preventScroll: true });
+    }
+  }, [strokes, redo]);
   const scratch = useRef<HTMLCanvasElement | null>(null);
   const preparedMask = useRef<{ base: HTMLCanvasElement; strokes: Stroke[]; width: number; height: number } | null>(null);
   const active = useRef<{ pointer: number; stroke: Stroke; bounds: DOMRect } | null>(null);
@@ -285,9 +298,15 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { setMode('erase'); setBefore(false); }}><Eraser size={16} aria-hidden="true" /> Erase</button>
           <button type="button" aria-pressed={mode === 'restore'} className="tool-btn tool-btn--secondary"
             onClick={() => { setMode('restore'); setBefore(false); }}><Brush size={16} aria-hidden="true" /> Restore</button>
-          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Undo brush stroke" onClick={() => { setBefore(false); onUndo(); }}
+          <button type="button" className="tool-btn tool-btn--secondary" ref={undoButton} aria-label="Undo brush stroke" onClick={(event) => {
+              if (event.detail === 0 && strokes.length === 1 && document.activeElement === event.currentTarget) historyFocus.current = 'redo';
+              setBefore(false); onUndo();
+            }}
             disabled={!strokes.length}><RotateCcw size={16} aria-hidden="true" /></button>
-          <button type="button" className="tool-btn tool-btn--secondary" aria-label="Redo brush stroke" onClick={() => { setBefore(false); onRedo(); }}
+          <button type="button" className="tool-btn tool-btn--secondary" ref={redoButton} aria-label="Redo brush stroke" onClick={(event) => {
+              if (event.detail === 0 && redo.length === 1 && document.activeElement === event.currentTarget) historyFocus.current = 'undo';
+              setBefore(false); onRedo();
+            }}
             disabled={!redo.length}><RotateCw size={16} aria-hidden="true" /></button>
         </div>
         <label><input type="checkbox" checked={halfStrength} onChange={(event) => setHalfStrength(event.target.checked)} /> Half-strength brush for translucent edges</label>

@@ -1429,6 +1429,23 @@ async function run() {
     const alphaAt = (x, y) => cutoutPixels.data[(y * cutoutPixels.info.width + x) * 4 + 3];
     assert.equal(cutoutPixels.info.width, 432);
     assert.equal(cutoutPixels.info.height, 400);
+    await page.getByText('Trim transparent margins', { exact: true }).click();
+    const cropped = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download trimmed PNG', exact: true }).click(),
+    ]).then(([download]) => readDownloadBuffer(download));
+    assert.equal(cropped.filename, 'coffee-beans-trimmed-cutout.png');
+    let left = cutoutPixels.info.width, right = -1, top = cutoutPixels.info.height, bottom = -1;
+    for (let y = 0; y < cutoutPixels.info.height; y++) for (let x = 0; x < cutoutPixels.info.width; x++) {
+      if (alphaAt(x, y) === 0) continue;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    const cropRect = { left, top, width: right - left + 1, height: bottom - top + 1 };
+    const expectedCrop = await sharp(cutout.buffer).extract(cropRect).ensureAlpha().raw().toBuffer();
+    const actualCrop = await sharp(cropped.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([actualCrop.info.width, actualCrop.info.height], [cropRect.width, cropRect.height]);
+    assert.ok(actualCrop.data.equals(expectedCrop), 'Trim must keep every nonzero alpha and interior RGBA value');
     const bean = { x: 233, y: 191 };
     assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
     const display = page.getByRole('combobox', { name: 'Preview display' });
@@ -1469,6 +1486,7 @@ async function run() {
     await page.getByRole('img', { name: 'Original image' }).waitFor();
 
     await page.getByText('Refine edges', { exact: true }).click();
+    await page.getByRole('button', { name: 'Brush on image' }).click();
     const canvas = page.getByRole('img', { name: 'Background removal preview' });
     await canvas.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const frame = await canvas.boundingBox();
@@ -1493,8 +1511,14 @@ async function run() {
     assert.ok(refinedPixels[(bean.y * cutoutPixels.info.width + bean.x) * 4 + 3] < 30);
     const refinedCopy = await copyCutout();
     assert.ok(refinedCopy.data[(bean.y * cutoutPixels.info.width + bean.x) * 4 + 3] < 30, 'Copy must include brush edits');
-    await undo.click();
-    assert.ok(await page.getByRole('button', { name: 'Redo brush stroke' }).isEnabled());
+    const redoStroke = page.getByRole('button', { name: 'Redo brush stroke' });
+    await undo.focus();
+    await page.keyboard.press('Enter');
+    assert.ok(await redoStroke.evaluate((node) => document.activeElement === node));
+    await page.keyboard.press('Space');
+    assert.ok(await undo.evaluate((node) => document.activeElement === node));
+    await page.keyboard.press('Enter');
+    assert.ok(await redoStroke.isEnabled());
 
     const modelPhoto = path.join(process.cwd(), 'scripts/fixtures/photo-beans-hand.jpg');
     await page.getByTestId('file-input').setInputFiles(modelPhoto);
