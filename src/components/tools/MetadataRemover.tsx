@@ -27,10 +27,16 @@ interface AuditedFile {
   before: MetadataSummary;
   previewUrl: string;
   cleanedBlob?: Blob;
+  cleanedOptionsKey?: number;
   outputFormat?: DetectedFormat;
   after?: MetadataSummary;
   outputDensity?: DpiInfo;
   methodUsed?: string;
+}
+
+function metadataOptionsKey(options: MetadataStripOptions) {
+  return Number(options.stripExifGps) * 16 + Number(options.stripXmp) * 8
+    + Number(options.stripIptc) * 4 + Number(options.stripComments) * 2 + Number(Boolean(options.stripIcc));
 }
 
 export function MetadataRemover() {
@@ -61,6 +67,11 @@ export function MetadataRemover() {
   useEffect(() => setEditorReady(true), []);
 
   const current = auditedFiles.find((f) => f.id === selectedId) || auditedFiles[0] || null;
+
+  const optionsKey = metadataOptionsKey(options);
+  const matchesOptions = (file: AuditedFile | null) =>
+    !!file?.cleanedBlob && file.cleanedOptionsKey === optionsKey;
+  const isCurrentResult = !loading && matchesOptions(current);
 
   const inspectFiles = async (files: File[], sample = false) => {
     if (files.length === 0) return;
@@ -164,6 +175,7 @@ export function MetadataRemover() {
               ? {
                   ...x,
                   cleanedBlob: res.cleanedBlob,
+                  cleanedOptionsKey: metadataOptionsKey(activeOpts),
                   outputFormat: res.outputFormat,
                   after: res.afterSummary,
                   methodUsed: res.method,
@@ -194,16 +206,17 @@ export function MetadataRemover() {
   };
 
   const downloadCleaned = (item: AuditedFile | null) => {
-    if (!item?.cleanedBlob) return;
+    if (loading || !item?.cleanedBlob || !matchesOptions(item)) return;
     triggerBlobDownload(item.cleanedBlob, getCleanFilename(item));
     trackEvent({ name: 'file_download', tool: 'remove-image-metadata' });
   };
 
-  const cleanedCount = auditedFiles.filter((f) => f.cleanedBlob).length;
+  const readyFiles = auditedFiles.filter(matchesOptions);
+  const cleanedCount = readyFiles.length;
 
   const downloadAllZip = async () => {
-    const ready = auditedFiles.filter((f) => f.cleanedBlob);
-    if (ready.length < 2) return;
+    const ready = readyFiles;
+    if (loading || ready.length < 2) return;
     await downloadFilesAsZip(
       ready.map((f) => ({ filename: getCleanFilename(f), blob: f.cleanedBlob! })),
       'squeezo-cleaned-metadata.zip'
@@ -282,7 +295,7 @@ export function MetadataRemover() {
                 <Trash2 size={14} aria-hidden="true" />
                 Remove supported tags ({auditedFiles.length})
               </button>
-              {cleanedCount >= 2 && (
+              {!loading && cleanedCount >= 2 && (
                 <button
                   type="button"
                   onClick={() => void downloadAllZip()}
@@ -314,7 +327,7 @@ export function MetadataRemover() {
               >
                 <span className="truncate max-w-[140px]">{f.file.name}</span>
                 <span className="font-mono">
-                  {f.after ? ` (${f.after.tagCount} tags left)` : ` (${f.before.tagCount} tags)`}
+                  {matchesOptions(f) && f.after ? ` (${f.after.tagCount} tags left)` : ` (${f.before.tagCount} tags)`}
                 </span>
               </button>
             ))}
@@ -425,6 +438,7 @@ export function MetadataRemover() {
               <div className="tool-grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox
+                    disabled={loading}
                     checked={options.stripExifGps}
                     onChange={(e) => setOptions((o) => ({ ...o, stripExifGps: e.target.checked }))}
                   />
@@ -432,6 +446,7 @@ export function MetadataRemover() {
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox
+                    disabled={loading}
                     checked={options.stripXmp}
                     onChange={(e) => setOptions((o) => ({ ...o, stripXmp: e.target.checked }))}
                   />
@@ -439,6 +454,7 @@ export function MetadataRemover() {
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox
+                    disabled={loading}
                     checked={options.stripIptc}
                     onChange={(e) => setOptions((o) => ({ ...o, stripIptc: e.target.checked }))}
                   />
@@ -446,6 +462,7 @@ export function MetadataRemover() {
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox
+                    disabled={loading}
                     checked={options.stripComments}
                     onChange={(e) => setOptions((o) => ({ ...o, stripComments: e.target.checked }))}
                   />
@@ -453,6 +470,7 @@ export function MetadataRemover() {
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer sm:col-span-2">
                   <Checkbox
+                    disabled={loading}
                     checked={Boolean(options.stripIcc)}
                     onChange={(e) => setOptions((o) => ({ ...o, stripIcc: e.target.checked }))}
                   />
@@ -499,7 +517,13 @@ export function MetadataRemover() {
               />
             </div>
 
-            {current.after && current.cleanedBlob && (
+            {!loading && current.cleanedBlob && !isCurrentResult && (
+              <p role="status" className="editor-hint" data-testid="metadata-stale-result">
+                Removal settings changed. Run removal again before downloading with these settings.
+              </p>
+            )}
+
+            {isCurrentResult && current.after && current.cleanedBlob && (
               <div
                 className="tool-alert-success rounded-lg p-4 space-y-3"
                 data-testid="metadata-after-audit"
