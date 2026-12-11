@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
 import exifr from 'exifr';
 import {
   detectFormatFromBytes,
@@ -411,6 +412,19 @@ async function run() {
   const grayMatte = Float32Array.from({ length: maskSize ** 2 }, (_, i) => Math.max(0, Math.min(1, (i % maskSize - 13.5) / 4)));
   const grayArgs = [grayMatte, imageLuminance(grayGuide), maskSize, imageLuminance(grayDetail), guideWidth, guideHeight];
   assert.deepEqual(refineMask(...grayArgs), refineMask(...grayArgs, { guide: grayGuide, detail: grayDetail }));
+
+  // Baselines from the original full integral-image implementation. Vary both
+  // axes to exercise the top edge, ring wraparound, and repeated bottom row.
+  for (const [size, expected] of [
+    [3, '05c6ea3e5b830cea364565511ef2ed6ddf1b945210809f9c8a1cb743cc7d8b12'],
+    [7, '6d96bb6d51a13b7c5f3ecdf085bcdb471f9c5c3feb5218f50f780fbe9c54949a'],
+    [8, '1c70e0b04011aa7f35125c15f7deb42c45b8a3d0c474d01b52b4d43450ab58c3'],
+    [17, 'a5dc8a1f99bd79a0c4778cfb8fa12930ad7db661fa8537da89ed196e7005b1c8'],
+  ]) {
+    const pattern = (length, a, b) => Float32Array.from({ length }, (_, i) => ((i * a + Math.floor(i / size) * b) % 211) / 210);
+    const alpha = refineMask(pattern(size ** 2, 11, 37), pattern(size ** 2, 17, 71), size, pattern(15 * 18, 41, 53), 15, 18);
+    assert.equal(createHash('sha256').update(alpha).digest('hex'), expected);
+  }
 
   console.log('ALL ENGINE UNIT CHECKS PASSED.');
 }

@@ -12,23 +12,32 @@ export function imageLuminance(data: Uint8ClampedArray) {
 
 function boxMean(values: Float32Array, size: number, radius: number, sums: Float64Array) {
   const stride = size + 1;
-  for (let y = 0; y < size; y++) {
-    let row = 0;
-    for (let x = 0; x < size; x++) {
-      row += values[y * size + x];
-      sums[(y + 1) * stride + x + 1] = row + sums[y * stride + x + 1];
-    }
-  }
-
+  const rows = sums.length / stride;
   const means = new Float32Array(values.length);
+  // Keep only the integral rows still needed by the radius-wide window.
+  // Clear row zero because this same scratch buffer is used for every mean.
+  sums.fill(0, 0, stride);
+  let built = 0;
   for (let y = 0; y < size; y++) {
     const top = Math.max(0, y - radius);
     const bottom = Math.min(size, y + radius + 1);
+    while (built < bottom) {
+      const prev = (built % rows) * stride;
+      const next = ((built + 1) % rows) * stride;
+      let row = 0;
+      for (let x = 0; x < size; x++) {
+        row += values[built * size + x];
+        sums[next + x + 1] = row + sums[prev + x + 1];
+      }
+      built++;
+    }
+    const topOffset = (top % rows) * stride;
+    const bottomOffset = (bottom % rows) * stride;
     for (let x = 0; x < size; x++) {
       const left = Math.max(0, x - radius);
       const right = Math.min(size, x + radius + 1);
-      const sum = sums[bottom * stride + right] - sums[top * stride + right]
-        - sums[bottom * stride + left] + sums[top * stride + left];
+      const sum = sums[bottomOffset + right] - sums[topOffset + right]
+        - sums[bottomOffset + left] + sums[topOffset + left];
       means[y * size + x] = sum / ((right - left) * (bottom - top));
     }
   }
@@ -74,7 +83,7 @@ export function refineMask(
 ) {
   const radius = 3;
   const regularization = 0.001;
-  const sums = new Float64Array((size + 1) ** 2);
+  const sums = new Float64Array((size + 1) * Math.min(size + 1, 2 * radius + 2));
   const mean = (values: Float32Array) => boxMean(values, size, radius, sums);
   const guideSquared = guide.map((value) => value * value);
   const guideTimesMatte = guide.map((value, index) => value * matte[index]);
