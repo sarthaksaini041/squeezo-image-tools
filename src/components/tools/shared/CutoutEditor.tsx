@@ -218,8 +218,8 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             active.current = null;
             onStroke(draft.stroke);
           }}
-          onLostPointerCapture={() => {
-            if (!active.current) return;
+          onLostPointerCapture={(event) => {
+            if (active.current?.pointer !== event.pointerId) return;
             active.current = null;
             schedulePaint();
           }}
