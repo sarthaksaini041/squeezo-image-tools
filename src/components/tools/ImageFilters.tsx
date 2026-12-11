@@ -93,13 +93,15 @@ function makeFilterExample(): SourceImage {
 
 export function ImageFilters({ initialPreset = 'bw' }: { initialPreset?: string }) {
   const [preset, setPreset] = useState(initialPreset);
-  const [adjust, setAdjust] = useState<Adjust>(PRESETS.find((p) => p.id === initialPreset)?.adjust ?? NEUTRAL);
+  const initialAdjust = PRESETS.find((p) => p.id === initialPreset)?.adjust ?? NEUTRAL;
+  const [adjust, setAdjust] = useState<Adjust>(initialAdjust);
 
   const update = (patch: Partial<Adjust>) => { setAdjust((prev) => ({ ...prev, ...patch })); setPreset('custom'); };
 
   return (
     <ImageEditorShell
       tool="photo-filters"
+      onStartOver={() => { setPreset(initialPreset); setAdjust(initialAdjust); }}
       phonePreviewMaxSide={1024}
       example={{ label: "Try a sample", create: makeFilterExample }}
       suffix={adjust.threshold !== undefined ? '-pure-bw' : adjust.grayscale ? '-bw' : '-edited'}
