@@ -92,7 +92,7 @@ export function paintCutout(
 }
 
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte = false,
 ) {
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const output = document.createElement('canvas');
@@ -102,7 +102,18 @@ export async function exportCutout(
     output.width = width;
     output.height = height;
     paintCutout(output, scratch, source, makeMaskImage(mask), strokes,
-      format === 'jpeg' && background === 'transparent' ? '#ffffff' : background);
+      matte ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background);
+    if (matte) {
+      // Use the final alpha (including original transparency and edits), in place.
+      const ctx = output.getContext('2d')!;
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     const type = `image/${format}`;
     const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, type, 0.92));
     if (blob?.type === type) return blob;

@@ -47,6 +47,8 @@ export function BackgroundRemover() {
   const [loadingSample, setLoadingSample] = useState(false);
   const retryButton = useRef<HTMLButtonElement>(null);
   const focusRetryAfterCancel = useRef(false);
+  const followRetry = useRef(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (running || !focusRetryAfterCancel.current) return;
     focusRetryAfterCancel.current = false;
@@ -90,6 +92,18 @@ export function BackgroundRemover() {
     copyResult.strokes === activeImage.strokes && copyResult.background === background ? copyResult : null;
   const readyImages = images.filter((image) => image.status === 'ready');
   const hasRetry = images.some((image) => image.status === 'cancelled' || image.status === 'error');
+
+  useEffect(() => {
+    if (!followRetry.current) return;
+    if (running) {
+      if (document.activeElement === document.body) cancelButton.current?.focus({ preventScroll: true });
+      return;
+    }
+    followRetry.current = false;
+    if (document.activeElement === document.body) {
+      (hasRetry ? retryButton.current : previewRef.current)?.focus();
+    }
+  }, [running, hasRetry]);
 
   function terminateWorker() {
     workerRef.current?.terminate();
@@ -260,6 +274,7 @@ export function BackgroundRemover() {
   }
 
   function cancel() {
+    followRetry.current = false;
     focusSamplePreview.current = false;
     const batch = batchRef.current;
     batchRef.current = null;
@@ -271,7 +286,7 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean) {
+  async function save(outputs: ImageJob[], zip: boolean, matte = false) {
     if (transferRef.current || !outputs.length) return;
     transferRef.current = true;
     setSaving(true);
@@ -281,8 +296,8 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
-          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, format),
+          filename: matte ? replaceFileExtension(image.file.name, 'png', '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte ? 'png' : format, matte),
         });
       }
       if (zip) await downloadFilesAsZip(entries, 'squeezo-cutouts.zip');
@@ -385,7 +400,7 @@ export function BackgroundRemover() {
       {running && (
         <div className="cutout-progress">
           <span role="status"><Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true" />{status}</span>
-          <button type="button" className="tool-btn tool-btn--secondary" onClick={(event) => {
+          <button ref={cancelButton} type="button" className="tool-btn tool-btn--secondary" onClick={(event) => {
             focusRetryAfterCancel.current = event.detail === 0 && document.activeElement === event.currentTarget;
             cancel();
           }}>Cancel</button>
@@ -396,6 +411,8 @@ export function BackgroundRemover() {
         <section className="cutout-result focus-visible:outline-2 focus-visible:outline-offset-2" ref={previewRef} tabIndex={-1} aria-label="Cutout preview">
           <CutoutEditor
             key={activeImage.id}
+            onSaveMask={() => void save([activeImage], false, true)}
+            transferBusy={saving || copying}
             file={activeImage.file}
             mask={activeImage.result.mask}
             width={activeImage.result.width}
@@ -463,7 +480,8 @@ export function BackgroundRemover() {
           <div className="cutout-file-toolbar">
             <strong>{readyImages.length} of {images.length} ready</strong>
             {!running && !saving && !copying && hasRetry && (
-              <button ref={retryButton} className="tool-btn tool-btn--secondary" type="button" onClick={() => {
+              <button ref={retryButton} className="tool-btn tool-btn--secondary" type="button" onClick={(event) => {
+                followRetry.current = event.detail === 0 && document.activeElement === event.currentTarget;
                 const retry = images.filter((image) => image.status === 'error' || image.status === 'cancelled');
                 setImages((previous) => previous.map((image) => retry.includes(image) ? { ...image, status: 'queued' } : image));
                 void processImages(retry);

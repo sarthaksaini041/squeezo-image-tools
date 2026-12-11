@@ -17,9 +17,11 @@ type Props = {
   onStroke: (stroke: Stroke) => void;
   onUndo: () => void;
   onRedo: () => void;
+  onSaveMask: () => void;
+  transferBusy: boolean;
 };
 
-function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop: boolean; failed: boolean; children: ReactNode }) {
+function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: () => void; transferBusy: boolean }) {
   const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask'>('checkerboard');
   const preview = showBackdrop ? backdrop : 'checkerboard';
   const fieldId = useId();
@@ -37,7 +39,8 @@ function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop
             <option value="light">Light</option>
             <option value="mask">Grayscale mask</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Preview only; your download is unchanged.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          {backdrop === 'mask' && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={onSaveMask}>Download mask PNG</button>}
         </div>
       )}
       <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
@@ -49,7 +52,7 @@ function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop
   );
 }
 
-export function CutoutEditor({ file, mask, width, height, background, strokes, redo, onStroke, onUndo, onRedo }: Props) {
+export function CutoutEditor({ file, mask, width, height, background, strokes, redo, onStroke, onUndo, onRedo, onSaveMask, transferBusy }: Props) {
   const [before, setBefore] = useState(false);
   const [mode, setMode] = useState<Stroke['mode']>('erase');
   const [halfStrength, setHalfStrength] = useState(false);
@@ -209,7 +212,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { finishBrushing(); setBefore(true); }}>Original</button>
         </div>
       </div>
-      <CutoutPreviewSurface showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
+      <CutoutPreviewSurface onSaveMask={onSaveMask} transferBusy={transferBusy} showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
         <canvas
           ref={stage}
           tabIndex={editing ? -1 : undefined}
