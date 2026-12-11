@@ -3,7 +3,7 @@ import type { AlphaMask } from './protocol';
 const MAX_EXPORT_EDGE = 4096;
 
 export type Point = { x: number; y: number };
-export type Stroke = { mode: 'erase' | 'restore'; size: number; points: Point[]; pixelGrid?: { width: number; height: number } };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
 export type Background = 'transparent' | string;
 
@@ -40,6 +40,7 @@ export function paintCutout(
   if (scratch.height !== height) scratch.height = height;
   const mask = scratch.getContext('2d')!;
   mask.globalCompositeOperation = 'source-over';
+  mask.globalAlpha = 1;
   mask.clearRect(0, 0, width, height);
   mask.drawImage(baseMask, 0, 0, width, height);
   mask.lineCap = 'round';
@@ -49,6 +50,7 @@ export function paintCutout(
     if (!start) continue;
     const diameter = Math.max(1, stroke.size * Math.min(width, height));
     mask.globalCompositeOperation = stroke.mode === 'erase' ? 'destination-out' : 'source-over';
+    mask.globalAlpha = stroke.strength ?? 1;
     mask.lineWidth = diameter;
     mask.strokeStyle = '#fff';
     mask.fillStyle = '#fff';
@@ -74,6 +76,7 @@ export function paintCutout(
     }
   }
 
+  mask.globalAlpha = 1;
   const context = output.getContext('2d')!;
   context.globalCompositeOperation = 'source-over';
   context.clearRect(0, 0, width, height);

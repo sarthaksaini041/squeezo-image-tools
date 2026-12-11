@@ -52,6 +52,7 @@ function CutoutPreviewSurface({ showBackdrop, failed, children }: { showBackdrop
 export function CutoutEditor({ file, mask, width, height, background, strokes, redo, onStroke, onUndo, onRedo }: Props) {
   const [before, setBefore] = useState(false);
   const [mode, setMode] = useState<Stroke['mode']>('erase');
+  const [halfStrength, setHalfStrength] = useState(false);
   const [brushSize, setBrushSize] = useState(6);
   const [pixelSpot, setPixelSpot] = useState(false);
   const [source, setSource] = useState<ImageBitmap | HTMLCanvasElement | null>(null);
@@ -202,7 +203,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             event.currentTarget.setPointerCapture(event.pointerId);
             active.current = {
               pointer: event.pointerId, bounds,
-              stroke: { mode, size: brushSize / 100, points: [point(event, bounds)] },
+              stroke: { mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1, points: [point(event, bounds)] },
             };
             schedulePaint();
           }}
@@ -253,13 +254,14 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-btn tool-btn--secondary" aria-label="Redo brush stroke" onClick={() => { setBefore(false); onRedo(); }}
             disabled={!redo.length}><RotateCw size={16} aria-hidden="true" /></button>
         </div>
+        <label><input type="checkbox" checked={halfStrength} onChange={(event) => setHalfStrength(event.target.checked)} /> Half-strength brush for translucent edges</label>
         <label className="cutout-brush-size">
           Brush size
           <input type="range" min={1} max={30} value={brushSize} onChange={(event) => setBrushSize(event.target.valueAsNumber)} />
         </label>
         <details className="mt-3">
           <summary>Place a brush spot by coordinates</summary>
-          <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush.</p>
+          <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and strength.</p>
           <label className="text-sm flex items-center gap-2 my-2">
             <input type="checkbox" checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
             Edit one mask pixel at export size
@@ -278,7 +280,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => {
               if (px === null || py === null || !source) return;
               setBefore(false);
-              onStroke({ mode, size: brushSize / 100, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }],
+              onStroke({ mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }],
                 ...(pixelSpot ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
             }}>Apply brush spot</button>
           <p role="status" className="text-sm">{px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}</p>
