@@ -54,6 +54,8 @@ function CopyBlock({ label, value, testId }: { label: string; value: string; tes
 }
 
 function Encoder() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [items, setItems] = useState<Encoded[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,12 +93,12 @@ function Encoder() {
       <DropZone accept="image/*,.svg" allowedFormats={['jpeg', 'png', 'webp', 'gif', 'avif', 'bmp', 'svg']}
         formatHint="JPG, PNG, WebP, GIF, SVG, AVIF or BMP" sizeHint="Up to 10 MB" maxFiles={10} compact={items.length > 0} disabled={busy} onFilesAccepted={onFiles} />
       {error && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">{error}</p>}
-      {(items.length === 0 || sampleLoaded) && <button type="button" ref={sampleButton} aria-disabled={busy || sampleLoaded} className="tool-btn tool-btn--secondary" onClick={() => {
+      {(items.length === 0 || sampleLoaded) && <button type="button" ref={sampleButton} disabled={!ready} aria-disabled={!ready || busy || sampleLoaded} className="tool-btn tool-btn--secondary" onClick={() => {
         if (sampleLoaded || encoding.current) return;
         const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAYAAABWKLW/AAAAMklEQVR4AQEnANj/ACVj6wAlY+v/JWPrAAAlY+v/JWPr/yVj6/8AJWPrACVj6/8lY+sAV8ISByTlCAMAAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
         const sample = new File([bytes], 'sample-blue-cross.png', { type: 'image/png' });
         void onFiles([sample], ['png'], true);
-      }}>{sampleLoaded ? 'Sample loaded' : 'Try a 3 × 3 PNG sample'}</button>}
+      }}>{!ready ? 'Loading sample control…' : sampleLoaded ? 'Sample loaded' : 'Try a 3 × 3 PNG sample'}</button>}
       {items.length > 0 && <button type="button" disabled={busy} className="tool-btn tool-btn--secondary ml-2" onClick={() => {
         if (encoding.current) return;
         setItems([]);
