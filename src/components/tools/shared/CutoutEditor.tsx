@@ -171,6 +171,17 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     };
   }, [paint, preview.width, preview.height]);
 
+  // Leaving brush mode cancels an unfinished gesture, even while another finger
+  // or keyboard control is active before the captured pointer is lifted.
+  function finishBrushing() {
+    const draft = active.current;
+    active.current = null;
+    const canvas = stage.current;
+    if (draft && canvas?.hasPointerCapture(draft.pointer)) canvas.releasePointerCapture(draft.pointer);
+    if (draft) schedulePaint();
+    setEditing(false);
+  }
+
   function point(event: PointerEvent<HTMLCanvasElement>, bounds: DOMRect): Point {
     return {
       x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
@@ -186,7 +197,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-chip" aria-pressed={!before}
             onClick={() => setBefore(false)}>Cutout</button>
           <button type="button" className="tool-chip" aria-pressed={before}
-            onClick={() => { setEditing(false); setBefore(true); }}>Original</button>
+            onClick={() => { finishBrushing(); setBefore(true); }}>Original</button>
         </div>
       </div>
       <CutoutPreviewSurface showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
@@ -235,12 +246,15 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still download the cutout. <button type="button" className="tool-chip" onClick={() => setAttempt(n => n + 1)}>Retry preview</button></p>}
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;
-        if (!open) setEditing(false);
+        if (!open) finishBrushing();
         if (open) setBefore(false);
       }}>
-        <summary>Refine edges</summary>
+        <summary onClick={(event) => {
+          // Native toggle is queued; cancel immediately before a pending pointerup.
+          if ((event.currentTarget.parentElement as HTMLDetailsElement).open) finishBrushing();
+        }}>Refine edges</summary>
         <button type="button" className="tool-btn tool-btn--secondary" disabled={!source}
-          aria-pressed={editing} onClick={() => { setBefore(false); setEditing(!editing); }}>
+          aria-pressed={editing} onClick={() => { setBefore(false); if (editing) finishBrushing(); else setEditing(true); }}>
           {editing ? 'Finish brushing' : 'Brush on image'}
         </button>
         <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing to scroll on the image again.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
