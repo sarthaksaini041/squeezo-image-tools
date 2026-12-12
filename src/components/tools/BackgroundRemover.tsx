@@ -38,16 +38,34 @@ let nextId = 0;
 // An opaque mask multiplies the original alpha by one, not by itself. The editor
 // and all exports already composite against the source, including soft pixels.
 async function originalMask(file: File) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-    throw new Error('This browser could not open the image. Try a PNG or WebP.');
-  });
+  let width: number, height: number;
   try {
-    const { width, height } = bitmap;
-    if (!width || !height || width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
-      throw new Error('This image is too large to edit. Resize it to under 50 megapixels and try again.');
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    ({ width, height } = bitmap);
+    bitmap.close();
+  } catch {
+    // Match the preview and export fallbacks. Read oriented dimensions without
+    // allocating an extra full-resolution canvas or retaining the image.
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('This browser could not open the image. Try a PNG or WebP.'));
+        img.src = url;
+      });
+      width = img.naturalWidth;
+      height = img.naturalHeight;
+    } finally {
+      img.onload = img.onerror = null;
+      img.removeAttribute('src');
+      URL.revokeObjectURL(url);
     }
-    return { width, height, quality: 'original' as const, mask: { width: 1, height: 1, bytes: new Uint8ClampedArray([255]) } };
-  } finally { bitmap.close(); }
+  }
+  if (!width || !height || width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
+    throw new Error('This image is too large to edit. Resize it to under 50 megapixels and try again.');
+  }
+  return { width, height, quality: 'original' as const, mask: { width: 1, height: 1, bytes: new Uint8ClampedArray([255]) } };
 }
 
 export function BackgroundRemover() {
