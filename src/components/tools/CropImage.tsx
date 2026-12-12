@@ -10,6 +10,8 @@ import { DropZone } from './shared/DropZone';
 import { Select } from '@/components/ui';
 
 interface Rect { x: number; y: number; w: number; h: number }
+const cropFields = { x: 'Left (X)', y: 'Top (Y)', w: 'Crop width', h: 'Crop height' } as const;
+type CropFields = Record<keyof Rect, string>;
 type Handle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
 
 const RATIOS: Array<{ label: string; value: number | null }> = [
@@ -49,6 +51,8 @@ export function CropImage() {
   const [source, setSource] = useState<{ file: File; canvas: HTMLCanvasElement; name: string; format: DetectedFormat } | null>(null);
   const [crop, setCrop] = useState<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const [ratio, setRatio] = useState<number | null>(null);
+  const [touchDrag, setTouchDrag] = useState(false);
+  const [draft, setDraft] = useState<CropFields | null>(null);
   const [scale, setScale] = useState(1);
   const [outW, setOutW] = useState('');
   const [outH, setOutH] = useState('');
@@ -141,6 +145,7 @@ export function CropImage() {
   };
 
   const onPointerDown = (handle: Handle) => (e: React.PointerEvent) => {
+    if (draft || !e.isPrimary || e.button !== 0 || (e.pointerType === 'touch' && !touchDrag)) return;
     e.preventDefault();
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -150,7 +155,7 @@ export function CropImage() {
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || draft || !e.isPrimary) return;
     const p = toImage(e.clientX, e.clientY);
     const s = d.start;
     if (d.handle === 'move') {
@@ -185,13 +190,19 @@ export function CropImage() {
     const step = Math.max(1, Math.round((e.shiftKey ? 10 : 1) / scale));
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const m = moves[e.key];
-    if (!m) return;
+    if (!m || draft) return;
+    setLastExport(null);
     e.preventDefault();
     setCrop((c) => ({ ...c, x: Math.min(W - c.w, Math.max(0, c.x + m[0])), y: Math.min(H - c.h, Math.max(0, c.y + m[1])) }));
   };
 
   const cropW = Math.max(1, Math.round(crop.w));
   const cropH = Math.max(1, Math.round(crop.h));
+  // Round just as the renderer does. Typing is a draft, not an implicit resize.
+  const fields = draft ?? { x: String(Math.round(crop.x)), y: String(Math.round(crop.y)), w: String(cropW), h: String(cropH) };
+  const { x, y, w, h } = fields;
+  const validBox = Object.values(fields).every(v => /^\d{1,7}$/.test(v))
+    && +w > 0 && +h > 0 && +x + +w <= W && +y + +h <= H;
   const reqW = parseInt(outW, 10);
   const reqH = parseInt(outH, 10);
   const finalW = reqW > 0 ? reqW : reqH > 0 ? Math.round((reqH * cropW) / cropH) : cropW;
@@ -211,7 +222,7 @@ export function CropImage() {
   };
 
   const exportImage = async () => {
-    if (!source || sizeTooLarge) return;
+    if (!source || sizeTooLarge || draft) return;
     setBusy(true);
     setError(null);
     try {
@@ -249,24 +260,36 @@ export function CropImage() {
   const handles: Handle[] = ['nw', 'ne', 'sw', 'se'];
 
   return (
-    <div className="crop-tool">
+    <div className="crop-tool" onKeyDown={event => {
+      if (touchDrag && event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {
+        drag.current = null;
+        setTouchDrag(false);
+      }
+    }}>
       <div className="crop-toolbar" role="group" aria-label="Aspect ratio">
         {RATIOS.map((r) => (
-          <button key={r.label} type="button" className={`tool-chip ${ratio === r.value ? 'is-active' : ''}`} aria-pressed={ratio === r.value} onClick={() => chooseRatio(r.value)}>
+          <button key={r.label} disabled={!!draft} type="button" className={`tool-chip ${ratio === r.value ? 'is-active' : ''}`} aria-pressed={ratio === r.value} onClick={() => chooseRatio(r.value)}>
             {r.label}
           </button>
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="tool-chip" disabled={!!draft} aria-pressed={touchDrag}
+          onClick={() => { drag.current = null; setTouchDrag(!touchDrag); }}>
+          {touchDrag ? 'Finish dragging' : 'Drag crop by touch'}
+        </button>
+        <span className="text-sm">{touchDrag ? 'Drag the frame or its corners. Finish or press Escape to scroll.' : 'Swipe the photo to scroll. A mouse can drag directly.'}</span>
+      </div>
       <div className="crop-stage" ref={stageRef}>
-        <div className="crop-canvas-wrap" onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+        <div className="crop-canvas-wrap" style={{ touchAction: touchDrag ? 'none' : 'auto' }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
           <canvas ref={displayRef} className="crop-canvas" role="img" aria-label={`Photo to crop, ${W} by ${H} pixels`} />
           <div
             className="crop-box"
             style={{ left: crop.x * scale, top: crop.y * scale, width: crop.w * scale, height: crop.h * scale }}
             onPointerDown={onPointerDown('move')}
             onKeyDown={onKeyDown}
-            tabIndex={0}
+            tabIndex={draft ? -1 : 0}
             role="group"
             aria-label={`Crop area, ${cropW} by ${cropH} pixels. Drag to move, or use the arrow keys.`}
             data-testid="crop-box"
@@ -279,12 +302,35 @@ export function CropImage() {
         </div>
       </div>
 
+      <details onToggle={e => { if (!e.currentTarget.open) setDraft(null); }}>
+        <summary>Set crop by pixels</summary>
+        <p className="my-2 text-sm">The top left is (0, 0). Choose an area inside this {W} × {H} image. Applying switches to Free and clears any output resizing. Closing cancels unapplied changes.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {(Object.keys(cropFields) as (keyof Rect)[]).map(key => (
+            <label className="text-sm min-w-0" key={key}>{cropFields[key]}
+              <input className="tool-input" type="text" inputMode="numeric" value={fields[key]}
+                onChange={e => { drag.current = null; setTouchDrag(false); setLastExport(null); setDraft({ ...fields, [key]: e.target.value }); }} />
+            </label>
+          ))}
+        </div>
+        {draft && <p role="status" className="my-2 text-sm">{validBox ? 'Apply or cancel before editing or saving.' : 'Use whole pixels, positive width and height, and keep the crop inside the image.'}</p>}
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button type="button" className="tool-btn tool-btn--primary tool-btn--sm" disabled={!draft || !validBox}
+            onClick={() => {
+              if (!draft || !validBox) return;
+              setCrop({ x: +x, y: +y, w: +w, h: +h });
+              setRatio(null); setOutW(''); setOutH(''); setDraft(null); setLastExport(null);
+            }}>Apply crop</button>
+          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!draft}
+            onClick={() => setDraft(null)}>Cancel changes</button>
+        </div>
+      </details>
       <div className="crop-controls">
         <div className="crop-transform" role="group" aria-label="Rotate and flip">
-          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => transform('ccw')} aria-label="Rotate left"><RotateCcw size={16} aria-hidden="true" /></button>
-          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => transform('cw')} aria-label="Rotate right"><RotateCw size={16} aria-hidden="true" /></button>
-          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => transform('h')} aria-label="Flip horizontally"><FlipHorizontal2 size={16} aria-hidden="true" /></button>
-          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => transform('v')} aria-label="Flip vertically"><FlipVertical2 size={16} aria-hidden="true" /></button>
+          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!!draft} onClick={() => transform('ccw')} aria-label="Rotate left"><RotateCcw size={16} aria-hidden="true" /></button>
+          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!!draft} onClick={() => transform('cw')} aria-label="Rotate right"><RotateCw size={16} aria-hidden="true" /></button>
+          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!!draft} onClick={() => transform('h')} aria-label="Flip horizontally"><FlipHorizontal2 size={16} aria-hidden="true" /></button>
+          <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!!draft} onClick={() => transform('v')} aria-label="Flip vertically"><FlipVertical2 size={16} aria-hidden="true" /></button>
           <span className="crop-size font-mono" aria-live="polite">{cropW} × {cropH} px</span>
         </div>
 
@@ -292,12 +338,12 @@ export function CropImage() {
           <legend>Output size <span>(optional)</span></legend>
           <label>
             <span className="sr-only">Output width in pixels</span>
-            <input className="tool-input" type="number" inputMode="numeric" min={1} max={16384} placeholder={String(cropW)} value={outW} onChange={(e) => setOutW(e.target.value)} aria-label="Output width in pixels" />
+            <input className="tool-input" disabled={!!draft} type="number" inputMode="numeric" min={1} max={16384} placeholder={String(cropW)} value={outW} onChange={(e) => setOutW(e.target.value)} aria-label="Output width in pixels" />
           </label>
           <span aria-hidden="true">×</span>
           <label>
             <span className="sr-only">Output height in pixels</span>
-            <input className="tool-input" type="number" inputMode="numeric" min={1} max={16384} placeholder={String(cropH)} value={outH} onChange={(e) => setOutH(e.target.value)} aria-label="Output height in pixels" />
+            <input className="tool-input" disabled={!!draft} type="number" inputMode="numeric" min={1} max={16384} placeholder={String(cropH)} value={outH} onChange={(e) => setOutH(e.target.value)} aria-label="Output height in pixels" />
           </label>
           <span className="crop-output__unit">px</span>
         </fieldset>
@@ -310,14 +356,14 @@ export function CropImage() {
         </div>
 
         <div className="crop-actions">
-          <ContinueEditing source={source.file} disabled={busy || sizeTooLarge} lossless output={async () => ({
+          <ContinueEditing source={source.file} disabled={busy || sizeTooLarge || !!draft} lossless output={async () => ({
             blob: await canvasToBlob(renderCrop('png'), 'image/png', 1),
             filename: replaceFileExtension(source.name, 'png', '-cropped'),
           })} />
-          <button type="button" className="tool-btn tool-btn--secondary" onClick={() => { workspace?.release(); setSource(null); setOutW(''); setOutH(''); setLastExport(null); }}>
+          <button type="button" className="tool-btn tool-btn--secondary" onClick={() => { workspace?.release(); setDraft(null); setTouchDrag(false); setSource(null); setOutW(''); setOutH(''); setLastExport(null); }}>
             New image
           </button>
-          <button type="button" className="tool-btn tool-btn--primary" onClick={() => void exportImage()} disabled={busy || sizeTooLarge} data-testid="crop-download">
+          <button type="button" className="tool-btn tool-btn--primary" onClick={() => void exportImage()} disabled={busy || sizeTooLarge || !!draft} data-testid="crop-download">
             <Download size={16} aria-hidden="true" /> Download
           </button>
         </div>
