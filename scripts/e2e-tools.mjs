@@ -1411,6 +1411,16 @@ async function run() {
 
     // TOOL 11: Metadata Remover (EXIF + GPS verification)
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
+    // Observe actual revocation without fetching a revoked URL, which Chromium
+    // reports as a failed resource even when the fetch rejection is caught.
+    await page.evaluate(() => {
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.revokedPreviewUrls = new Set();
+      URL.revokeObjectURL = url => {
+        revoke(url);
+        window.revokedPreviewUrls.add(url);
+      };
+    });
     await page.getByRole('button', { name: 'Try a sample image' }).click();
     const metaPreview = page.locator('img[src^="blob:"]');
     await metaPreview.waitFor({ state: 'visible' });
@@ -1418,14 +1428,14 @@ async function run() {
     assert.ok(await page.evaluate(async url => (await fetch(url)).ok, beforeNav));
     await page.locator('header a.site-brand').click();
     await page.waitForURL(baseUrl + '/');
-    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeNav);
+    await page.waitForFunction(url => window.revokedPreviewUrls.has(url), beforeNav);
     await page.goBack();
     await page.getByRole('button', { name: 'Try a sample image' }).click();
     await metaPreview.waitFor({ state: 'visible' });
     const beforeClear = await metaPreview.getAttribute('src');
     assert.notEqual(beforeClear, beforeNav);
     await page.getByRole('button', { name: 'Clear image', exact: true }).click();
-    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeClear);
+    await page.waitForFunction(url => window.revokedPreviewUrls.has(url), beforeClear);
     await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);
     await page.getByTestId('gps-warning-banner').waitFor({ state: 'visible', timeout: 10000 });
     await page.getByText('View detected tags', { exact: true }).click();
