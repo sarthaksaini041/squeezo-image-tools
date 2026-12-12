@@ -61,7 +61,7 @@ export default function HomePage() {
               <div className="home-kit__text">
                 <p className="home-kit__eyebrow">For exam, job and passport applications</p>
                 <h2 id="kit-h">Every upload file, ready in one go</h2>
-                <p>Paste your form’s instructions or pick your exam. Squeezo reads the rules, checks your photo like an official reviewer, and sizes your photo, signature and documents to the exact pixels and KB limits.</p>
+                <p>Paste your form’s instructions or pick your exam. Review the detected rules, check for common photo issues, then size your files to the limits in your notice.</p>
                 <div className="home-kit__actions">
                   <Link className="tool-btn tool-btn--primary" href={KIT_BUILDER_PATH} prefetch={false}>Build my application kit</Link>
                   <Link className="tool-btn tool-btn--secondary" href={NOTICE_READER_PATH} prefetch={false}>Read my form’s rules</Link>
@@ -74,7 +74,7 @@ export default function HomePage() {
                 </li>
                 <li>
                   <span className="home-kit__icon"><ScanFace size={22} aria-hidden="true" /></span>
-                  <div><strong><Link href={PHOTO_CHECKER_PATH} prefetch={false}>Check your photo</Link></strong><span>Face position, background, blur and lighting checked on your device, then fixed in one tap.</span></div>
+                  <div><strong><Link href={PHOTO_CHECKER_PATH} prefetch={false}>Check your photo</Link></strong><span>Flags blur and lighting problems. Adjusts crop and size on your device.</span></div>
                 </li>
                 <li>
                   <span className="home-kit__icon"><PackageCheck size={22} aria-hidden="true" /></span>
