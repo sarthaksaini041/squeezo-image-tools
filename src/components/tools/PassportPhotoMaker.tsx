@@ -36,6 +36,7 @@ export function PassportPhotoMaker() {
 
   const [portrait, setPortrait] = useState<LoadedPortrait | null>(null);
   const [zoom, setZoom] = useState<number>(1.15);
+  const [touchDrag, setTouchDrag] = useState(false);
   const [offsetX, setOffsetX] = useState<number>(0);
   const [offsetY, setOffsetY] = useState<number>(0);
   const [rotationDeg, setRotationDeg] = useState<number>(0);
@@ -62,8 +63,8 @@ export function PassportPhotoMaker() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
-  const dragState = useRef<{ active: boolean; startX: number; startY: number; origOx: number; origOy: number }>({
-    active: false,
+  const dragState = useRef<{ active: number | null; startX: number; startY: number; origOx: number; origOy: number }>({
+    active: null,
     startX: 0,
     startY: 0,
     origOx: 0,
@@ -196,12 +197,40 @@ export function PassportPhotoMaker() {
     drawCroppedPhoto(canvas, targetPixels.width, targetPixels.height, true);
   }, [drawCroppedPhoto, targetPixels.height, targetPixels.width]);
 
+  function tryPositioning() {
+    const request = ++readId.current;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 960;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#ecf2fa';
+    ctx.fillRect(0, 0, 960, 960);
+    ctx.fillStyle = '#30558f';
+    ctx.beginPath();
+    ctx.ellipse(480, 432, 208, 294, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(480, 960, 370, 210, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SAMPLE', 480, 450);
+    canvas.toBlob((blob) => {
+      if (request !== readId.current || !currentKey.current) return;
+      if (!blob) return setErrorMsg('Could not create the practice image.');
+      void handleFileAccepted([new File([blob], 'practice.png', { type: 'image/png' })]);
+    });
+  }
+
   const handleFileAccepted = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
     const request = ++readId.current;
     readingRef.current = true;
     setReading(true);
+    dragState.current.active = null;
+    setTouchDrag(false);
     setPortrait(null);
     setErrorMsg(null);
     let pendingBitmap: ImageBitmap | null = null;
@@ -679,17 +708,21 @@ export function PassportPhotoMaker() {
             <span>
               Live crop preview ({targetPixels.width}×{targetPixels.height} px · {activeDpi} DPI)
             </span>
-            <span>Drag inside frame to position head</span>
+            {!portrait && !reading && (
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={tryPositioning}>
+                Try a sample
+              </button>
+            )}
           </div>
 
           <div className="flex justify-center p-4 rounded-lg border" style={{ background: '#eef1f6', borderColor: 'rgba(11,12,14,0.1)' }}>
             <canvas
               ref={previewCanvasRef}
               onPointerDown={(e) => {
-                if (!portrait) return;
+                if (!portrait || !e.isPrimary || e.button !== 0 || (e.pointerType === 'touch' && !touchDrag)) return;
                 (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
                 dragState.current = {
-                  active: true,
+                  active: e.pointerId,
                   startX: e.clientX,
                   startY: e.clientY,
                   origOx: offsetX,
@@ -697,20 +730,47 @@ export function PassportPhotoMaker() {
                 };
               }}
               onPointerMove={(e) => {
-                if (!dragState.current.active) return;
+                if (e.pointerId !== dragState.current.active) return;
                 const rect = e.currentTarget.getBoundingClientRect();
                 const dx = ((e.clientX - dragState.current.startX) / rect.width) * 2;
                 const dy = ((e.clientY - dragState.current.startY) / rect.height) * 2;
                 setOffsetX(Math.max(-1, Math.min(1, dragState.current.origOx + dx)));
                 setOffsetY(Math.max(-1, Math.min(1, dragState.current.origOy + dy)));
               }}
-              onLostPointerCapture={() => {
-                dragState.current.active = false;
+              onLostPointerCapture={(e) => {
+                if (e.pointerId === dragState.current.active) dragState.current.active = null;
               }}
-              className="max-w-full rounded border border-black/15 cursor-move touch-none shadow-sm"
-              style={{ maxHeight: '360px', width: 'auto', height: 'auto' }}
+              className="max-w-full rounded border border-black/15 cursor-move shadow-sm"
+              style={{ touchAction: portrait && touchDrag ? 'none' : 'auto', maxHeight: '360px', width: 'auto', height: 'auto' }}
             />
           </div>
+
+          {portrait && (
+            <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <Checkbox checked={touchDrag} onChange={(e) => setTouchDrag(e.target.checked)} />
+                  Drag photo by touch
+                </label>
+                <output aria-label="Position from center">
+                  X {Math.round(offsetX * 50)}% · Y {Math.round(offsetY * 50)}%
+                </output>
+              </div>
+              <div role="group" aria-label="Move photo by 1% of the frame" className="grid grid-cols-4 gap-1">
+                {([['Left', -1, 0], ['Right', 1, 0], ['Up', 0, -1], ['Down', 0, 1]] as const).map(([label, dx, dy]) => (
+                  <button key={label} type="button" className="tool-btn tool-btn--secondary tool-btn--sm"
+                    style={{ minWidth: 0, paddingInline: 2 }}
+                    onClick={() => {
+                      if (dx) setOffsetX(x => Math.max(-1, Math.min(1, x + dx / 50)));
+                      if (dy) setOffsetY(y => Math.max(-1, Math.min(1, y + dy / 50)));
+                    }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p>Move by 1% of the frame per tap. Turn off touch dragging to scroll over the photo.</p>
+            </div>
+          )}
 
           {isUpscaled && (
             <div className="tool-alert-warn p-3 rounded-lg text-xs flex items-start gap-2" data-testid="passport-upscale-warning">
