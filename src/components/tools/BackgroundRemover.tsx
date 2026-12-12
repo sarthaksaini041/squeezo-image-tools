@@ -307,9 +307,9 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, variant: Matte | 'trim' | 'square' = false) {
+  async function save(outputs: ImageJob[], zip: boolean, variant: Matte | 'trim' | 'square' | 'transparent-square' = false) {
     const trimmed = variant === 'trim';
-    const square = variant === 'square';
+    const square = variant === 'square' || variant === 'transparent-square';
     const matte = trimmed || square ? false : variant;
     if (transferRef.current || !outputs.length) return;
     transferRef.current = true;
@@ -320,8 +320,8 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: square ? replaceFileExtension(image.file.name, 'png', '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : matte === 'alpha' ? '-alpha-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
-          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed || square ? 'png' : format, matte, square ? 'square' : trimmed),
+          filename: square ? replaceFileExtension(image.file.name, 'png', variant === 'transparent-square' ? '-transparent-square-cutout' : '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : matte === 'alpha' ? '-alpha-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed || square ? 'png' : format, matte, square ? variant : trimmed),
         });
       }
       if (zip) await downloadFilesAsZip(entries, 'squeezo-cutouts.zip');
@@ -377,7 +377,15 @@ export function BackgroundRemover() {
       <div>
         <label className="inline-flex items-center gap-2">
           <input type="checkbox" checked={keepAlpha} disabled={!sampleReady || loadingSample || images.length > 0}
-            onChange={(event) => setKeepAlpha(event.currentTarget.checked)} />
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setKeepAlpha(checked);
+              // A previous batch may have left an opaque fill or JPG selected.
+              if (checked) {
+                setBackground('transparent');
+                if (format === 'jpeg') setFormat('png');
+              }
+            }} />
           Keep existing transparency
         </label>
         {keepAlpha && <p className="m-0 text-sm">No automatic removal or model download. Opaque images stay opaque; fully transparent images stay blank. Add a cutout or try the transparent sample. Remove all images to switch modes.</p>}
@@ -496,6 +504,9 @@ export function BackgroundRemover() {
                 <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and all masks keep the full export frame.</p>
                 <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
                   onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
+                <p className="my-2 text-sm">Need a square icon? Center the trimmed cutout with at least 10% transparent padding on each side, up to 1024 × 1024 px. Small subjects stay at their original size.</p>
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+                  onClick={() => void save([activeImage], false, 'transparent-square')}>Download transparent square PNG</button>
               </details>
             )}
             <details>

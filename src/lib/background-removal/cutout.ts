@@ -147,7 +147,7 @@ async function cropExport(output: HTMLCanvasElement, x: number, y: number, width
 }
 
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim: boolean | 'square' = false,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim: boolean | 'square' | 'transparent-square' = false,
 ) {
   if (typeof matte === 'object' && (!Number.isInteger(matte.cutoff) || matte.cutoff < 1 || matte.cutoff > 255)) throw new Error('Stencil cutoff must be between 1 and 255.');
   const source = await decodeExportSource(file);
@@ -170,7 +170,8 @@ export async function exportCutout(
     context.drawImage(source.pixels, 0, 0, width, height);
     source.release();
     bitmapOpen = false;
-    const fill = matte || trim === 'square' ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
+    const square = trim === 'square' || trim === 'transparent-square';
+    const fill = matte || square ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
     if (fill !== 'transparent') {
       context.globalCompositeOperation = 'destination-over';
       context.fillStyle = fill;
@@ -223,8 +224,8 @@ export async function exportCutout(
           bottom = y + row;
         }
       }
-      if (right < 0) throw new Error(trim === 'square' ? 'No visible pixels to frame. Restore part of the subject first.' : 'No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
-      if (trim === 'square') {
+      if (right < 0) throw new Error(square ? 'No visible pixels to frame. Restore part of the subject first.' : 'No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
+      if (square) {
         // Center all edited alpha, including faint edges. Small subjects stay at natural size.
         const w = right - left + 1, h = bottom - top + 1;
         const long = Math.max(w, h);
@@ -235,8 +236,10 @@ export async function exportCutout(
         framed.width = framed.height = side;
         try {
           const ctx = framed.getContext('2d')!;
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(0, 0, side, side);
+          if (trim === 'square') {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, side, side);
+          }
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(output, left, top, w, h, Math.floor((side-dw)/2), Math.floor((side-dh)/2), dw, dh);
         } catch (error) { framed.width = framed.height = 0; throw error; }
