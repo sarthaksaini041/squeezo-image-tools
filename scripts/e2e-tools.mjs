@@ -938,6 +938,21 @@ async function run() {
 
     // TOOL 4: Image Resizer (exact 512x512 + upscale guard)
     await page.goto(`${baseUrl}/tools/image-resizer/`, { waitUntil: 'networkidle' });
+    const preset = page.getByTestId('preset-dim-512x512');
+    assert.equal(await page.getByRole('button', { name: 'Exact pixels', pressed: true }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Contain', pressed: true, exact: true }).count(), 1);
+    assert.equal(await preset.getAttribute('aria-pressed'), 'false');
+    await preset.focus();
+    await preset.press('Enter');
+    assert.equal(await page.getByRole('button', { name: 'Cover (crop)', pressed: true }).count(), 1);
+    assert.equal(await preset.getAttribute('aria-pressed'), 'true');
+    await page.getByTestId('fit-mode-stretch').press('Space');
+    assert.equal(await page.getByRole('button', { name: 'Stretch', pressed: true, exact: true }).count(), 1);
+    assert.equal(await preset.getAttribute('aria-pressed'), 'false');
+    assert.ok(!(await preset.getAttribute('class')).split(/\s+/).includes('is-active'));
+    await page.getByRole('button', { name: 'By percentage' }).press('Enter');
+    assert.equal(await page.getByRole('button', { name: 'By percentage', pressed: true }).count(), 1);
+    await preset.click();
     for (const input of ['', '0', '2.5', '16385']) {
       await page.getByTestId('resize-width-input').fill(input);
       assert.equal(await page.getByTestId('file-input').isDisabled(), true);

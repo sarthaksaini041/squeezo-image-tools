@@ -66,6 +66,9 @@ export function ImageResizer() {
     }
   };
 
+  const matchesPreset = (pw: number, ph: number) =>
+    resizeMode === 'pixels' && fitMode === 'cover' && width === pw && height === ph;
+
   const applyPreset = (pw: number, ph: number) => {
     setResizeMode('pixels');
     setFitMode('cover');
@@ -245,6 +248,7 @@ export function ImageResizer() {
             <button
               type="button"
               onClick={() => setResizeMode('pixels')}
+              aria-pressed={resizeMode === 'pixels'}
               className={`tool-chip ${resizeMode === 'pixels' ? 'is-active' : ''}`}
             >
               Exact pixels
@@ -252,6 +256,7 @@ export function ImageResizer() {
             <button
               type="button"
               onClick={() => setResizeMode('percent')}
+              aria-pressed={resizeMode === 'percent'}
               className={`tool-chip ${resizeMode === 'percent' ? 'is-active' : ''}`}
             >
               By percentage
@@ -263,7 +268,8 @@ export function ImageResizer() {
                 key={p.label}
                 type="button"
                 onClick={() => applyPreset(p.width, p.height)}
-                className={`tool-chip text-xs ${resizeMode === 'pixels' && width === p.width && height === p.height ? 'is-active' : ''}`}
+                aria-pressed={matchesPreset(p.width, p.height)}
+                className={`tool-chip text-xs ${matchesPreset(p.width, p.height) ? 'is-active' : ''}`}
                 data-testid={`preset-dim-${p.width}x${p.height}`}
               >
                 {p.label}
@@ -385,6 +391,7 @@ export function ImageResizer() {
                       setLockAspect(true);
                     }}
                     className={`tool-chip text-xs ${fitMode === 'contain' ? 'is-active' : ''}`}
+                    aria-pressed={fitMode === 'contain'}
                     data-testid="fit-mode-contain"
                   >
                     Contain
@@ -396,6 +403,7 @@ export function ImageResizer() {
                       setLockAspect(false);
                     }}
                     className={`tool-chip text-xs ${fitMode === 'cover' ? 'is-active' : ''}`}
+                    aria-pressed={fitMode === 'cover'}
                     data-testid="fit-mode-cover"
                   >
                     Cover (crop)
@@ -407,6 +415,7 @@ export function ImageResizer() {
                       setLockAspect(false);
                     }}
                     className={`tool-chip text-xs ${fitMode === 'stretch' ? 'is-active' : ''}`}
+                    aria-pressed={fitMode === 'stretch'}
                     data-testid="fit-mode-stretch"
                   >
                     Stretch
