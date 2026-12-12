@@ -90,6 +90,8 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [previewFailed, setPreviewFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pickButton = useRef<HTMLButtonElement>(null);
   const [spotX, setSpotX] = useState(() => String(Math.floor(width / 2)));
   const [spotY, setSpotY] = useState(() => String(Math.floor(height / 2)));
   const pixel = (text: string, length: number) => /^\d{1,8}$/.test(text) && Number(text) < length ? Number(text) : null;
@@ -242,11 +244,12 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
 
   return (
     <div className="cutout-editor" onKeyDown={(event) => {
-      if (!editing || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+      if (!(editing || picking) || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable="true"]'))) return;
       event.preventDefault();
       event.stopPropagation();
+      if (picking) { setPicking(false); pickButton.current?.focus({ preventScroll: true }); return; }
       finishBrushing();
       brushToggle.current?.focus({ preventScroll: true });
     }}>
@@ -256,7 +259,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-chip" aria-pressed={!before}
             onClick={() => setBefore(false)}>Cutout</button>
           <button type="button" className="tool-chip" aria-pressed={before}
-            onClick={() => { finishBrushing(); setBefore(true); }}>Original</button>
+            onClick={() => { finishBrushing(); setPicking(false); setBefore(true); }}>Original</button>
         </div>
       </div>
       <CutoutPreviewSurface onSaveMask={onSaveMask} transferBusy={transferBusy} showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
@@ -268,6 +271,15 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           aria-label={before ? 'Original image' : 'Background removal preview'}
           role="img"
           className={editing && !before ? 'is-brushing' : undefined}
+          onClick={(event) => {
+            if (!picking || !source || before) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const index = (offset: number, span: number, pixels: number) => String(Math.max(0, Math.min(pixels - 1, Math.floor(offset / span * pixels))));
+            setSpotX(index(event.clientX - rect.left, rect.width, width));
+            setSpotY(index(event.clientY - rect.top, rect.height, height));
+            setPicking(false);
+          }}
           onPointerDown={(event) => {
             if (!editing || before || !source || event.button !== 0 || active.current) return;
             event.currentTarget.focus({ preventScroll: true });
@@ -307,7 +319,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still download the cutout. <button type="button" className="tool-chip" onClick={() => setAttempt(n => n + 1)}>Retry preview</button></p>}
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;
-        if (!open) finishBrushing();
+        if (!open) { finishBrushing(); setPicking(false); }
         if (open) setBefore(false);
       }}>
         <summary onClick={(event) => {
@@ -315,7 +327,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           if ((event.currentTarget.parentElement as HTMLDetailsElement).open) finishBrushing();
         }}>Refine edges</summary>
         <button type="button" className="tool-btn tool-btn--secondary" disabled={!source}
-          ref={brushToggle} aria-keyshortcuts={editing ? 'Escape' : undefined} aria-pressed={editing} onClick={() => { setBefore(false); if (editing) finishBrushing(); else setEditing(true); }}>
+          ref={brushToggle} aria-keyshortcuts={editing ? 'Escape' : undefined} aria-pressed={editing} onClick={() => { setBefore(false); setPicking(false); if (editing) finishBrushing(); else setEditing(true); }}>
           {editing ? 'Finish brushing' : 'Brush on image'}
         </button>
         <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing or press Escape to scroll again. Escape discards an unfinished stroke.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
@@ -340,9 +352,14 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           Brush size
           <input type="range" min={1} max={30} value={brushSize} onChange={(event) => setBrushSize(event.target.valueAsNumber)} />
         </label>
-        <details className="mt-3">
+        <details className="mt-3" onToggle={(event) => { if (!event.currentTarget.open) setPicking(false); }}>
           <summary>Place a brush spot by coordinates</summary>
           <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and strength.</p>
+          <button type="button" className="tool-btn tool-btn--secondary" ref={pickButton} disabled={!source || previewFailed} aria-pressed={picking}
+            onClick={() => { finishBrushing(); setBefore(false); setPicking(!picking); }}>
+            {picking ? 'Cancel coordinate pick' : 'Pick coordinates on image'}
+          </button>
+          {picking && <p role="status" className="text-sm">Tap the preview to fill in X and Y without editing. Swipe to scroll, or press Escape to cancel.</p>}
           <label className="text-sm flex items-center gap-2 my-2">
             <input type="checkbox" checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
             Edit one mask pixel at export size
@@ -360,7 +377,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-btn tool-btn--secondary mt-2" disabled={!source || px === null || py === null}
             onClick={() => {
               if (px === null || py === null || !source) return;
-              setBefore(false);
+              setPicking(false); setBefore(false);
               onStroke({ mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }],
                 ...(pixelSpot ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
             }}>Apply brush spot</button>
