@@ -5,7 +5,7 @@ const MAX_EXPORT_EDGE = 4096;
 export type Point = { x: number; y: number };
 export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
-export type Matte = boolean | 'inverse' | { cutoff: number };
+export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number };
 export type Background = 'transparent' | string;
 
 export function makeMaskImage(mask: AlphaMask) {
@@ -196,9 +196,11 @@ export async function exportCutout(
       ctx.globalCompositeOperation = 'source-in';
       ctx.fillStyle = matte === 'inverse' ? '#000' : '#fff';
       ctx.fillRect(0, 0, width, height);
-      ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = matte === 'inverse' ? '#fff' : '#000';
-      ctx.fillRect(0, 0, width, height);
+      if (matte !== 'alpha') {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = matte === 'inverse' ? '#fff' : '#000';
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.globalCompositeOperation = 'source-over';
     }
     if (trim) {

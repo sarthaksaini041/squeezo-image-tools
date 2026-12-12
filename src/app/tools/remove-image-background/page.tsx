@@ -27,12 +27,13 @@ export default function Page() {
       </details>
       <details className="tool-seo-section mt-6">
         <summary>Why do soft edges fade when I apply the mask in another editor?</summary>
-        <p className="mt-3">The mask PNG contains the finished cutout’s opacity. Use it as a layer mask on an opaque copy of the original at the same export size. Don’t apply it again to the transparent cutout: an edge that is already 50% opaque becomes about 25% opaque under a 50% mask.</p>
+        <p className="mt-3">The grayscale mask PNG contains the finished cutout’s opacity. Use it as a layer mask on an opaque copy of the original at the same export size. Don’t apply it again to the transparent cutout: an edge that is already 50% opaque becomes about 25% opaque under a 50% mask.</p>
         <p className="mt-3">If your original already has transparency, keep a copy. In GIMP, <a className="link" href="https://docs.gimp.org/3.0/en/gimp-layer-mask-add.html">Transfer layer’s alpha channel</a> moves the original opacity into a mask and makes the layer itself opaque. Replace that mask with Squeezo’s final mask rather than stacking the two.</p>
       </details>
       <details className="tool-seo-section mt-6">
         <summary>Why does my CSS mask show the whole rectangle?</summary>
-        <p className="mt-3">Squeezo’s mask PNG is opaque, even where it looks black. By default, CSS reads a PNG mask’s transparency, so it shows the entire image. To use the gray tones instead, apply the mask to an opaque image with the same crop and proportions:</p>
+        <p className="mt-3">CSS normally reads a PNG mask’s transparency. Download mask PNG saves an opaque grayscale image, so even black areas show through. For the default CSS behavior, choose Grayscale mask → Use as a CSS mask → Download alpha mask PNG. This white silhouette keeps the edited transparency without the photo’s colors.</p>
+        <p className="mt-3">If you already have the opaque grayscale PNG, use its brightness instead. Apply it to an opaque image with the same crop and proportions:</p>
         <pre className="mt-3 overflow-x-auto"><code>{`mask-image: url("photo-mask.png");
 mask-mode: luminance;
 mask-size: 100% 100%;
