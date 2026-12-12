@@ -1422,7 +1422,12 @@ async function run() {
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download image' }).click({ timeout: 45000 }),
     ]).then(([download]) => readDownloadBuffer(download));
-    const cutout = await saveCutout();
+    const primaryExport = page.getByRole('button', { name: 'Download image', exact: true });
+    await primaryExport.waitFor({ timeout: 45000 });
+    await primaryExport.focus();
+    const [firstKeyboardExport] = await Promise.all([page.waitForEvent('download'), primaryExport.press('Enter')]);
+    const cutout = await readDownloadBuffer(firstKeyboardExport);
+    assert.ok(await primaryExport.evaluate(el => el === document.activeElement), 'A keyboard download must keep focus on its button');
     assert.ok(modelRequests.every((url) => new URL(url).origin === baseUrl));
     assert.ok(modelRequests.some((url) => url.endsWith('/models/u2netp.onnx')));
     const cutoutPixels = await sharp(cutout.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -1452,6 +1457,8 @@ async function run() {
     await display.selectOption('mask');
     await page.getByText('Export a black-and-white stencil', { exact: true }).click();
     const cutoff = page.getByRole('slider', { name: /Opacity cutoff/ });
+    const stencilStage = page.locator('.cutout-stage--stencil canvas');
+    await stencilStage.waitFor();
     for (const [key, threshold] of [[null, 128], ['Home', 1], ['End', 255]]) {
       if (key) await cutoff.press(key);
       assert.equal(await cutoff.inputValue(), String(threshold));
@@ -1462,6 +1469,23 @@ async function run() {
       assert.equal(stencil.filename, `coffee-beans-stencil-${threshold}.png`);
       const pixels = await sharp(stencil.buffer).ensureAlpha().raw().toBuffer();
       assert.equal(pixels.length, cutoutPixels.data.length);
+      // A native-sized rendered preview must match the PNG. The locator screenshot
+      // rounds fractional CSS bounds outwards, so it may include one border pixel.
+      await stencilStage.scrollIntoViewIfNeeded();
+      const box = await stencilStage.boundingBox();
+      if (box?.width === cutoutPixels.info.width && box.height === cutoutPixels.info.height) {
+        const shot = await stencilStage.screenshot({ scale: 'css' });
+        const size = await sharp(shot).metadata();
+        const rgb = await sharp(stencil.buffer).removeAlpha().raw().toBuffer();
+        let matches = false;
+        for (let top = 0; top <= Math.min(1, size.height - box.height); top++) {
+          for (let left = 0; left <= Math.min(1, size.width - box.width); left++) {
+            const visible = await sharp(shot).extract({ left, top, width: box.width, height: box.height }).removeAlpha().raw().toBuffer();
+            matches ||= visible.equals(rgb);
+          }
+        }
+        assert.ok(matches, `Live stencil must match export at cutoff ${threshold}`);
+      }
       for (let i = 0; i < pixels.length; i += 4) {
         const v = cutoutPixels.data[i + 3] >= threshold ? 255 : 0;
         assert.ok(pixels[i] === v && pixels[i + 1] === v && pixels[i + 2] === v && pixels[i + 3] === 255);

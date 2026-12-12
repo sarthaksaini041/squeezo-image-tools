@@ -258,7 +258,8 @@
   transform: scale(0.985);
 }
 
-.tool-btn:disabled {
+.tool-btn:disabled,
+.cutout-workspace .tool-btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
 }
