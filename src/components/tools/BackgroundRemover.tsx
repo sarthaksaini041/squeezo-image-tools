@@ -390,7 +390,9 @@ export function BackgroundRemover() {
                 <figcaption>Cutout</figcaption>
                 <div className="tool-checkerboard">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={cutout.path} alt={cutout.alt} width={cutout.width} height={cutout.height} />
+                  <img src={cutout.path}
+                    srcSet={`/examples/background-cutout-176.webp 176w, /examples/background-cutout-288.webp 288w, /examples/background-cutout-352.webp 352w, ${cutout.path} 432w`}
+                    sizes="(max-width: 767px) calc(50vw - 19px), (max-width: 1151px) 23vw, 248px" alt={cutout.alt} width={cutout.width} height={cutout.height} />
                 </div>
               </figure>
             </div>
