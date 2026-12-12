@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
-import { formatBytes, triggerBlobDownload, type DetectedFormat } from '@/lib/image-engine';
+import { formatBytes, replaceFileExtension, triggerBlobDownload, type DetectedFormat } from '@/lib/image-engine';
 import { trackEvent } from '@/lib/analytics';
 import { MAX_BASE64_IMAGE_BYTES, parseBase64Image, svgPreviewProblem } from '@/lib/base64-image';
 import { DropZone } from './shared/DropZone';
@@ -158,6 +158,12 @@ function Encoder({ showResults }: { showResults: boolean }) {
             </div>
             <CopyBlock label="Data URI" value={item.dataUrl} testId="b64-data-uri" />
             <CopyBlock label="Base64 only" value={b64} />
+            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => {
+              // Allocate a text Blob only on demand. Each input is capped at 10 MiB.
+              triggerBlobDownload(new Blob([b64], { type: 'text/plain;charset=utf-8' }),
+                replaceFileExtension(item.name, 'txt', '-base64'));
+            }}><Download size={15} aria-hidden="true" />Download Base64 text</button>
+            <p className="editor-hint">Saves one line of raw Base64 as .txt, with no data URI prefix or line break.</p>
             <CopyBlock label="HTML <img>" value={`<img src="${item.dataUrl}" alt="" />`} />
             <CopyBlock label="CSS background" value={`background-image: url("${item.dataUrl}");`} />
           </div>

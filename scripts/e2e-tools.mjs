@@ -369,6 +369,15 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 900 });
     // RFC 4648 padded output and RFC 2397 header count, independent of any upload.
     await page.goto(`${baseUrl}/tools/image-to-base64/`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Try a 3 × 3 PNG sample' }).click();
+    const rawText = await page.getByRole('textbox', { name: 'Base64 only', exact: true }).inputValue();
+    const [textFile] = await Promise.all([page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download Base64 text' }).click()]);
+    const txt = await readDownloadBuffer(textFile);
+    assert.equal(txt.filename, 'sample-blue-cross-base64.txt');
+    assert.deepEqual(txt.buffer, Buffer.from(rawText, 'ascii'));
+    assert.equal(Buffer.from(rawText, 'base64').length, 107);
+    assert.equal(txt.buffer.length, 144);
     await page.getByText('Plan a Base64 size budget', { exact: true }).click();
     const budget = page.locator('details').filter({ has: page.getByText('Plan a Base64 size budget', { exact: true }) }).getByRole('status');
     assert.match(await budget.innerText(), /768 bytes/);
@@ -1401,6 +1410,21 @@ async function run() {
 
     // TOOL 11: Metadata Remover (EXIF + GPS verification)
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Try a sample image' }).click();
+    const metaPreview = page.locator('img[src^="blob:"]');
+    await metaPreview.waitFor({ state: 'visible' });
+    const beforeNav = await metaPreview.getAttribute('src');
+    assert.ok(await page.evaluate(async url => (await fetch(url)).ok, beforeNav));
+    await page.locator('a.site-brand').click();
+    await page.waitForURL(baseUrl + '/');
+    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeNav);
+    await page.goBack();
+    await page.getByRole('button', { name: 'Try a sample image' }).click();
+    await metaPreview.waitFor({ state: 'visible' });
+    const beforeClear = await metaPreview.getAttribute('src');
+    assert.notEqual(beforeClear, beforeNav);
+    await page.getByRole('button', { name: 'Clear image', exact: true }).click();
+    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeClear);
     await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);
     await page.getByTestId('gps-warning-banner').waitFor({ state: 'visible', timeout: 10000 });
     await page.getByText('View detected tags', { exact: true }).click();

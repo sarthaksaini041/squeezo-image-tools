@@ -25,13 +25,28 @@ interface AuditedFile {
   file: File;
   format: DetectedFormat;
   before: MetadataSummary;
-  previewUrl: string;
   cleanedBlob?: Blob;
   cleanedOptionsKey?: number;
   outputFormat?: DetectedFormat;
   after?: MetadataSummary;
   outputDensity?: DpiInfo;
   methodUsed?: string;
+}
+
+// A batch owns Files for auditing, but only the visible preview needs a Blob URL.
+function AuditPreview({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const image = ref.current;
+    if (!image) return;
+    const url = URL.createObjectURL(file);
+    image.src = url;
+    return () => {
+      image.removeAttribute('src');
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+  return <img ref={ref} alt={file.name} className="max-h-60 object-contain" />;
 }
 
 function metadataOptionsKey(options: MetadataStripOptions) {
@@ -56,13 +71,6 @@ export function MetadataRemover() {
   const [sampleLoaded, setSampleLoaded] = useState(false);
   const uploadControl = useRef<HTMLDivElement>(null);
   const optionsBeforeSample = useRef<MetadataStripOptions | null>(null);
-
-  useEffect(() => {
-    return () => {
-      auditedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => setEditorReady(true), []);
 
@@ -90,13 +98,11 @@ export function MetadataRemover() {
           continue;
         }
         const summary = await readMetadata(file);
-        const url = URL.createObjectURL(file);
         nextEntries.push({
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           file,
           format: val.format,
           before: summary,
-          previewUrl: url,
         });
       }
 
@@ -121,7 +127,6 @@ export function MetadataRemover() {
   };
 
   const clearAudit = () => {
-    auditedFiles.forEach((file) => URL.revokeObjectURL(file.previewUrl));
     setAuditedFiles([]);
     setSelectedId(null);
     setSampleLoaded(false);
@@ -510,11 +515,7 @@ export function MetadataRemover() {
 
           <div className="lg:col-span-5 tool-panel space-y-4">
             <div className="rounded-lg overflow-hidden bg-white border border-black/10 flex items-center justify-center p-2">
-              <img
-                src={current.previewUrl}
-                alt={current.file.name}
-                className="max-h-60 object-contain"
-              />
+              <AuditPreview file={current.file} />
             </div>
 
             {!loading && current.cleanedBlob && !isCurrentResult && (
