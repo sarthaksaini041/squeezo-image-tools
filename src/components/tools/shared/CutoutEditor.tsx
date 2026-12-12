@@ -86,6 +86,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [halfStrength, setHalfStrength] = useState(false);
   const [brushSize, setBrushSize] = useState(6);
   const [pixelSpot, setPixelSpot] = useState(false);
+  const [lineStart, setLineStart] = useState<Point | null>(null);
   const [source, setSource] = useState<ImageBitmap | HTMLCanvasElement | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -97,6 +98,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const pixel = (text: string, length: number) => /^\d{1,8}$/.test(text) && Number(text) < length ? Number(text) : null;
   const px = pixel(spotX, width);
   const py = pixel(spotY, height);
+  const samePoint = lineStart && lineStart.x === px && lineStart.y === py;
   const stage = useRef<HTMLCanvasElement>(null);
   const brushToggle = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -246,7 +248,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     <div className="cutout-editor" onKeyDown={(event) => {
       if (!(editing || picking) || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable="true"]'))) return;
+        (event.target instanceof Element && event.target.closest('input:not([type="range"]):not([type="checkbox"]), select, textarea, [contenteditable="true"]'))) return;
       event.preventDefault();
       event.stopPropagation();
       if (picking) { setPicking(false); pickButton.current?.focus({ preventScroll: true }); return; }
@@ -319,7 +321,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       {previewFailed && <p role="alert" className="text-sm">Preview unavailable. You can still download the cutout. <button type="button" className="tool-chip" onClick={() => setAttempt(n => n + 1)}>Retry preview</button></p>}
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;
-        if (!open) { finishBrushing(); setPicking(false); }
+        if (!open) { finishBrushing(); setPicking(false); setLineStart(null); }
         if (open) setBefore(false);
       }}>
         <summary onClick={(event) => {
@@ -352,7 +354,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           Brush size
           <input type="range" min={1} max={30} value={brushSize} onChange={(event) => setBrushSize(event.target.valueAsNumber)} />
         </label>
-        <details className="mt-3" onToggle={(event) => { if (!event.currentTarget.open) setPicking(false); }}>
+        <details className="mt-3" onToggle={(event) => { if (!event.currentTarget.open) { setPicking(false); setLineStart(null); } }}>
           <summary>Place a brush spot by coordinates</summary>
           <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and strength.</p>
           <button type="button" className="tool-btn tool-btn--secondary" ref={pickButton} disabled={!source || previewFailed} aria-pressed={picking}
@@ -361,7 +363,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           </button>
           {picking && <p role="status" className="text-sm">Tap the preview to fill in X and Y without editing. Swipe to scroll, or press Escape to cancel.</p>}
           <label className="text-sm flex items-center gap-2 my-2">
-            <input type="checkbox" checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
+            <input type="checkbox" disabled={Boolean(lineStart)} checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
             Edit one mask pixel at export size
           </label>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -374,14 +376,30 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                 aria-invalid={py === null} onChange={(event) => setSpotY(event.currentTarget.value)} />
             </label>
           </div>
-          <button type="button" className="tool-btn tool-btn--secondary mt-2" disabled={!source || px === null || py === null}
-            onClick={() => {
-              if (px === null || py === null || !source) return;
-              setPicking(false); setBefore(false);
-              onStroke({ mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1, points: [{ x: (px + 0.5) / width, y: (py + 0.5) / height }],
-                ...(pixelSpot ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
-            }}>Apply brush spot</button>
-          <p role="status" className="text-sm">{px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="tool-btn tool-btn--secondary" disabled={!source || px === null || py === null || Boolean(samePoint)}
+              onClick={() => {
+                if (px === null || py === null || !source || samePoint) return;
+                finishBrushing(); setPicking(false); setBefore(false);
+                const center = (x: number, y: number) => ({ x: (x + 0.5) / width, y: (y + 0.5) / height });
+                const end = center(px, py);
+                onStroke({ mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1,
+                  points: lineStart ? [center(lineStart.x, lineStart.y), end] : [end],
+                  ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
+                setLineStart(null);
+              }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
+            {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (!source || px === null || py === null)}
+              onClick={() => {
+                finishBrushing(); setPicking(false);
+                if (lineStart) setLineStart(null);
+                else if (px !== null && py !== null) setLineStart({ x: px, y: py });
+              }}>{lineStart ? 'Cancel line' : 'Set as line start'}</button>}
+          </div>
+          <p role="status" className="text-sm">
+            {lineStart && `Start: (${lineStart.x}, ${lineStart.y}). Pick or type a different endpoint. `}
+            {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
+          </p>
+          {!pixelSpot && <p className="text-sm">For a straight edge, set the start, then pick or type the end. Apply straight line uses the current brush size and strength. Undo removes the whole line.</p>}
         </details>
       </details>
     </div>
