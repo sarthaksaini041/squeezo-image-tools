@@ -938,6 +938,13 @@ async function run() {
 
     // TOOL 4: Image Resizer (exact 512x512 + upscale guard)
     await page.goto(`${baseUrl}/tools/image-resizer/`, { waitUntil: 'networkidle' });
+    for (const input of ['', '0', '2.5', '16385']) {
+      await page.getByTestId('resize-width-input').fill(input);
+      assert.equal(await page.getByTestId('file-input').isDisabled(), true);
+    }
+    await page.getByRole('button', { name: 'By percentage' }).click();
+    assert.equal(await page.getByTestId('file-input').isEnabled(), true);
+    await page.getByTestId('preset-dim-512x512').click();
     await page.getByText('Compare resize results before adding a photo', { exact: true }).click();
     await page.getByText('See the Cover crop window', { exact: true }).click();
     const cropNote = page.getByTestId('cover-crop-margins');
@@ -1486,6 +1493,22 @@ async function run() {
     const actualCrop = await sharp(cropped.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     assert.deepEqual([actualCrop.info.width, actualCrop.info.height], [cropRect.width, cropRect.height]);
     assert.ok(actualCrop.data.equals(expectedCrop), 'Trim must keep every nonzero alpha and interior RGBA value');
+    await page.getByText('Frame the subject on a white square', { exact: true }).click();
+    const framed = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download square PNG' }).click()]).then(([download]) => readDownloadBuffer(download));
+    assert.equal(framed.filename, 'coffee-beans-square-cutout.png');
+    const framePx = await sharp(framed.buffer).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    const long = Math.max(cropRect.width, cropRect.height);
+    const side = long + 2 * Math.ceil(long / 8); // sample stays at natural size
+    assert.deepEqual([framePx.info.width, framePx.info.height], [side, side]);
+    const offX = Math.floor((side - cropRect.width) / 2), offY = Math.floor((side - cropRect.height) / 2);
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const i = (y*side+x)*4;
+      assert.equal(framePx.data[i+3],255);
+      const sx = x-offX, sy = y-offY;
+      if(sx < 0 || sx >= cropRect.width || sy < 0 || sy >= cropRect.height) { assert.equal(framePx.data.readUInt32BE(i),0xffffffff); continue; }
+      const j = (sy*cropRect.width+sx)*4;
+      for(let c=0;c<3;c++) assert.ok(Math.abs(framePx.data[i+c] - (255 + (expectedCrop[j+c]-255)*expectedCrop[j+3]/255)) <= 2);
+    }
     const bean = { x: 233, y: 191 };
     assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
     const display = page.getByRole('combobox', { name: 'Preview display' });

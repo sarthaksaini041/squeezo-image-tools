@@ -81,7 +81,7 @@ export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }:
       <div aria-live="polite" aria-atomic="true" className="mt-3 text-sm">
         {results ? <>
           <p>Target: {width} × {height} px. Enlargement {preventUpscale ? 'prevented' : 'allowed'}.</p>
-          <ul className="mt-2 space-y-2">{results.map(([mode, rw, rh, note]) => <li key={mode}><strong>{mode}: {rw} × {rh} px.</strong> {note}</li>)}</ul>
+          <ul className="mt-2 space-y-2">{results.map(([mode, rw, rh, note]) => <li key={mode}><strong>{mode}: {rw} × {rh} px.</strong> {rw * rh > MAX_PIXELS ? 'Not exportable: exceeds the 50 megapixel output limit.' : note}</li>)}</ul>
           {w !== null && h !== null && <CoverCropWindow w={w} h={h} outputW={results[1][1]} outputH={results[1][2]} />}
         </> : <p>{w !== null && h !== null && w * h > MAX_PIXELS ? 'The original image must be 50 megapixels or smaller.' : 'Use whole numbers from 1 to 16,384 for all original and target dimensions.'}</p>}
       </div>

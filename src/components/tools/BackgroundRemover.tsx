@@ -287,9 +287,10 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' | { cutoff: number } = false) {
+  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' | 'square' | { cutoff: number } = false) {
     const trimmed = variant === 'trim';
-    const matte = variant === 'trim' ? false : variant;
+    const square = variant === 'square';
+    const matte = trimmed || square ? false : variant;
     if (transferRef.current || !outputs.length) return;
     transferRef.current = true;
     setSaving(true);
@@ -299,8 +300,8 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
-          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed ? 'png' : format, matte, trimmed),
+          filename: square ? replaceFileExtension(image.file.name, 'png', '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed || square ? 'png' : format, matte, square ? 'square' : trimmed),
         });
       }
       if (zip) await downloadFilesAsZip(entries, 'squeezo-cutouts.zip');
@@ -466,6 +467,12 @@ export function BackgroundRemover() {
                   onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
               </details>
             )}
+            <details>
+              <summary>Frame the subject on a white square</summary>
+              <p className="my-2 text-sm">Center the visible cutout with at least 10% margin on every side. Saves a separate white PNG, up to 1024 × 1024 px, without enlarging the subject or changing your other downloads.</p>
+              <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+                onClick={() => void save([activeImage], false, 'square')}>Download square PNG</button>
+            </details>
             <div className="cutout-downloads">
               <button type="button" className="tool-btn tool-btn--primary" aria-disabled={saving || copying}
                 onClick={() => void save([activeImage], false)}>
