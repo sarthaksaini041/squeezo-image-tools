@@ -17,12 +17,13 @@ type Props = {
   onStroke: (stroke: Stroke) => void;
   onUndo: () => void;
   onRedo: () => void;
-  onSaveMask: (inverted: boolean) => void;
+  onSaveMask: (variant: true | 'inverse' | { cutoff: number }) => void;
   transferBusy: boolean;
 };
 
-function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (inverted: boolean) => void; transferBusy: boolean }) {
+function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: true | 'inverse' | { cutoff: number }) => void; transferBusy: boolean }) {
   const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse'>('checkerboard');
+  const [cutoff, setCutoff] = useState(128);
   const preview = showBackdrop ? backdrop : 'checkerboard';
   const fieldId = useId();
   return (
@@ -41,7 +42,16 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
             <option value="inverse">Background mask (inverted)</option>
           </select>
           <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
-          {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse')}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
+          {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
+          {backdrop === 'mask' && <details>
+            <summary>Export a black-and-white stencil</summary>
+            <p className="my-2 text-sm">Use a hard silhouette instead of gray edges. At or above the cutoff, pixels are white; the rest are black. A higher cutoff can remove fine hairs. The preview stays grayscale.</p>
+            <label htmlFor={`${fieldId}-cutoff`}>Opacity cutoff: {cutoff} / 255</label>
+            <input id={`${fieldId}-cutoff`} type="range" min={1} max={255} step={1} value={cutoff}
+              onChange={(event) => setCutoff(Number(event.currentTarget.value))} />
+            <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy}
+              onClick={() => onSaveMask({ cutoff })}>Download stencil PNG</button>
+          </details>}
         </div>
       )}
       <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}

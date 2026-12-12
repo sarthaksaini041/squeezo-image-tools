@@ -5,6 +5,7 @@ const MAX_EXPORT_EDGE = 4096;
 export type Point = { x: number; y: number };
 export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
+export type Matte = boolean | 'inverse' | { cutoff: number };
 export type Background = 'transparent' | string;
 
 export function makeMaskImage(mask: AlphaMask) {
@@ -92,10 +93,50 @@ export function paintCutout(
   context.globalCompositeOperation = 'source-over';
 }
 
+// The worker may decode a file successfully even if the window bitmap overload rejects it.
+async function decodeExportSource(file: File) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    return { pixels: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+  } catch {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    const release = () => { img.onload = img.onerror = null; img.removeAttribute('src'); URL.revokeObjectURL(url); };
+    try {
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('This image could not be decoded for export.'));
+        img.src = url;
+      });
+      return { pixels: img, width: img.naturalWidth, height: img.naturalHeight, release };
+    } catch (error) { release(); throw error; }
+  }
+}
+
+async function cropExport(output: HTMLCanvasElement, x: number, y: number, width: number, height: number) {
+  // Keep the native fast path; only allocate this crop-sized fallback if the overload fails.
+  let pixels: HTMLCanvasElement | ImageBitmap;
+  try { pixels = await createImageBitmap(output, x, y, width, height); }
+  catch {
+    const crop = document.createElement('canvas');
+    crop.width = width;
+    crop.height = height;
+    try { crop.getContext('2d')!.drawImage(output, x, y, width, height, 0, 0, width, height); }
+    catch (error) { crop.width = crop.height = 0; throw error; }
+    pixels = crop;
+  }
+  try {
+    output.width = width;
+    output.height = height;
+    output.getContext('2d')!.drawImage(pixels, 0, 0);
+  } finally { if ('close' in pixels) pixels.close(); else pixels.width = pixels.height = 0; }
+}
+
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: boolean | 'inverse' = false, trim = false,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim = false,
 ) {
-  const source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  if (typeof matte === 'object' && (!Number.isInteger(matte.cutoff) || matte.cutoff < 1 || matte.cutoff > 255)) throw new Error('Stencil cutoff must be between 1 and 255.');
+  const source = await decodeExportSource(file);
   const output = document.createElement('canvas');
   let bitmapOpen = true;
   try {
@@ -112,8 +153,8 @@ export async function exportCutout(
     }
     const context = output.getContext('2d')!;
     context.globalCompositeOperation = 'source-in';
-    context.drawImage(source, 0, 0, width, height);
-    source.close();
+    context.drawImage(source.pixels, 0, 0, width, height);
+    source.release();
     bitmapOpen = false;
     const fill = matte ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
     if (fill !== 'transparent') {
@@ -122,7 +163,20 @@ export async function exportCutout(
       context.fillRect(0, 0, width, height);
     }
     context.globalCompositeOperation = 'source-over';
-    if (matte) {
+    if (typeof matte === 'object') {
+      // Opaque binary stencil from the edited cutout alpha; never threshold the source RGB.
+      const strip = Math.max(1, Math.floor(65_536 / width));
+      for (let y = 0; y < height; y += strip) {
+        const data = context.getImageData(0, y, width, Math.min(strip, height - y));
+        const rgba = data.data;
+        for (let i = 0; i < rgba.length; i += 4) {
+          const shade = rgba[i + 3] >= matte.cutoff ? 255 : 0;
+          rgba[i] = rgba[i + 1] = rgba[i + 2] = shade;
+          rgba[i + 3] = 255;
+        }
+        context.putImageData(data, 0, y);
+      }
+    } else if (matte) {
       // Use the final alpha (including original transparency and edits), in place.
       const ctx = output.getContext('2d')!;
       ctx.globalCompositeOperation = 'source-in';
@@ -156,12 +210,7 @@ export async function exportCutout(
       if (right < 0) throw new Error('No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
       if (left || top || right !== width - 1 || bottom !== height - 1) {
         const w = right - left + 1, h = bottom - top + 1;
-        const crop = await createImageBitmap(output, left, top, w, h);
-        try {
-          output.width = w;
-          output.height = h;
-          context.drawImage(crop, 0, 0);
-        } finally { crop.close(); }
+        await cropExport(output, left, top, w, h);
       }
     }
     const type = `image/${format}`;
@@ -174,7 +223,7 @@ export async function exportCutout(
     }
     throw new Error('This image could not be saved. Try PNG or a smaller image.');
   } finally {
-    if (bitmapOpen) source.close();
+    if (bitmapOpen) source.release();
     output.width = output.height = 0;
   }
 }

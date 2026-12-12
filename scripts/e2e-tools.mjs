@@ -1449,6 +1449,38 @@ async function run() {
     const bean = { x: 233, y: 191 };
     assert.ok(alphaAt(12, 12) < 15 && alphaAt(bean.x, bean.y) > 180, 'Model must remove the background and keep the beans');
     const display = page.getByRole('combobox', { name: 'Preview display' });
+    await display.selectOption('mask');
+    await page.getByText('Export a black-and-white stencil', { exact: true }).click();
+    const cutoff = page.getByRole('slider', { name: /Opacity cutoff/ });
+    for (const [key, threshold] of [[null, 128], ['Home', 1], ['End', 255]]) {
+      if (key) await cutoff.press(key);
+      assert.equal(await cutoff.inputValue(), String(threshold));
+      const stencil = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Download stencil PNG', exact: true }).click(),
+      ]).then(([download]) => readDownloadBuffer(download));
+      assert.equal(stencil.filename, `coffee-beans-stencil-${threshold}.png`);
+      const pixels = await sharp(stencil.buffer).ensureAlpha().raw().toBuffer();
+      assert.equal(pixels.length, cutoutPixels.data.length);
+      for (let i = 0; i < pixels.length; i += 4) {
+        const v = cutoutPixels.data[i + 3] >= threshold ? 255 : 0;
+        assert.ok(pixels[i] === v && pixels[i + 1] === v && pixels[i + 2] === v && pixels[i + 3] === 255);
+      }
+    }
+    // Reject only the window decoder; successful worker inference remains a prerequisite.
+    await page.evaluate(() => {
+      window.__savedBitmap = window.createImageBitmap;
+      window.createImageBitmap = async () => { throw new Error('Simulated unsupported window overload'); };
+    });
+    try {
+      const fallbackFull = await saveCutout();
+      const fallbackTrim = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Download trimmed PNG', exact: true }).click(),
+      ]).then(([dl]) => readDownloadBuffer(dl));
+      assert.ok(fallbackFull.buffer.equals(cutout.buffer));
+      assert.ok(fallbackTrim.buffer.equals(cropped.buffer));
+    } finally { await page.evaluate(() => { window.createImageBitmap = window.__savedBitmap; delete window.__savedBitmap; }); }
     await display.selectOption('inverse');
     const inverse = await Promise.all([
       page.waitForEvent('download'),
