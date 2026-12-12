@@ -17,7 +17,7 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/increase-image-size-in-kb/': '2026-12-04', // #6: decimal byte targets
   '/tools/jpg-compressor/': '2026-12-05', // #15: optional DPI-only retention
   '/tools/png-compressor/': '2026-12-05', // #14: strict lossless mode
-  '/tools/image-resizer/': '2026-12-10', // no-file output dimensions planner
+  '/tools/image-resizer/': '2026-12-12', // #87: output dimensions and memory limits
   '/tools/change-image-dpi/': '2026-12-04', // #5: inspect original density
   '/tools/image-to-pdf/': '2026-12-05', // #13: HEIC/HEIF input
   '/tools/passport-photo-maker/': '2026-12-05', // #13: correct Passport Seva guidance
@@ -30,7 +30,7 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/blur-image/': '2026-12-05',
   '/tools/merge-images/': '2026-12-05',
   '/tools/image-color-picker/': '2026-12-05',
-  '/tools/image-to-base64/': '2026-12-08',
+  '/tools/image-to-base64/': '2026-12-12', // #86: two-way encoded-size planner
   '/tools/favicon-generator/': '2026-12-10', // text/logo guidance aligned with the international monogram workflow
   '/tools/photo-checker/': '2026-12-05',
   '/tools/application-kit/': '2026-12-05',
