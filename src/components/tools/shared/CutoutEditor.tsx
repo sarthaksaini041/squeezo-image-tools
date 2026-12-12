@@ -21,7 +21,7 @@ type Props = {
   transferBusy: boolean;
 };
 
-type Backdrop = 'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse' | 'overlay';
+type Backdrop = 'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse' | 'overlay' | 'partial';
 
 function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, children, onSaveMask, transferBusy }: { backdrop: Backdrop; setBackdrop: (value: Backdrop) => void; showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: Exclude<Matte, false>) => void; transferBusy: boolean }) {
   const [cutoff, setCutoff] = useState(128);
@@ -37,16 +37,17 @@ function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, chi
           <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
             const value = event.currentTarget.value;
             setStencilOpen(false);
-            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' || value === 'overlay' ? value : 'checkerboard');
+            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' || value === 'overlay' || value === 'partial' ? value : 'checkerboard');
           }}>
             <option value="checkerboard">Checkerboard</option>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
             <option value="overlay">Red overlay on original</option>
             <option value="mask">Grayscale mask</option>
+            <option value="partial">Highlight partial transparency</option>
             <option value="inverse">Background mask (inverted)</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'overlay' ? 'Red marks transparent areas of the edited cutout over the original, including existing transparency. Fainter red means partly kept. Switch to Checkerboard to hide it. The overlay is never saved.' : backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'partial' ? 'White shows partially transparent areas in this scaled preview. Solid and fully clear areas are black. Use it to spot faint leftovers or soft edges. Downloads stay unchanged.' : backdrop === 'overlay' ? 'Red marks transparent areas of the edited cutout over the original, including existing transparency. Fainter red means partly kept. Switch to Checkerboard to hide it. The overlay is never saved.' : backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
           {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
           {backdrop === 'mask' && <details>
             <summary>Use as a CSS mask</summary>
@@ -66,16 +67,18 @@ function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, chi
         </div>
       )}
       <div id={`${stencilId}-stage`} className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
-        style={failed ? { display: 'none' } : preview === 'mask' || preview === 'stencil' ? { background: '#000' } : preview === 'inverse' ? { background: '#fff' } : undefined}>
-        {preview === 'stencil' && <>
+        style={failed ? { display: 'none' } : preview === 'mask' || preview === 'stencil' || preview === 'partial' ? { background: '#000' } : preview === 'inverse' ? { background: '#fff' } : undefined}>
+        {(preview === 'stencil' || preview === 'partial') && <>
           <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: 'absolute', pointerEvents: 'none' }}>
             <defs><filter id={stencilId} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
               <feComponentTransfer>
                 <feFuncR type="linear" slope="0" intercept="1" />
                 <feFuncG type="linear" slope="0" intercept="1" />
                 <feFuncB type="linear" slope="0" intercept="1" />
-                {/* Clamp 255 × (alpha byte / 255) + 1 − cutoff to [0, 1]. */}
-                <feFuncA type="linear" slope="255" intercept={1 - cutoff} />
+                {/* The two end bins exclude clear and solid pixels. For a stencil, threshold at cutoff. */}
+                {preview === 'partial'
+                  ? <feFuncA type="discrete" tableValues={'0 ' + '1 '.repeat(254) + '0'} />
+                  : <feFuncA type="linear" slope="255" intercept={1 - cutoff} />}
               </feComponentTransfer>
             </filter></defs>
           </svg>
