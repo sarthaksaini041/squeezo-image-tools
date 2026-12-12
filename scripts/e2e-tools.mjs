@@ -367,6 +367,23 @@ async function run() {
     console.log('Background remover crawlable HTML, internal links, preview metadata, schema, and image sitemap: OK');
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    // RFC 4648 padded output and RFC 2397 header count, independent of any upload.
+    await page.goto(`${baseUrl}/tools/image-to-base64/`, { waitUntil: 'networkidle' });
+    await page.getByText('Plan a Base64 size budget', { exact: true }).click();
+    const budget = page.locator('details').filter({ has: page.getByText('Plan a Base64 size budget', { exact: true }) }).getByRole('status');
+    assert.match(await budget.innerText(), /768 bytes/);
+    await page.getByLabel('Count as').selectOption('image/png');
+    for (const [cap, wanted] of [['26', /3 bytes/], ['25', /0 bytes/], ['21', /prefix alone exceeds/], ['1,000', /Enter a whole/]]) {
+      await page.getByRole('textbox',{ name:'Character limit', exact:true }).fill(cap);
+      assert.match(await budget.innerText(), wanted);
+    }
+    await page.getByLabel('Calculate', { exact: true }).selectOption('bytes');
+    for (const n of [0, 1, 2, 3, 4, 100]) {
+      await page.getByRole('textbox',{ name:'Original file bytes', exact:true }).fill(String(n));
+      const len = 'data:image/png;base64,'.length + Buffer.alloc(n).toString('base64').length;
+      assert.match(await budget.innerText(), new RegExp(`Encoded length: ${len} characters`));
+    }
+
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.getByRole('searchbox', { name: 'Search tools' }).fill('compress image to 50 kb');
     await page.getByRole('link', { name: /Compress to KB Compress images/ }).click();
