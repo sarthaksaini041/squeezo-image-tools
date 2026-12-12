@@ -108,7 +108,16 @@ async function decodeExportSource(file: File) {
         img.onerror = () => reject(new Error('This image could not be decoded for export.'));
         img.src = url;
       });
-      return { pixels: img, width: img.naturalWidth, height: img.naturalHeight, release };
+      // Rasterize once before compositing: GPU DOM-image conversion on some
+      // browsers rounds WebP chroma differently, especially visible at faint alpha.
+      const { width, height } = cutoutExportDimensions(img.naturalWidth, img.naturalHeight);
+      const decoded = document.createElement('canvas');
+      decoded.width = width;
+      decoded.height = height;
+      try { decoded.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0, width, height); }
+      catch (error) { decoded.width = decoded.height = 0; throw error; }
+      release();
+      return { pixels: decoded, width, height, release: () => { decoded.width = decoded.height = 0; } };
     } catch (error) { release(); throw error; }
   }
 }
