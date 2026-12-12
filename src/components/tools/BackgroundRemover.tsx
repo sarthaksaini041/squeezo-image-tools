@@ -7,6 +7,7 @@ import { Archive, Copy, Download, ImagePlus, Loader2, X } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import { downloadFilesAsZip, replaceFileExtension, triggerBlobDownload } from '@/lib/image-engine/download';
+import { MAX_DIMENSION, MAX_PIXELS } from '@/lib/image-engine/magic-bytes';
 import type { DetectedFormat } from '@/lib/image-engine/types';
 import { cutoutExportDimensions, exportCutout, type Background, type ExportFormat, type Matte, type Stroke } from '@/lib/background-removal/cutout';
 import type { MaskResult, Quality, WorkerRequest, WorkerResponse } from '@/lib/background-removal/protocol';
@@ -18,7 +19,7 @@ type ImageJob = {
   id: string;
   file: File;
   status: 'queued' | 'processing' | 'ready' | 'error' | 'cancelled';
-  result?: MaskResult;
+  result?: MaskResult | (Omit<MaskResult, 'quality'> & { quality: 'original' });
   requestedQuality?: Quality;
   error?: string;
   strokes: Stroke[];
@@ -34,7 +35,23 @@ const QUALITY_KEY = 'squeezo:cutout-quality';
 const hqMegabytes = Math.round(HQ_MODEL.bytes / 1_000_000);
 let nextId = 0;
 
+// An opaque mask multiplies the original alpha by one, not by itself. The editor
+// and all exports already composite against the source, including soft pixels.
+async function originalMask(file: File) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error('This browser could not open the image. Try a PNG or WebP.');
+  });
+  try {
+    const { width, height } = bitmap;
+    if (!width || !height || width * height > MAX_PIXELS || Math.max(width, height) > MAX_DIMENSION) {
+      throw new Error('This image is too large to edit. Resize it to under 50 megapixels and try again.');
+    }
+    return { width, height, quality: 'original' as const, mask: { width: 1, height: 1, bytes: new Uint8ClampedArray([255]) } };
+  } finally { bitmap.close(); }
+}
+
 export function BackgroundRemover() {
+  const [keepAlpha, setKeepAlpha] = useState(false);
   const workspace = useImageSession();
   const [images, setImages] = useState<ImageJob[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -215,7 +232,7 @@ export function BackgroundRemover() {
         updateImage(image.id, (previous) => ({ ...previous, status: 'processing', error: undefined }));
         setStatus(batch.length === 1 ? 'Opening image…' : `Opening image ${index + 1} of ${batch.length}…`);
         try {
-          const result = await runWorker(image.file, requestedQuality, controller.signal);
+          const result = keepAlpha ? await originalMask(image.file) : await runWorker(image.file, requestedQuality, controller.signal);
           if (controller.signal.aborted) break;
           updateImage(image.id, (previous) => ({ ...previous, status: 'ready', result, requestedQuality }));
           setSelectedId((previous) => previous ?? image.id);
@@ -252,13 +269,13 @@ export function BackgroundRemover() {
     setLoadingSample(true);
     setError('');
     try {
-      const response = await fetch(original.path, { signal: controller.signal });
+      const response = await fetch(keepAlpha ? cutout.path : original.path, { signal: controller.signal });
       if (!response.ok) throw new Error();
       const blob = await response.blob();
       if (!controller.signal.aborted) {
         focusSamplePreview.current = keyboard &&
           (document.activeElement === document.body || document.activeElement === sampleButtonRef.current);
-        addImages([new File([blob], 'coffee-beans.webp', { type: 'image/webp' })]);
+        addImages([new File([blob], keepAlpha ? 'coffee-cutout.webp' : 'coffee-beans.webp', { type: 'image/webp' })]);
       }
     } catch {
       if (!controller.signal.aborted) setError('The sample could not load. Try again or choose your own image.');
@@ -357,7 +374,15 @@ export function BackgroundRemover() {
 
   return (
     <div className="cutout-workspace">
-      {hqSupported && (
+      <div>
+        <label className="inline-flex items-center gap-2">
+          <input type="checkbox" checked={keepAlpha} disabled={!sampleReady || loadingSample || images.length > 0}
+            onChange={(event) => setKeepAlpha(event.currentTarget.checked)} />
+          Keep existing transparency
+        </label>
+        {keepAlpha && <p className="m-0 text-sm">No automatic removal or model download. Opaque images stay opaque; fully transparent images stay blank. Add a cutout or try the transparent sample. Remove all images to switch modes.</p>}
+      </div>
+      {hqSupported && !keepAlpha && (
         <fieldset className="cutout-quality">
           <legend>Edge detail</legend>
           <div className="segmented">
@@ -440,6 +465,7 @@ export function BackgroundRemover() {
             }))}
           />
           <div className="cutout-export">
+            {activeImage.result.quality === 'original' && <p className="m-0 text-sm">Using the original transparency. Refine edges can erase pixels or undo your edits, not recover missing image data.</p>}
             {activeImage.requestedQuality === 'high' && activeImage.result.quality === 'standard' && (
               <p className="m-0 text-sm" role="status">High detail could not load for this image, so the standard model was used.</p>
             )}
@@ -523,7 +549,7 @@ export function BackgroundRemover() {
               <li key={image.id} data-testid="cutout-file">
                 <div className="cutout-file-name">
                   <strong title={image.file.name}>{image.file.name}</strong>
-                  {image.status !== 'ready' && <span>{image.error ?? { queued: 'Waiting', processing: 'Removing background…', error: 'Could not process', cancelled: 'Cancelled' }[image.status]}</span>}
+                  {image.status !== 'ready' && <span>{image.error ?? { queued: 'Waiting', processing: keepAlpha ? 'Opening image…' : 'Removing background…', error: 'Could not process', cancelled: 'Cancelled' }[image.status]}</span>}
                 </div>
                 <div className="cutout-file-actions">
                   {image.status === 'ready' && images.length > 1 && (

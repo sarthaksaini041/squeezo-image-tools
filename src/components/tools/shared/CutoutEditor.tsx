@@ -258,6 +258,25 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     setEditing(false);
   }
 
+  // Tab can move to the adjacent download controls while the canvas is still
+  // locked for drawing. Escape there must release it without stealing focus.
+  useEffect(() => {
+    if (!editing && !picking) return;
+    const result = stage.current?.closest('.cutout-result');
+    function cancelFromExport(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !(event.target instanceof Element) || !result?.contains(event.target) ||
+        !event.target.closest('.cutout-export') ||
+        event.target.closest('input, select, textarea, [contenteditable="true"], [aria-expanded="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      if (picking) setPicking(false);
+      else finishBrushing();
+    }
+    document.addEventListener('keydown', cancelFromExport);
+    return () => document.removeEventListener('keydown', cancelFromExport);
+  });
+
   function point(event: PointerEvent<HTMLCanvasElement>, bounds: DOMRect): Point {
     return {
       x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
