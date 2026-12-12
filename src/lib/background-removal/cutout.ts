@@ -111,6 +111,11 @@ async function decodeExportSource(file: File) {
       // Rasterize once before compositing: GPU DOM-image conversion on some
       // browsers rounds WebP chroma differently, especially visible at faint alpha.
       const { width, height } = cutoutExportDimensions(img.naturalWidth, img.naturalHeight);
+      if (width !== img.naturalWidth || height !== img.naturalHeight) {
+        // Keep the native export's draw-time resampling, notably its treatment
+        // of fractional alpha, without allocating a giant full-resolution canvas.
+        return { pixels: img, width: img.naturalWidth, height: img.naturalHeight, release };
+      }
       const decoded = document.createElement('canvas');
       decoded.width = width;
       decoded.height = height;
