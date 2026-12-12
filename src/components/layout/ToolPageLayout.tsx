@@ -1,6 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { TOOLS, TOOL_CATEGORIES, type ToolDefinition } from '@/data/tools';
+import { sessionDestinations } from '@/data/session-destinations';
+import { SessionWorkspace } from '@/components/tools/shared/SessionWorkspace';
 import { TOOLS_PATH } from '@/data/site';
 import { SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
@@ -91,17 +93,20 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
             </nav>
 
             <header className="tool-header">
-              <h1>{tool.h1}</h1>
+              <h1 id="tool-heading">{tool.h1}</h1>
               {tool.slug !== 'compress-image-to-kb' && <p className="tool-header__lead">{tool.intro}</p>}
             </header>
 
-            <div className="tool-workspace" id="tool-app">
-              {children}
-            </div>
+            <section className="tool-workspace" id="tool-app" aria-labelledby="tool-heading">
+              <SessionWorkspace key={tool.route} route={tool.route} destinations={sessionDestinations}>
+                {children}
+              </SessionWorkspace>
+              <noscript>This tool needs JavaScript to process your files in the browser.</noscript>
+            </section>
 
             <AdSlot slot={AD_SLOTS.toolAfterWorkspace} />
 
-            <article className="tool-article">
+            <article className="tool-article" aria-label={`${tool.shortName} guide`}>
               <section className="tool-seo-section">
                 <h2>{headings?.explanation ?? 'What this tool does'}</h2>
                 <div className="tool-section__body">
@@ -166,7 +171,7 @@ export function ToolPageLayout({ tool, children, parentTool, headings, contextua
                 </div>
                 {category && (
                   <p className="tool-more">
-                    <Link className="link" href={TOOLS_PATH} prefetch={false}>See all {TOOLS.length} image tools</Link>
+                    <Link className="link" href={TOOLS_PATH} prefetch={false}>See all {TOOLS.length} tools</Link>
                   </p>
                 )}
               </section>

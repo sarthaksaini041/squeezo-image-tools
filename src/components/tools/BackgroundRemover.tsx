@@ -1,5 +1,7 @@
 'use client';
 
+import { ContinueEditing, useImageSession } from './shared/SessionWorkspace';
+
 import { useEffect, useRef, useState } from 'react';
 import { Archive, Copy, Download, ImagePlus, Loader2, X } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
@@ -33,6 +35,7 @@ const hqMegabytes = Math.round(HQ_MODEL.bytes / 1_000_000);
 let nextId = 0;
 
 export function BackgroundRemover() {
+  const workspace = useImageSession();
   const [images, setImages] = useState<ImageJob[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -339,6 +342,8 @@ export function BackgroundRemover() {
   }
 
   function remove(id: string) {
+    const removed = images.find(image => image.id === id);
+    if (removed) workspace?.release(removed.file);
     const remaining = images.filter((image) => image.id !== id);
     if (document.activeElement === removeButtons.current.get(id)) {
       const index = images.findIndex((image) => image.id === id);
@@ -474,6 +479,11 @@ export function BackgroundRemover() {
                 onClick={() => void save([activeImage], false, 'square')}>Download square PNG</button>
             </details>
             <div className="cutout-downloads">
+              <ContinueEditing source={activeImage.file} disabled={saving || copying || running} lossless
+                output={async () => ({
+                  blob: await exportCutout(activeImage.file, activeImage.result!.mask, activeImage.strokes, background, 'png'),
+                  filename: replaceFileExtension(activeImage.file.name, 'png', '-cutout'),
+                })} />
               <button type="button" className="tool-btn tool-btn--primary" aria-disabled={saving || copying}
                 onClick={() => void save([activeImage], false)}>
                 <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download image'}

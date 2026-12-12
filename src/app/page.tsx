@@ -6,21 +6,12 @@ import { KB_PRESETS_FOR_SEARCH, kbPresetPath } from '@/data/kb-compression';
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH, SITE_NAME } from '@/data/site';
 import { TOOLS } from '@/data/tools';
 import { pageMetadata, siteUrl } from '@/lib/seo';
-import { KIT_BUILDER_PATH, NOTICE_READER_PATH, PHOTO_CHECKER_PATH, PDF_COMPRESSOR_PATH } from '@/lib/requirements/types';
+import { KIT_BUILDER_PATH, NOTICE_READER_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
 import { FileSearch, PackageCheck, ScanFace } from 'lucide-react';
 
-const title = 'Free Online Image Tools: Compress, Resize, Remove Background & Convert | Squeezo';
+const title = 'Free Image and PDF Tools for Photos, Websites and Forms | Squeezo';
 const description =
-  'Compress images to 20 KB or 50 KB, resize, crop, remove backgrounds, add watermarks, blur faces, merge photos and convert HEIC, PNG and WebP. Free, no sign-up, and private: files never leave your browser.';
-
-const POPULAR = [
-  { href: '/tools/compress-image-to-kb/50-kb/', label: 'Compress to 50 KB' },
-  { href: '/tools/remove-image-background/', label: 'Remove background' },
-  { href: '/tools/image-resizer/', label: 'Resize image' },
-  { href: '/tools/passport-photo-maker/', label: 'Passport photo' },
-  { href: PDF_COMPRESSOR_PATH, label: 'Compress PDF to KB' },
-  { href: '/tools/heic-to-jpg/', label: 'HEIC to JPG' },
-];
+  'Compress images to 20 KB or 50 KB, resize, crop, remove backgrounds, add watermarks, blur faces, merge photos and convert HEIC, PNG and WebP. Free, no sign-up, with local image processing.';
 
 export const metadata = pageMetadata('/', title, description);
 
@@ -46,13 +37,12 @@ export default function HomePage() {
       <main id="top" tabIndex={-1} className="home-main">
         <section className="home-intro" aria-labelledby="home-h">
           <div className="wrap">
-            <h1 id="home-h">Free image tools that work in your browser</h1>
-            <p>Compress, resize, edit and convert photos in seconds. No sign-up, no watermark, and your files are never uploaded.</p>
-            <nav className="home-popular" aria-label="Popular tools">
-              <span>Popular:</span>
-              {POPULAR.map(({ href, label }) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
-            </nav>
+            <h1 id="home-h">Image &amp; PDF tools</h1>
+            <p>Resize a photo, convert a file or prepare a form. Free, in your browser.</p>
           </div>
+        </section>
+        <section id="tools" className="wrap discovery" aria-label={`All ${TOOLS.length} tools`}>
+          <HeroToolDirectory home />
         </section>
 
         <section className="home-section" aria-labelledby="kit-h">
@@ -60,8 +50,8 @@ export default function HomePage() {
             <div className="home-kit">
               <div className="home-kit__text">
                 <p className="home-kit__eyebrow">For exam, job and passport applications</p>
-                <h2 id="kit-h">Every upload file, ready in one go</h2>
-                <p>Paste your form’s instructions or pick your exam. Squeezo reads the rules, checks your photo like an official reviewer, and sizes your photo, signature and documents to the exact pixels and KB limits.</p>
+                <h2 id="kit-h">Prepare your application files</h2>
+                <p>Start with a notice or choose a preset. Check dimensions and file sizes against your current form before submitting.</p>
                 <div className="home-kit__actions">
                   <Link className="tool-btn tool-btn--primary" href={KIT_BUILDER_PATH} prefetch={false}>Build my application kit</Link>
                   <Link className="tool-btn tool-btn--secondary" href={NOTICE_READER_PATH} prefetch={false}>Read my form’s rules</Link>
@@ -74,20 +64,14 @@ export default function HomePage() {
                 </li>
                 <li>
                   <span className="home-kit__icon"><ScanFace size={22} aria-hidden="true" /></span>
-                  <div><strong><Link href={PHOTO_CHECKER_PATH} prefetch={false}>Check your photo</Link></strong><span>Face position, background, blur and lighting checked on your device, then fixed in one tap.</span></div>
+                  <div><strong><Link href={PHOTO_CHECKER_PATH} prefetch={false}>Check your photo</Link></strong><span>Review face position, background and lighting on your device.</span></div>
                 </li>
                 <li>
                   <span className="home-kit__icon"><PackageCheck size={22} aria-hidden="true" /></span>
-                  <div><strong><Link href={KIT_BUILDER_PATH} prefetch={false}>Download one ZIP</Link></strong><span>Photo, signature, thumb and documents, each named and under its limit.</span></div>
+                  <div><strong><Link href={KIT_BUILDER_PATH} prefetch={false}>Download one ZIP</Link></strong><span>Review the file checks and save the finished files together.</span></div>
                 </li>
               </ol>
             </div>
-          </div>
-        </section>
-
-        <section className="home-section" id="tools" aria-label={`All ${TOOLS.length} image tools`}>
-          <div className="wrap">
-            <HeroToolDirectory formShortcuts />
           </div>
         </section>
 
@@ -100,7 +84,7 @@ export default function HomePage() {
             <div className="home-presets">
               {KB_PRESETS_FOR_SEARCH.map((preset) => (
                 <Link key={preset.targetKb} href={kbPresetPath(preset)} prefetch={false}
-                  aria-label={preset.outputFormat === 'jpeg' ? `Compress a JPG under ${preset.targetKb} KB` : `Compress to ${preset.targetKb} KB`}>
+                  aria-label={preset.outputFormat === 'jpeg' ? `Compress a JPG under ${preset.targetKb} KB` : `Set a ${preset.targetKb} KB image limit`}>
                   {preset.outputFormat === 'jpeg' ? `JPG under ${preset.targetKb} KB` : `${preset.targetKb} KB`}
                 </Link>
               ))}
@@ -116,11 +100,11 @@ export default function HomePage() {
             <div className="home-points">
               <div>
                 <h3>Private by design</h3>
-                <p>Every tool runs on your phone or computer. Photos, signatures and documents are never sent to a server.</p>
+                <p>Photo and PDF editing happens on your device. Keep this tab open while you work.</p>
               </div>
               <div>
                 <h3>Made for real upload limits</h3>
-                <p>Hit exact KB ranges, pixel sizes and DPI values that exam, job and passport forms ask for.</p>
+                <p>Check file sizes, pixel dimensions and DPI against your form’s requirements.</p>
               </div>
               <div>
                 <h3>Free, with no sign-up</h3>
@@ -158,7 +142,7 @@ export default function HomePage() {
         </section>
       </main>
       <SiteFooter />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd).replace(/</g, '\\u003c') }} />
+      {home && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd).replace(/</g, '\\u003c') }} />}
     </>
   );
 }

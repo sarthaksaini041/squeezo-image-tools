@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { FoldVertical, House, LayoutGrid, PackageCheck, Wand2, type LucideIcon } from 'lucide-react';
 import { KB_COMPRESSOR_PATH, TOOLS_PATH } from '@/data/site';
-import { TOOLS, type ToolCategory } from '@/data/tools';
+import type { ToolCategory } from '@/data/tools';
 
 interface Tab { href: string; label: string; icon: LucideIcon; categories?: ToolCategory[] }
 
@@ -13,14 +13,14 @@ const TABS: Tab[] = [
   { href: KB_COMPRESSOR_PATH, label: 'Compress', icon: FoldVertical, categories: ['compress'] },
   { href: '/tools/application-kit/', label: 'Forms', icon: PackageCheck, categories: ['documents'] },
   { href: `${TOOLS_PATH}#cat-edit`, label: 'Edit', icon: Wand2, categories: ['edit', 'effects'] },
-  { href: TOOLS_PATH, label: 'All tools', icon: LayoutGrid, categories: ['convert'] },
+  { href: TOOLS_PATH, label: 'All tools', icon: LayoutGrid, categories: ['convert', 'web', 'pdf'] },
 ];
 
 /** App-style bottom navigation, shown on phones only (see .mobile-tabbar in globals.css). */
-export function MobileTabBar() {
+export function MobileTabBar({ routes }: { routes: { route: string; category: ToolCategory }[] }) {
   const pathname = usePathname() ?? '/';
   const path = pathname.endsWith('/') ? pathname : `${pathname}/`;
-  const category = TOOLS.find((t) => path.startsWith(t.route))?.category;
+  const category = routes.find((t) => path.startsWith(t.route))?.category;
 
   const isActive = (tab: Tab) => {
     if (tab.href === '/') return path === '/';

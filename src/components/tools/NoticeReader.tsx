@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, FileText, Image as ImageIcon, Lock, Sparkles, Type } from 'lucide-react';
 import { hasExplicitSizeBoundary, KIT_BUILDER_PATH, saveRequirements, type FormRequirements, type KbUnit } from '@/lib/requirements/types';
@@ -59,6 +59,22 @@ export function NoticeReader() {
   const [edited, setEdited] = useState<Set<string>>(new Set());
   const resultRef = useRef<HTMLDivElement>(null);
   const runId = useRef(0);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    runId.current++;
+    request.current?.abort();
+  }, []);
+  useEffect(() => () => {
+    if (shot) URL.revokeObjectURL(shot.url);
+  }, [shot]);
+
+  function invalidateInput() {
+    runId.current++;
+    request.current?.abort();
+    setBusy(null);
+    setUseAi(false);
+    resetResult();
+  }
 
   const selectedPageNumbers = pageChoice === 'auto' ? autoPages : [...picked].sort((a, b) => a - b);
 
@@ -85,7 +101,7 @@ export function NoticeReader() {
         const all = Array.from({ length: doc.numPages }, (_, i) => i + 1);
         const texts = await extractPageTexts(doc, all, (done, total) => setBusy(`Reading page ${done} of ${total}…`));
         if (!texts.some((t) => t.text.length > 20)) {
-          setError('This PDF has no selectable text. It is probably a scan. Take a screenshot of the page and use the Screenshot option, or type the rules into the Paste text box.');
+          setError('This PDF has no selectable text. It is probably a scan. Type the rules into the Paste text box.');
           setPdfPages([]);
           return;
         }
@@ -109,11 +125,13 @@ export function NoticeReader() {
   }
 
   function setChoice(choice: 'auto' | 'pick') {
+    invalidateInput();
     setPageChoice(choice);
     rebuildPdfText(pdfPages, choice === 'auto' ? autoPages : [...picked]);
   }
 
   function togglePage(page: number) {
+    invalidateInput();
     const next = new Set(picked);
     if (next.has(page)) next.delete(page); else next.add(page);
     setPicked(next);
@@ -123,8 +141,7 @@ export function NoticeReader() {
   async function onShotChosen(file: File | undefined) {
     if (!file) return;
     setUseAi(false);
-    resetResult();
-    if (shot) URL.revokeObjectURL(shot.url);
+    invalidateInput();
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError('Choose a JPG, PNG or WebP screenshot.'); setShot(null); return; }
     setShot({ file, url: URL.createObjectURL(file) });
   }
@@ -137,6 +154,9 @@ export function NoticeReader() {
   async function read() {
     if (!canRead) return;
     const id = ++runId.current;
+    const controller = new AbortController();
+    request.current = controller;
+    setUseAi(false);
     resetResult();
     setBusy('Reading the notice…');
     trackEvent({ name: 'files_added', tool: 'form-notice-reader', format: mode, count: 1 });
@@ -148,7 +168,8 @@ export function NoticeReader() {
 
       if (mode === 'image') {
         const image = await screenshotToDataUrl(shot!.file);
-        const result = await readNoticeWithAi({ image });
+        if (controller.signal.aborted) return;
+        const result = await readNoticeWithAi({ image }, controller.signal);
         ai = result.requirements;
         if (result.transcript) local = parseNotice(result.transcript);
       } else if (useAi && AI_ENABLED && needsVerbatimNotice(local)) {
@@ -160,7 +181,7 @@ export function NoticeReader() {
           message = 'Your text is long, so only the first 20,000 characters were sent to the AI. Paste just the photo and signature section for the best result.';
         }
         try {
-          ai = (await readNoticeWithAi({ text: sendText })).requirements;
+          ai = (await readNoticeWithAi({ text: sendText }, controller.signal)).requirements;
         } catch (e) {
           if (e instanceof NoticeApiError) message = `${e.message} Showing the in-browser reading instead.`;
           else throw e;
@@ -225,7 +246,10 @@ export function NoticeReader() {
     if (!req) return;
     const clean = sanitizeRequirements(req, req.source, req.title);
     if (!hasAnyRule(clean)) return;
-    saveRequirements(clean);
+    if (!saveRequirements(clean)) {
+      setError('This tab could not save the rules. Enable session storage or copy the values into the kit manually.');
+      return;
+    }
     router.push(`${KIT_BUILDER_PATH}?from=notice`);
   }
 
@@ -244,7 +268,7 @@ export function NoticeReader() {
       <div className="nr-input tool-panel">
         <div className="segmented nr-modes" role="group" aria-label="How do you want to add the notice?">
           {modes.map((m) => (
-            <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { if (m.id !== mode) { setMode(m.id); setUseAi(false); resetResult(); } }}>
+            <button key={m.id} type="button" disabled={Boolean(busy)} aria-pressed={mode === m.id} onClick={() => { if (m.id !== mode) { setMode(m.id); invalidateInput(); } }}>
               {m.icon}<span>{m.label}</span>
             </button>
           ))}
@@ -254,14 +278,14 @@ export function NoticeReader() {
           <div className="nr-field">
             <div className="nr-field__head">
               <label htmlFor="nr-text">Paste the photo, signature and document section of the notice</label>
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { setText(EXAMPLE_NOTICE); resetResult(); }}>
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { setText(EXAMPLE_NOTICE); invalidateInput(); }}>
                 Try an example
               </button>
             </div>
             <textarea
               id="nr-text" className="tool-input nr-textarea" rows={9} value={text} spellCheck={false}
               placeholder={'Example: "Photograph: 200 x 230 pixels, 20 KB to 50 KB, JPG. Signature: 140 x 60 pixels, 10 KB to 20 KB."'}
-              onChange={(e) => { setText(e.target.value); if (req) resetResult(); }}
+              onChange={(e) => { setText(e.target.value); invalidateInput(); }}
             />
             <span className="nr-count" aria-live="off">{text.length.toLocaleString('en-IN')} characters</span>
           </div>
@@ -299,7 +323,7 @@ export function NoticeReader() {
                 {pageChoice === 'pick' && autoPages.length > 0 && <p className="nr-hint-line">* mentions KB sizes</p>}
                 <label htmlFor="nr-pdftext">Text taken from the selected pages (you can edit it)</label>
                 <textarea id="nr-pdftext" className="tool-input nr-textarea" rows={7} value={pdfText} spellCheck={false}
-                  onChange={(e) => setPdfText(e.target.value)} />
+                  onChange={(e) => { setPdfText(e.target.value); invalidateInput(); }} />
               </>
             )}
           </div>
@@ -327,16 +351,18 @@ export function NoticeReader() {
 
         {AI_ENABLED && (
           <label className="editor-check nr-ai-toggle">
-            <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />
+            <input type="checkbox" checked={useAi} disabled={Boolean(busy)} onChange={(e) => setUseAi(e.target.checked)} />
             <span><Sparkles size={14} aria-hidden="true" /> {mode === 'image' ? 'Send this notice screenshot to the AI service to read it' : 'Also use AI to read the notice text'}</span>
           </label>
         )}
 
+        {AI_ENABLED && <p className="editor-hint">AI sharing is optional and applies only to this reading. The reader uses your browser by default.</p>}
         <p className="nr-privacy">
           <Lock size={14} aria-hidden="true" />
           <span>
-            {AI_ENABLED && useAi
-              ? (mode === 'image' ? 'Only send a screenshot of the notice, not your ID, photo or signature. Clicking Find the upload rules sends the screenshot to the AI service.' : 'The optional AI service receives only the notice text. Your original PDF is not sent.')
+            {busy && request.current && useAi === false ? 'Checking the selected notice. Sharing preferences reset after each request.'
+              : AI_ENABLED && useAi
+              ? (mode === 'image' ? 'Remove personal details, photos and signatures first. Choosing Find the upload rules sends the screenshot to the AI service.' : 'Remove names and personal details first. The AI service receives up to 20,000 characters of the text shown above. Your original PDF stays on this device.')
               : mode === 'image' && AI_ENABLED
                 ? 'Nothing is sent unless you choose to use the AI service and click Find the upload rules.'
                 : 'Everything is read inside your browser. Nothing is uploaded.'}

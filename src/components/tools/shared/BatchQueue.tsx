@@ -1,5 +1,7 @@
 'use client';
 
+import { ContinueEditing, useImageSession } from './SessionWorkspace';
+
 import React, { useEffect, useState } from 'react';
 import { Download, Archive, Trash2, Eye, CheckCircle2, AlertTriangle, Loader2, XCircle, ImageIcon } from 'lucide-react';
 import {
@@ -67,6 +69,7 @@ export function BatchQueue({
   onRemoveItem,
   onClearAll,
 }: BatchQueueProps) {
+  const workspace = useImageSession();
   const [zipping, setZipping] = useState(false);
 
   const hasItems = items.length > 0;
@@ -174,7 +177,7 @@ export function BatchQueue({
           {hasItems && onClearAll && (!uploadAction || (!isProcessing && !isChecking)) && (
             <button
               type="button"
-              onClick={onClearAll}
+              onClick={() => { workspace?.release(); onClearAll(); }}
               disabled={isProcessing || isChecking}
               className="tool-btn tool-btn--secondary tool-btn--sm"
             >
@@ -297,7 +300,12 @@ export function BatchQueue({
                 </div>
               </div>
 
-              <div className="kb-image-row-actions flex flex-wrap items-center gap-2 shrink-0">
+              <div className="kb-image-row-actions flex flex-wrap items-center gap-2 max-w-full">
+                {item.status === 'done' && item.outputBlob && item.outputFilename &&
+                  /^(image\/(png|webp|jpeg))$/.test(item.outputBlob.type) && (
+                  <ContinueEditing source={item.originalFile} disabled={isProcessing || isChecking}
+                    output={async () => ({ blob: item.outputBlob!, filename: item.outputFilename! })} />
+                )}
                 {item.status === 'done' && onSelectCompare && (
                   <button
                     type="button"
@@ -332,7 +340,7 @@ export function BatchQueue({
                 {onRemoveItem && !isProcessing && !isChecking && (!uploadAction || items.length > 1) && (
                   <button
                     type="button"
-                    onClick={() => onRemoveItem(item.id)}
+                    onClick={() => { workspace?.release(item.originalFile); onRemoveItem(item.id); }}
                     aria-label={`Remove ${item.originalFile.name}`}
                     className="tool-btn tool-btn--secondary tool-btn--sm"
                   >

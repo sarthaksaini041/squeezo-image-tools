@@ -16,8 +16,9 @@ interface RuleEditorProps {
 }
 
 const parse = (value: string): number | undefined => {
+  if (!value.trim()) return undefined;
   const n = Number(value);
-  return value.trim() !== '' && Number.isFinite(n) && n > 0 ? n : undefined;
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(value.trim()) && Number.isFinite(n) && n > 0 ? n : NaN;
 };
 
 function NumberField({ id, label, value, decimal, onValue }: {
@@ -26,7 +27,7 @@ function NumberField({ id, label, value, decimal, onValue }: {
   // Keep the text being typed (such as "1.") separate from the number it stands for.
   const [draft, setDraft] = useState(value === undefined ? '' : String(value));
   useEffect(() => {
-    setDraft((current) => (parse(current) === value ? current : value === undefined ? '' : String(value)));
+    setDraft((current) => (Object.is(parse(current), value) ? current : value === undefined ? '' : String(value)));
   }, [value]);
   return (
     <label className="editor-field" htmlFor={id}>
@@ -37,6 +38,7 @@ function NumberField({ id, label, value, decimal, onValue }: {
         inputMode={decimal ? 'decimal' : 'numeric'}
         placeholder="none"
         value={draft}
+        aria-invalid={value !== undefined && (!Number.isFinite(value) || (!decimal && !Number.isInteger(value)))}
         onChange={(event) => {
           setDraft(event.target.value);
           onValue(parse(event.target.value));
@@ -50,13 +52,23 @@ function NumberField({ id, label, value, decimal, onValue }: {
 export function RuleEditor({ id, rule, showPixels, showBackground, onChange }: RuleEditorProps) {
   const image = rule as ImageRequirement;
   const set = (patch: Partial<ImageRequirement>) => onChange({ ...rule, ...patch });
-  const int = (v: number | undefined) => (v === undefined ? undefined : Math.round(v));
+
   return (
     <div className="kit-rule-fields" data-strict-bounds={rule.minKbExclusive || rule.maxKbExclusive || undefined}>
-      {showPixels && <NumberField id={`${id}-w`} label="Width (px)" value={image.widthPx} onValue={(v) => set({ widthPx: int(v) })} />}
-      {showPixels && <NumberField id={`${id}-h`} label="Height (px)" value={image.heightPx} onValue={(v) => set({ heightPx: int(v) })} />}
+      {showPixels && <NumberField id={`${id}-w`} label="Width (px)" value={image.widthPx} onValue={(v) => set({ widthPx: v })} />}
+      {showPixels && <NumberField id={`${id}-h`} label="Height (px)" value={image.heightPx} onValue={(v) => set({ heightPx: v })} />}
       <NumberField id={`${id}-min`} label="Smallest file (KB)" decimal value={rule.minKb} onValue={(v) => set({ minKb: v, ...(v === undefined ? { minKbExclusive: undefined } : {}) })} />
       <NumberField id={`${id}-max`} label="Largest file (KB)" decimal value={rule.maxKb} onValue={(v) => set({ maxKb: v, ...(v === undefined ? { maxKbExclusive: undefined } : {}) })} />
+      {(rule.minKb !== undefined || rule.maxKb !== undefined) && (
+        <label className="editor-field">
+          <span>Bytes per KB</span>
+          <select className="tool-select" value={rule.kbUnit ?? ''} onChange={e => set({ kbUnit: e.target.value === '1000' ? 1000 : e.target.value === '1024' ? 1024 : undefined })}>
+            <option value="">Unknown</option>
+            <option value="1000">1,000 bytes</option>
+            <option value="1024">1,024 bytes</option>
+          </select>
+        </label>
+      )}
       {rule.minKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(rule.minKbExclusive)}
         onChange={(e) => set({ minKbExclusive: e.target.checked || undefined })} /> Strictly greater than smallest size</label>}
       {rule.maxKb !== undefined && <label className="editor-check"><input type="checkbox" checked={Boolean(rule.maxKbExclusive)}

@@ -52,6 +52,7 @@ export function detectBitmapAlpha(bitmap: ImageBitmap): boolean {
   ctx.clearRect(0, 0, sw, sh);
   ctx.drawImage(bitmap, 0, 0, sw, sh);
   const data = ctx.getImageData(0, 0, sw, sh).data;
+  canvas.width = 0;
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] < 255) return true;
   }
@@ -171,7 +172,12 @@ export function bitmapToImageData(
     ctx.clearRect(0, 0, w, h);
   }
   ctx.drawImage(source, 0, 0, w, h);
-  return ctx.getImageData(0, 0, w, h);
+  try {
+    return ctx.getImageData(0, 0, w, h);
+  } finally {
+    // Drop the temporary RGBA surface before allocating encoder memory.
+    surf.width = 0;
+  }
 }
 
 export function imageDataToSurface(

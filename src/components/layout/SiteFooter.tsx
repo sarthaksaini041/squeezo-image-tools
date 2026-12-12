@@ -1,3 +1,4 @@
+import { OfflineTools } from './OfflineTools';
 import Link from 'next/link';
 import { FORM_IMAGE_GUIDE_PATH, SITE_NAME, TOOLS_PATH } from '@/data/site';
 import { TOOL_CATEGORIES, TOOLS } from '@/data/tools';
@@ -12,7 +13,7 @@ export function SiteFooter() {
               <img className="site-logo" src="/squeezo-logo.png" width={32} height={32} alt="" />
               {SITE_NAME}
             </Link>
-            <p>Free image tools that work in your browser. Your files are never uploaded.</p>
+            <p>Image and PDF tools for your browser. No account needed.</p>
           </div>
           {TOOL_CATEGORIES.map((category) => (
             <nav className="site-footer__col" key={category.id} aria-labelledby={`footer-${category.id}`}>
@@ -27,6 +28,7 @@ export function SiteFooter() {
             </nav>
           ))}
         </div>
+        <OfflineTools />
         <div className="site-footer__base">
           <small>© {new Date().getFullYear()} {SITE_NAME}</small>
           <nav aria-label="Site">

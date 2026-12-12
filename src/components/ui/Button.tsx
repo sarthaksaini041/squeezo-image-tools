@@ -30,15 +30,10 @@ export function getButtonClassName(
   fullWidth = false,
   extra = ''
 ): string {
-  const variantClass =
-    variant === 'primary'
-      ? 'btn--primary'
-      : variant === 'secondary'
-        ? 'btn--secondary'
-        : 'brim-btn--ghost';
-  const sizeClass = size === 'sm' ? 'btn--sm' : size === 'xl' ? 'btn--xl btn--wide' : '';
+  const variantClass = `tool-btn--${variant}`;
+  const sizeClass = size === 'md' ? '' : `tool-btn--${size}`;
   const widthClass = fullWidth ? 'w-full' : '';
-  return ['btn', variantClass, sizeClass, widthClass, extra].filter(Boolean).join(' ');
+  return ['tool-btn', variantClass, sizeClass, widthClass, extra].filter(Boolean).join(' ');
 }
 
 export function Button(props: ButtonProps) {

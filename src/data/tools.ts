@@ -1,9 +1,11 @@
+import { converterTool } from '@/data/converter';
+import { pdfOrganizerTool } from '@/data/pdf-organizer';
 import { FORM_IMAGE_GUIDE_PATH, KB_COMPRESSOR_PATH } from '@/data/site';
 import { KIT_BUILDER_PATH, NOTICE_READER_PATH, PDF_COMPRESSOR_PATH, PHOTO_CHECKER_PATH } from '@/lib/requirements/types';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import type { PageImage } from '@/lib/seo';
 
-export type ToolCategory = 'compress' | 'edit' | 'effects' | 'convert' | 'documents';
+export type ToolCategory = 'compress' | 'edit' | 'effects' | 'convert' | 'documents' | 'pdf' | 'web';
 
 export interface ToolFaq {
   question: string;
@@ -36,11 +38,13 @@ export interface ToolDefinition {
 }
 
 export const TOOL_CATEGORIES: Array<{ id: ToolCategory; label: string; description: string }> = [
-  { id: 'compress', label: 'Compress', description: 'Make image files smaller or bigger to fit an upload limit.' },
-  { id: 'edit', label: 'Resize & edit', description: 'Change dimensions, crop, rotate, merge and clean up photos.' },
-  { id: 'effects', label: 'Photo effects', description: 'Remove backgrounds, add watermarks, blur details, apply filters and pick colors.' },
-  { id: 'convert', label: 'Convert', description: 'Change an image to JPG, PNG, WebP, PDF or ICO.' },
-  { id: 'documents', label: 'Forms & ID photos', description: 'Build a complete upload kit, read a notice’s rules, check photos and size signatures for applications.' },
+  { id: 'compress', label: 'File size', description: 'Shrink an image or meet a minimum upload size.' },
+  { id: 'edit', label: 'Resize & crop', description: 'Set dimensions, crop, rotate or combine images.' },
+  { id: 'convert', label: 'Convert', description: 'Change image formats individually or in batches.' },
+  { id: 'effects', label: 'Edit photos', description: 'Remove backgrounds, add watermarks and adjust photos.' },
+  { id: 'pdf', label: 'PDF tools', description: 'Create, organize and compress documents.' },
+  { id: 'documents', label: 'Forms & ID', description: 'Prepare photos, signatures and application files.' },
+  { id: 'web', label: 'Web tools', description: 'Prepare assets and inspect images for the web.' },
 ];
 
 const PRIVACY_FAQ: ToolFaq = {
@@ -49,6 +53,8 @@ const PRIVACY_FAQ: ToolFaq = {
 };
 
 export const TOOLS: ToolDefinition[] = [
+  converterTool,
+  pdfOrganizerTool,
   // ─────────────────────────────────────────────── Compress
   {
     slug: 'compress-image-to-kb',
@@ -242,7 +248,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Compress PDF to KB',
     shortName: 'Compress PDF',
     cardSummary: 'Shrink a certificate or marksheet PDF under 100 KB, 200 KB, 500 KB or 1 MB.',
-    category: 'compress',
+    category: 'pdf',
     seoTitle: 'Compress PDF to 100 KB, 200 KB or 500 KB Online | Squeezo',
     seoDescription:
       'Reduce a PDF to a size limit such as 100 KB, 200 KB, 500 KB or 1 MB for exam, job and passport forms. Runs in your browser, so your documents are not uploaded. Also accepts JPG and PNG document photos.',
@@ -497,7 +503,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Remove Image Metadata',
     shortName: 'Remove Metadata',
     cardSummary: 'See and remove hidden GPS location and camera details.',
-    category: 'edit',
+    category: 'web',
     seoTitle: 'Remove EXIF & GPS Location Data from Photos | Squeezo',
     seoDescription:
       'See the hidden location, date and camera details stored in a photo, then remove them before you share it. Works with JPG, PNG, WebP and HEIC. Free and private.',
@@ -750,7 +756,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Image to PDF Converter',
     shortName: 'Image to PDF',
     cardSummary: 'Combine JPG, PNG, WebP and HEIC/HEIF stills into one PDF.',
-    category: 'convert',
+    category: 'pdf',
     seoTitle: 'Image to PDF: Combine Photos into One PDF | Squeezo',
     seoDescription:
       'Combine JPG, PNG, WebP and HEIC stills into one PDF. Reorder pages, choose standard or exact print sizes, and see page dimensions before downloading. Private, no watermark.',
@@ -793,7 +799,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Favicon Generator',
     shortName: 'Favicon Generator',
     cardSummary: 'Make a favicon from a logo, initials or an emoji.',
-    category: 'convert',
+    category: 'web',
     seoTitle: 'Favicon Generator from a Logo, Initials or Emoji | Squeezo',
     seoDescription:
       'Make a favicon from a logo, initials or an emoji in your browser. Download a ZIP with favicon.ico, PNG and SVG icons, and a web manifest, then copy the HTML tags.',
@@ -1204,7 +1210,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Image Color Picker',
     shortName: 'Color picker',
     cardSummary: 'Get the HEX, RGB and HSL color of any pixel, plus a palette.',
-    category: 'effects',
+    category: 'web',
     seoTitle: 'Image Color Picker: Get HEX & RGB Codes from an Image | Squeezo',
     seoDescription:
       'Pick any color from an image and copy its HEX, RGB or HSL code. Also extracts the main color palette from a photo, logo or screenshot. Free and private.',
@@ -1238,7 +1244,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'Image to Base64 Converter',
     shortName: 'Image ⇄ Base64',
     cardSummary: 'Encode images to Base64 data URIs, or decode Base64 back to an image.',
-    category: 'convert',
+    category: 'web',
     seoTitle: 'Image to Base64 Converter (and Base64 to Image) Online | Squeezo',
     seoDescription:
       'Encode images as Base64 or decode the original JPG, PNG, WebP, GIF, AVIF or BMP. SVG preview only. Runs on your device.',
@@ -1337,7 +1343,7 @@ export const TOOLS: ToolDefinition[] = [
     category: 'documents',
     seoTitle: 'Application Kit: Photo, Signature & Documents in One ZIP | Squeezo',
     seoDescription:
-      'Pick your exam or form and get the photo, signature, left thumb and documents sized to the exact pixels and KB, named correctly and packed in one ZIP. Works on your phone and runs privately in your browser.',
+      'Check application photos, signatures and documents against your form’s limits. Choose file names and download passing files in one ZIP.',
     h1: 'Make every file for your application in one go',
     intro:
       'Choose your form, add your photo, signature, thumb impression and documents, and download one ZIP with every file sized and named for the upload page.',
@@ -1350,7 +1356,7 @@ export const TOOLS: ToolDefinition[] = [
     outputFormats: ['JPG', 'PDF', 'ZIP'],
     howItWorks: [
       'An application form usually needs several files, each with its own pixel size and KB range. Doing them one by one in different tools is slow. This builder asks which form you are filling, shows the rules, then fits every file to them.',
-      'Choose a saved exam or passport preset, use the rules from a notice you read with the Form Notice Reader, or type the rules yourself. Add your photo, signature, left thumb impression and any documents. The photo is cropped around your face, signatures are trimmed and whitened, and every file is saved at the exact pixel size inside the KB range.',
+      'Choose a saved exam or passport preset, use the rules from a notice you read with the Form Notice Reader, or type the rules yourself. Add your photo, signature, left thumb impression and any documents. The photo is cropped around your face, signatures are trimmed and whitened, and each result is checked against your rules.',
       'Each file shows its final size and a green tick, or a clear problem with a button to adjust it. When everything is ticked, download one ZIP with clear names such as photo.jpg, signature.jpg and document-1.pdf, or download files one at a time.',
     ],
     steps: [
@@ -1359,7 +1365,7 @@ export const TOOLS: ToolDefinition[] = [
       'Check the ticks, adjust anything marked, and download the ZIP.',
     ],
     technicalNotes: [
-      'Presets come from the verified Squeezo preset lists. A preset that only covers the signature leaves the photo rules empty, and you can fill them in. Pixel sizes marked as Squeezo defaults are not official rules, so read your notice.',
+      'Presets are starting points. Always check the latest official notice. A preset that only covers the signature leaves the photo rules empty, and you can fill them in. Pixel sizes marked as Squeezo defaults are not official rules, so read your notice.',
       'Named presets use 1,000-byte KB so a file never lands above a decimal limit. When a notice does not say which KB it means, the minimum is counted in 1,024 bytes and the maximum in 1,000 bytes so the file passes both ways.',
       'Photos are cropped around your face with the same on-device face model as the Photo Checker. If no face is found, the photo is centre-cropped and marked so you can adjust it.',
       'Signatures and thumb impressions work best as dark ink on white paper photographed in daylight. Use Ink darkness if a result looks faint.',
@@ -1373,7 +1379,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'What if my form needs a different file name?',
-        answer: 'The ZIP uses simple names: photo.jpg, signature.jpg, thumb.jpg and document-1.pdf. Rename the file after downloading if the portal asks for a specific name.',
+        answer: 'Edit the file names before downloading. Only files that pass the selected checks go into the ZIP. Check the current notice before submission.',
       },
       {
         question: 'Why is my signature slot showing a problem?',

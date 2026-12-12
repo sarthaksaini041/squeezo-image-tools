@@ -1,5 +1,7 @@
 'use client';
 
+import { ContinueEditing, useImageSession } from './SessionWorkspace';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import {
@@ -26,6 +28,7 @@ export const EDITOR_INPUT_HINT = 'JPG, PNG, WebP, HEIC, AVIF, GIF or BMP';
 export const MAX_EDITOR_SIDE = 16384;
 
 export interface SourceImage {
+  file?: File;
   id: string;
   name: string;
   format: DetectedFormat;
@@ -110,7 +113,7 @@ export function useSourceImages(tool: string) {
     const failed: string[] = [];
     for (let i = 0; i < files.length; i++) {
       try {
-        loaded.push({ id: `img-${++nextId}`, name: files[i].name, format: formats[i], canvas: await fileToCanvas(files[i], formats[i]) });
+        loaded.push({ file: files[i], id: `img-${++nextId}`, name: files[i].name, format: formats[i], canvas: await fileToCanvas(files[i], formats[i]) });
       } catch {
         failed.push(files[i].name);
       }
@@ -215,6 +218,7 @@ interface ShellProps {
  */
 export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions, onStartOver }: ShellProps) {
   const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
+  const workspace = useImageSession();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [format, setFormat] = useState<EditorFormat | null>(null);
   const [isNarrowPreview, setNarrowPreview] = useState(false);
@@ -323,7 +327,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
                 {img.name}
               </button>
               <button type="button" className="editor-file__remove" aria-label={`Remove ${img.name}`}
-                onClick={() => { remove(img.id); if (img.id === active.id) setActiveId(null); }}>
+                onClick={() => { if (img.file) workspace?.release(img.file); remove(img.id); if (img.id === active.id) setActiveId(null); }}>
                 <X size={14} aria-hidden="true" />
               </button>
             </span>
@@ -350,6 +354,11 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
             </Select>
           </div>
           <div className="editor-actions">
+            {active.file && <ContinueEditing source={active.file} disabled={saving || busy || !preview} lossless
+              output={async () => ({
+                blob: (await canvasToBlob(render(active), 'png')).blob,
+                filename: replaceFileExtension(active.name, 'png', suffix),
+              })} />}
             <button type="button" className="tool-btn tool-btn--primary" onClick={() => void download(false)} disabled={saving || !preview} data-testid="editor-download">
               <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download'}
             </button>
@@ -364,7 +373,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
                 <DropZone compact accept="image/*,.heic,.heif" allowedFormats={EDITOR_INPUTS} formatHint={EDITOR_INPUT_HINT}
                   disabled={busy} onFilesAccepted={(files, formats) => void add(files, formats)} />
               )}
-              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { if (example) sampleFocus.current = 'example'; clear(); setActiveId(null); setFormat(null); setDone(null); onStartOver?.(); }}>
+              <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { if (example) sampleFocus.current = 'example'; workspace?.release(); clear(); setActiveId(null); setFormat(null); setDone(null); onStartOver?.(); }}>
                 Start over
               </button>
           </div>

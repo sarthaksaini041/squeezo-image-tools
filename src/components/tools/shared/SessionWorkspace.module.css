@@ -1,0 +1,30 @@
+.history {
+  background: var(--surface);
+  border-radius: var(--r-md);
+  padding: var(--s-3) var(--s-4);
+  display: flex;
+  gap: var(--s-2);
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  margin-bottom: var(--s-4);
+}
+.dialog {
+  width: min(32rem, calc(100vw - 32px));
+  max-height: 88dvh;
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--ink);
+  padding: clamp(14px, 4vw, 24px);
+  background: var(--bg);
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: rgb(15 19 28 / 50%); }
+.dialog p { color: var(--muted); margin: var(--s-3) 0; font-size: var(--text-sm); }
+.dialog button, .history button, .next { min-height: 44px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.targets { display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.targets button { white-space: normal; text-align: center; height: auto; }
+.preview { width: 100%; height: min(26dvh, 14rem); object-fit: contain; border-radius: var(--r-sm); }
