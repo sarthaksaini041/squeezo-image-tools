@@ -3,7 +3,7 @@
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-const pages = ['/', '/tools/', ...[
+const pages = ['/', '/tools/', '/tools/images/', ...[
   'crop-image', 'image-resizer', 'compress-image-to-kb', 'rotate-image',
   'jpg-to-webp', 'webp-to-jpg', 'jpg-to-png', 'png-to-jpg', 'change-image-dpi',
   'remove-image-metadata', 'image-color-picker',

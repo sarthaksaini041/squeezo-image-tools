@@ -1960,6 +1960,10 @@ label:hover > .tool-checkbox:not(:disabled) {
   }
   .mobile-tabbar a.is-active { color: var(--ink); }
   .mobile-tabbar a.is-active .mobile-tabbar__icon { background: var(--accent); }
+  .mobile-tabbar a { touch-action: manipulation; }
+  .mobile-tabbar:has([data-pending], a:active) a.is-active .mobile-tabbar__icon { background: transparent; }
+  .mobile-tabbar a:active .mobile-tabbar__icon,
+  .mobile-tabbar a .mobile-tabbar__icon[data-pending] { background: var(--accent); transition: none; }
   .mobile-tabbar a:active .mobile-tabbar__icon { transform: scale(0.92); }
 
   /* Footer: the tab bar handles navigation, so keep only the base links. */
