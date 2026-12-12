@@ -23,6 +23,19 @@ import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image
 import { readJpegStoredDimensions } from '../src/lib/image-engine/compression-estimate';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
+import { printPlan } from '../src/lib/image-engine/print-plan';
+
+assert.deepEqual(printPlan('6', '4', 'in', '300', 1200, 800), { x: 1800, y: 1200, maxPpi: 200, ppi: 300, tooLarge: false });
+assert.deepEqual(printPlan('35', '45', 'mm', '300', 420, 540), { x: 414, y: 532, maxPpi: 304, ppi: 300, tooLarge: false });
+assert.deepEqual(printPlan('3.5', '4.5', 'cm', '300', 420, 540), printPlan('35', '45', 'mm', '300', 420, 540));
+assert.equal(printPlan('25.4', '50.8', 'mm', '300', null, null).x, 300);
+assert.equal(printPlan('25.4', '50.8', 'mm', '300', null, null).maxPpi, null);
+assert.equal(printPlan('16.384', '1', 'in', '1000', 1, 1).tooLarge, false);
+assert.equal(printPlan('16.385', '1', 'in', '1000', 1, 1).tooLarge, true);
+assert.equal(printPlan('10', '5', 'in', '1000', 1, 1).tooLarge, false);
+assert.equal(printPlan('10', '5.001', 'in', '1000', 1, 1).tooLarge, true);
+for (const invalid of ['', '0', '-2', '1e3', '2.1234', '3,000', 'Infinity']) assert.equal(printPlan(invalid, '4', 'in', '300', 1200, 800), null);
+for (const invalid of ['', '0', '-2', '1e3', '200.5', '65536']) assert.equal(printPlan('6', '4', 'in', invalid, 1200, 800), null);
 
 // The 20 KB form preset must not accept a file between 20,000 and 20,480 bytes.
 assert.deepEqual([20, 50, 100].map((kb) => kbTargetBytes(kb, true)), [20_000, 50_000, 100_000]);

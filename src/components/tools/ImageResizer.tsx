@@ -450,7 +450,7 @@ export function ImageResizer() {
         </div>
       </div>
 
-      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setBaseAspect(w / h); }} />}
+      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setBaseAspect(w / h); }} />}
 
       {invalidTarget && <p role="status" id="resize-dimension-error" className="text-sm">{invalidSize ? 'Enter whole pixel dimensions from 1 to 16,384 before adding or resizing images.' : 'The output would exceed 50 megapixels. Choose a smaller target before adding or resizing images.'}</p>}
       <DropZone

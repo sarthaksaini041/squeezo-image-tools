@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { printPlan, type PrintUnit } from '@/lib/image-engine/print-plan';
 import { computeContainDimensions } from '@/lib/image-engine/decode';
 import { MAX_PIXELS } from '@/lib/image-engine/magic-bytes';
 function dimension(value: string) {
@@ -43,13 +44,58 @@ function CoverCropWindow({ w, h, outputW, outputH }: { w: number; h: number; out
   </details>;
 }
 
-export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }: { width: number; height: number; preventUpscale: boolean; applyBudget: (w: number, h: number) => void }) {
+type Apply = (w: number, h: number) => void;
+
+function PrintPlanner({ w, h, preventUpscale, apply }: { w: number | null; h: number | null; preventUpscale: boolean; apply: Apply }) {
+  const [unit, setUnit] = useState<PrintUnit>('in');
+  const [width, setWidth] = useState('6');
+  const [height, setHeight] = useState('4');
+  const [ppi, setPpi] = useState('300');
+  const plan = printPlan(width, height, unit, ppi, w, h);
+  return <details className="mt-4 text-sm">
+    <summary className="cursor-pointer font-medium">Calculate pixels for a print size</summary>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <label>Print width
+        <input type="text" inputMode="decimal" className="tool-input mt-1" value={width} onChange={e => setWidth(e.target.value)} />
+      </label>
+      <label>Print height
+        <input type="text" inputMode="decimal" className="tool-input mt-1" value={height} onChange={e => setHeight(e.target.value)} />
+      </label>
+      <label>Units for both numbers
+        <select className="tool-input mt-1" value={unit} onChange={e => setUnit(e.target.value as PrintUnit)}>
+          <option value="in">Inches</option>
+          <option value="cm">Centimeters</option>
+          <option value="mm">Millimeters</option>
+        </select>
+      </label>
+      <label>Pixels per inch (PPI)
+        <input type="text" inputMode="numeric" className="tool-input mt-1" value={ppi} onChange={e => setPpi(e.target.value)} />
+      </label>
+    </div>
+    <div role="status" className="mt-3 space-y-2">
+      {!plan ? <p>Use positive print sizes up to 99,999.999 with a decimal point if needed, and whole PPI from 1 to 65,535.</p> : <>
+        <p><strong>{plan.x} × {plan.y} px</strong> minimum at {plan.ppi} PPI, rounded up on each edge.</p>
+        {plan.tooLarge ? <p>This target exceeds the resizer’s 16,384 px edge or 50 megapixel limit. Reduce the print size or PPI.</p>
+          : plan.maxPpi === null ? <p>Check the original dimensions above to compare available detail.</p>
+          : <p>At this print size, the {w} × {h} px original above supports {plan.maxPpi === 0 ? 'less than 1' : 'up to ' + plan.maxPpi + ' whole'} PPI without enlargement. {plan.maxPpi < plan.ppi
+            ? preventUpscale ? 'Enlargement is off, so Cover will output fewer pixels than requested.' : 'Enlargement is on. Extra pixels won’t add missing detail.'
+            : 'No enlargement needed.'}</p>}
+      </>}
+    </div>
+    {plan && !plan.tooLarge && <button type="button" className="tool-chip mt-2" onClick={() => apply(plan.x, plan.y)}>Set Cover target to {plan.x} × {plan.y} px</button>}
+    <p className="mt-2">Cover crops from the center. Check the crop window above after setting the target. This sets pixel dimensions, not the file’s DPI tag or printer settings.</p>
+  </details>;
+}
+
+export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget, applyPrint }: { width: number; height: number; preventUpscale: boolean; applyBudget: Apply; applyPrint: Apply }) {
   const [sw, setSw] = useState('1200');
   const [sh, setSh] = useState('800');
   const [mp, setMp] = useState('1');
   const w = dimension(sw);
   const h = dimension(sh);
   const planned = w !== null && h !== null && w * h <= MAX_PIXELS ? budgetBox(w, h, mp) : null;
+  // The budget is a bounding box. A second rounding inside Contain can shrink an edge.
+  const fitted = planned && w && h ? computeContainDimensions(w, h, planned[0], planned[1], preventUpscale) : null;
   const results = (() => {
     if (w === null || h === null || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 16384 || height > 16384) return null;
     if (w * h > MAX_PIXELS) return null;
@@ -85,14 +131,15 @@ export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }:
           {w !== null && h !== null && <CoverCropWindow w={w} h={h} outputW={results[1][1]} outputH={results[1][2]} />}
         </> : <p>{w !== null && h !== null && w * h > MAX_PIXELS ? 'The original image must be 50 megapixels or smaller.' : 'Use whole numbers from 1 to 16,384 for all original and target dimensions.'}</p>}
       </div>
+      <PrintPlanner w={w} h={h} preventUpscale={preventUpscale} apply={applyPrint} />
       <details className="mt-4">
         <summary className="cursor-pointer font-medium">Find dimensions for a megapixel limit</summary>
         <p className="mt-2 text-sm">Use the original dimensions above. One megapixel is 1,000,000 pixels; this limit does not predict file size in KB.</p>
         <label className="mt-2 block text-sm">Maximum megapixels (MP)
           <input className="tool-input mt-1" type="text" inputMode="decimal" value={mp} onChange={e => setMp(e.target.value)} />
         </label>
-        <p role="status" className="mt-2 text-sm">{planned ? <><strong>{planned[0]} × {planned[1]} px</strong> ({(planned[0] * planned[1]).toLocaleString('en-US')} pixels). {planned[0] === w && planned[1] === h ? 'The original is already within the limit.' : 'Rounded to whole pixels without enlarging the original.'}</> : 'Enter valid original dimensions (up to 50 MP) and a limit from 0.000001 to 50 MP, with up to six decimal places.'}</p>
-        {planned && <button type="button" className="tool-chip mt-2" onClick={() => applyBudget(planned[0], planned[1])}>Use these dimensions with Contain</button>}
+        <p role="status" className="mt-2 text-sm">{planned && fitted ? <><strong>{fitted.width} × {fitted.height} px</strong> ({(fitted.width * fitted.height).toLocaleString('en-US')} pixels). {fitted.width !== planned[0] || fitted.height !== planned[1] ? `Contain fits the original inside a ${planned[0]} × ${planned[1]} px target. ` : ''} {planned[0] === w && planned[1] === h ? 'The original is already within the limit.' : 'Rounded to whole pixels without enlarging the original.'}</> : 'Enter valid original dimensions (up to 50 MP) and a limit from 0.000001 to 50 MP, with up to six decimal places.'}</p>
+        {planned && <button type="button" className="tool-chip mt-2" onClick={() => applyBudget(planned[0], planned[1])}>Use this target with Contain</button>}
       </details>
     </details>
   );
