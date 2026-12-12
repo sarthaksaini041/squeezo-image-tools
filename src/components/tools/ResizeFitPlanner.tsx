@@ -22,6 +22,27 @@ function budgetBox(w: number, h: number, raw: string) {
   }
   return w >= h ? [lo, other(lo)] : [other(lo), lo];
 }
+// The resize worker centers a fractional source rectangle before resampling.
+function CoverCropWindow({ w, h, outputW, outputH }: { w: number; h: number; outputW: number; outputH: number }) {
+  const delta = w * outputH - h * outputW;
+  const cropW = delta > 0 ? Math.max(1, h * outputW / outputH) : w;
+  const cropH = delta < 0 ? Math.max(1, w * outputH / outputW) : h;
+  const side = Math.max(0, (w - cropW) / 2);
+  const top = Math.max(0, (h - cropH) / 2);
+  const amount = Math.max(side, top);
+  const margin = amount > 0 && amount < 0.1 ? 'less than 0.1' : Number(amount.toFixed(1)).toLocaleString('en-US');
+  return <details className="mt-3">
+    <summary className="cursor-pointer font-medium">See the Cover crop window</summary>
+    <p className="mt-2">The outline is the part kept from the center of the original; shading is cropped away.</p>
+    <svg aria-hidden="true" className="my-2" width="210" height="104" style={{ maxWidth: '100%' }} viewBox={`0 0 ${w} ${h}`}>
+      <rect width={w} height={h} fill="currentColor" opacity="0.25" />
+      <rect x={side} y={top} width={cropW} height={cropH} fill="var(--bg)" />
+      <rect x={side} y={top} width={cropW} height={cropH} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+    <p data-testid="cover-crop-margins">{amount > 0 ? `Cover trims ${Number.isInteger(amount) || amount < 0.1 ? '' : 'about '}${margin} source pixels from ${side > 0 ? 'each side (left and right)' : 'both the top and bottom (each)'}. Choose Contain to keep the whole image.` : 'Cover keeps the entire original; no edges are cropped.'}</p>
+  </details>;
+}
+
 export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }: { width: number; height: number; preventUpscale: boolean; applyBudget: (w: number, h: number) => void }) {
   const [sw, setSw] = useState('1200');
   const [sh, setSh] = useState('800');
@@ -61,6 +82,7 @@ export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget }:
         {results ? <>
           <p>Target: {width} × {height} px. Enlargement {preventUpscale ? 'prevented' : 'allowed'}.</p>
           <ul className="mt-2 space-y-2">{results.map(([mode, rw, rh, note]) => <li key={mode}><strong>{mode}: {rw} × {rh} px.</strong> {note}</li>)}</ul>
+          {w !== null && h !== null && <CoverCropWindow w={w} h={h} outputW={results[1][1]} outputH={results[1][2]} />}
         </> : <p>{w !== null && h !== null && w * h > MAX_PIXELS ? 'The original image must be 50 megapixels or smaller.' : 'Use whole numbers from 1 to 16,384 for all original and target dimensions.'}</p>}
       </div>
       <details className="mt-4">

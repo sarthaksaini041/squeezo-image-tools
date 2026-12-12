@@ -921,6 +921,16 @@ async function run() {
 
     // TOOL 4: Image Resizer (exact 512x512 + upscale guard)
     await page.goto(`${baseUrl}/tools/image-resizer/`, { waitUntil: 'networkidle' });
+    await page.getByText('Compare resize results before adding a photo', { exact: true }).click();
+    await page.getByText('See the Cover crop window', { exact: true }).click();
+    const cropNote = page.getByTestId('cover-crop-margins');
+    assert.match(await cropNote.innerText(), /200 source pixels from each side/);
+    await page.getByLabel('Original width (px)').fill('800');
+    await page.getByLabel('Original height (px)').fill('1200');
+    assert.match(await cropNote.innerText(), /200 source pixels from both the top and bottom/);
+    await page.getByLabel('Original height (px)').fill('800');
+    assert.match(await cropNote.innerText(), /no edges are cropped/);
+    await page.getByText('Compare resize results before adding a photo', { exact: true }).click();
     await page.getByTestId('preset-dim-512x512').click();
     await page.getByTestId('file-input').setInputFiles(fixtures.largeJpg);
     await page.getByTestId('download-single-btn').waitFor({ state: 'visible', timeout: 20000 });
@@ -1414,6 +1424,14 @@ async function run() {
       images.map((image) => image.complete && image.naturalWidth > 0)
     );
     assert.deepEqual(examples, [true, true], 'Both before and after examples must render on arrival');
+    const sampleImages = await page.locator('.cutout-example-photos img').evaluateAll(images => images.map(i => ({
+      src: i.getAttribute('src'), srcset: i.getAttribute('srcset'), selected: i.currentSrc,
+    })));
+    assert.equal(sampleImages[0].src, '/examples/background-original.webp');
+    assert.equal(sampleImages[0].srcset, null, 'The original must prime the actual sample input');
+    assert.equal(sampleImages[1].src, '/examples/background-cutout.webp');
+    assert.match(sampleImages[1].srcset, /background-cutout-176\.webp 176w/);
+
     assert.equal(modelRequests.length, 0, 'The model must stay off the initial request path');
     const hasF16 = await page.evaluate(async () => Boolean((await navigator.gpu?.requestAdapter())?.features.has('shader-f16')));
     assert.equal(await page.locator('.cutout-quality').count(), hasF16 ? 1 : 0, 'Edge detail choice only appears on capable GPUs');
