@@ -7,7 +7,28 @@ import { ChipGroup, ImageEditorShell, PreviewCanvas, RangeField, makeCanvas, typ
 /** A rectangle in 0..1 image coordinates, so it applies at any resolution. */
 interface Area { x: number; y: number; w: number; h: number }
 type Effect = 'blur' | 'pixelate' | 'solid';
-type Scope = 'areas' | 'whole';
+type Scope = 'areas' | 'whole' | 'tap';
+type Point = Pick<Area, 'x' | 'y'>;
+type Box = { left: number; top: number; right: number; bottom: number };
+
+function example(): SourceImage {
+  const canvas = makeCanvas(1600, 800);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(0, 0, 1600, 800);
+  ctx.fillStyle = '#134e4a';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 64px sans-serif';
+  ctx.fillText('Fictional ticket', 800, 200);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(480, 320, 640, 160);
+  ctx.fillStyle = '#172554';
+  ctx.font = 'bold 76px monospace';
+  ctx.fillText('CODE 1234', 800, 428);
+  ctx.font = '52px sans-serif';
+  ctx.fillText('Section B · Seat 17', 800, 652);
+  return { canvas, id: 'ticket', name: 'sample-ticket.png', format: 'png' };
+}
 
 /** Separable box blur on RGBA data; three passes approximate a Gaussian blur. */
 function boxBlur(data: Uint8ClampedArray, w: number, h: number, radius: number) {
@@ -75,12 +96,35 @@ export function BlurImage() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [draft, setDraft] = useState<Area | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
+  const [corner, setCorner] = useState<Point | null>(null);
+  const [boxes, setBoxes] = useState<Box[]>([]);
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  const tapping = scope === 'tap';
+  const changeScope = (next: Scope) => {
+    if (next === scope) return;
+    if (next === 'whole' && effect === 'solid') setEffect('blur');
+    start.current = press.current = null;
+    setDraft(null);
+    setCorner(null);
+    if (tapping) setBoxes([]);
+    setScope(next);
+  };
   const displayRef = useRef<HTMLCanvasElement>(null);
 
   const render = ({ canvas: src }: SourceImage) => {
     const out = makeCanvas(src.width, src.height);
     const ctx = out.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(src, 0, 0);
+    if (tapping) {
+      ctx.fillStyle = '#000';
+      for (const b of boxes) {
+        // Clamp points at input, then round both edges outwards on the final raster.
+        const left = Math.floor(b.left * src.width);
+        const top = Math.floor(b.top * src.height);
+        ctx.fillRect(left, top, Math.ceil(b.right * src.width) - left, Math.ceil(b.bottom * src.height) - top);
+      }
+      return out;
+    }
     const short = Math.min(src.width, src.height);
     const list = scope === 'whole' ? [{ x: 0, y: 0, w: 1, h: 1 }] : areas;
     for (const a of list) applyEffect(ctx, a.x * src.width, a.y * src.height, a.w * src.width, a.h * src.height, effect, strength, short);
@@ -94,16 +138,39 @@ export function BlurImage() {
   const rectFrom = (a: { x: number; y: number }, b: { x: number; y: number }): Area =>
     ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
 
+  // Leave touch-action at auto. Scrolling, cancellation and multi-touch never commit a box.
+  const moved = (e: React.PointerEvent) => {
+    const p = press.current;
+    if (p && (p.id !== e.pointerId || Math.hypot(p.x - e.clientX, p.y - e.clientY) > 6)) press.current = null;
+  };
+  const tap = (e: React.PointerEvent) => {
+    moved(e);
+    const p = press.current;
+    press.current = null;
+    if (!p || e.type !== 'pointerup') return;
+    const end = point(e);
+    if (!corner) return setCorner(end);
+    if (corner.x === end.x || corner.y === end.y) return;
+    setBoxes(prev => [...prev, {
+      left: Math.min(corner.x, end.x), top: Math.min(corner.y, end.y),
+      right: Math.max(corner.x, end.x), bottom: Math.max(corner.y, end.y),
+    }]);
+    setCorner(null);
+  };
+
   const stage = (preview: HTMLCanvasElement) => (
     <div className="blur-stage">
       <PreviewCanvas
         canvas={preview}
         canvasRef={displayRef}
-        label="Preview. Drag on the image to select an area to hide."
+        label={tapping ? 'Preview. Tap two opposite corners to cover an area.' : 'Preview. Drag on the image to select an area to hide.'}
         className={scope === 'areas' ? 'is-drawable' : ''}
-        onPointerDown={scope === 'areas' ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = point(e); setDraft(null); } : undefined}
-        onPointerMove={scope === 'areas' ? (e) => { if (start.current) setDraft(rectFrom(start.current, point(e))); } : undefined}
-        onPointerUp={scope === 'areas' ? (e) => {
+        onPointerDown={tapping ? (e) => {
+          press.current = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+          if (press.current) e.currentTarget.setPointerCapture(e.pointerId);
+        } : scope === 'areas' ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = point(e); setDraft(null); } : undefined}
+        onPointerMove={tapping ? moved : scope === 'areas' ? (e) => { if (start.current) setDraft(rectFrom(start.current, point(e))); } : undefined}
+        onPointerUp={tapping ? tap : scope === 'areas' ? (e) => {
           if (!start.current) return;
           const r = rectFrom(start.current, point(e));
           start.current = null;
@@ -111,6 +178,11 @@ export function BlurImage() {
           if (r.w > 0.01 && r.h > 0.01) setAreas((prev) => [...prev, r]);
         } : undefined}
       />
+      {tapping && corner && <span aria-hidden="true" style={{
+        position: 'absolute', left: `${corner.x * 100}%`, top: `${corner.y * 100}%`,
+        transform: 'translate(-50%, -50%)', pointerEvents: 'none', background: '#111',
+        width: 14, height: 14, border: '3px solid white', outline: '1px solid #111', borderRadius: '50%',
+      }} />}
       {scope === 'areas' && [...areas, ...(draft ? [draft] : [])].map((a, i) => (
         <span key={i} className={`blur-area ${i >= areas.length ? 'is-draft' : ''}`}
           style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` }}>
@@ -127,26 +199,44 @@ export function BlurImage() {
   return (
     <ImageEditorShell
       tool="blur-image"
-      suffix="-blurred"
+      example={{ label: 'Try a sample', create: example }}
+      suffix={tapping ? '-redacted' : '-blurred'}
+      pngOnly={tapping ? { ready: boxes.length > 0 && !corner } : undefined}
+      onStartOver={() => {
+        changeScope('areas'); setEffect('blur'); setStrength(40); setAreas([]); setBoxes([]);
+        setDraft(null); start.current = press.current = null;
+      }}
       multiple={scope === 'whole'}
       render={render}
       stage={stage}
-      settingsKey={`${scope}|${effect}|${strength}|${JSON.stringify(areas)}`}
-      controls={
+      settingsKey={tapping ? `tap|${JSON.stringify(boxes)}|${!!corner}` : `${scope}|${effect}|${strength}|${JSON.stringify(areas)}`}
+      controls={(singleReady) => (
         <>
-          <ChipGroup label="What to hide" value={scope} onChange={setScope}
-            options={[{ value: 'areas', label: 'Selected areas' }, { value: 'whole', label: 'Whole image' }]} />
-          {scope === 'areas' && (
-            <p className="editor-hint">
-              {areas.length ? `${areas.length} area${areas.length > 1 ? 's' : ''} selected. Drag again to add more.` : 'Drag on the image over a face, number plate or text.'}
-              {areas.length > 0 && <> <button type="button" className="editor-reset" onClick={() => setAreas([])}>Clear</button></>}
+          <ChipGroup label="What to hide" value={scope} onChange={changeScope}
+            options={[{ value: 'areas', label: 'Selected areas' }, { value: 'whole', label: 'Whole image' },
+              ...(singleReady ? [{ value: 'tap' as const, label: 'Tap to redact' }] : [])]} />
+          {tapping ? <>
+            <p role="status" className="editor-hint">
+              {boxes.length} {boxes.length === 1 ? 'box' : 'boxes'} · {corner ? 'Tap the opposite corner.' : 'Tap the first corner of a box.'}
             </p>
-          )}
-          <ChipGroup label="Effect" value={effect} onChange={setEffect}
-            options={[{ value: 'blur', label: 'Blur' }, { value: 'pixelate', label: 'Pixelate' }, ...(scope === 'areas' ? [{ value: 'solid' as Effect, label: 'Black box' }] : [])]} />
-          {effect !== 'solid' && <RangeField id="blur-strength" label="Strength" value={strength} min={5} max={100} step={5} unit="%" onChange={setStrength} />}
+            {(corner || boxes.length > 0) && <button type="button" className="tool-btn tool-btn--secondary" onClick={() => {
+              if (corner) setCorner(null);
+              else setBoxes(prev => prev.slice(0, -1));
+            }}>{corner ? 'Cancel corner' : 'Undo last box'}</button>}
+            <p className="editor-hint">Cover the whole detail with room around it. Check the PNG before sharing. Only the boxes in this copy become opaque black. Your original stays unchanged. Switching modes clears these boxes.</p>
+          </> : <>
+            {scope === 'areas' && (
+              <p className="editor-hint">
+                {areas.length ? `${areas.length} area${areas.length > 1 ? 's' : ''} selected. Drag again to add more.` : 'Drag on the image over a face, number plate or text.'}
+                {areas.length > 0 && <> <button type="button" className="editor-reset" onClick={() => setAreas([])}>Clear</button></>}
+              </p>
+            )}
+            <ChipGroup label="Effect" value={effect} onChange={setEffect}
+              options={[{ value: 'blur', label: 'Blur' }, { value: 'pixelate', label: 'Pixelate' }, ...(scope === 'areas' ? [{ value: 'solid' as Effect, label: 'Black box' }] : [])]} />
+            {effect !== 'solid' && <RangeField id="blur-strength" label="Strength" value={strength} min={5} max={100} step={5} unit="%" onChange={setStrength} />}
+          </>}
         </>
-      }
+      )}
     />
   );
 }
