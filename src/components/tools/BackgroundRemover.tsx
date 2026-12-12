@@ -286,7 +286,7 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' = false) {
+  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' | { cutoff: number } = false) {
     const trimmed = variant === 'trim';
     const matte = variant === 'trim' ? false : variant;
     if (transferRef.current || !outputs.length) return;
@@ -298,7 +298,7 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          filename: trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
           blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed ? 'png' : format, matte, trimmed),
         });
       }
@@ -413,7 +413,7 @@ export function BackgroundRemover() {
         <section className="cutout-result focus-visible:outline-2 focus-visible:outline-offset-2" ref={previewRef} tabIndex={-1} aria-label="Cutout preview">
           <CutoutEditor
             key={activeImage.id}
-            onSaveMask={(inverted) => void save([activeImage], false, inverted ? 'inverse' : true)}
+            onSaveMask={(variant) => void save([activeImage], false, variant)}
             transferBusy={saving || copying}
             file={activeImage.file}
             mask={activeImage.result.mask}
