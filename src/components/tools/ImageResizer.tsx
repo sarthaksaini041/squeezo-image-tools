@@ -14,6 +14,7 @@ import {
   type OutputFormat,
   type ResizeFitMode,
 } from '@/lib/image-engine';
+import { MAX_DIMENSION, MAX_PIXELS } from '@/lib/image-engine/magic-bytes';
 import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
 import { DropZone } from './shared/DropZone';
@@ -46,6 +47,11 @@ export function ImageResizer() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  const validEdge = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_DIMENSION;
+  const invalidSize = resizeMode === 'pixels' && (!validEdge(width) || !validEdge(height));
+  // Contain or preventing enlargement can legitimately produce a much smaller output.
+  const overBudget = resizeMode === 'pixels' && !preventUpscale && fitMode !== 'contain' && width * height > MAX_PIXELS;
+  const invalidTarget = invalidSize || overBudget;
   const handleWidthChange = (val: number) => {
     setWidth(val);
     if (lockAspect && fitMode === 'contain' && baseAspect > 0 && val > 0) {
@@ -278,7 +284,9 @@ export function ImageResizer() {
                   type="number"
                   min={1}
                   max={16384}
-                  value={width}
+                  value={width || ''}
+                  aria-invalid={!validEdge(width) || overBudget}
+                  aria-describedby={invalidTarget ? 'resize-dimension-error' : undefined}
                   onChange={(e) => handleWidthChange(Number(e.target.value))}
                   className="tool-input font-mono"
                   data-testid="resize-width-input"
@@ -293,7 +301,9 @@ export function ImageResizer() {
                   type="number"
                   min={1}
                   max={16384}
-                  value={height}
+                  value={height || ''}
+                  aria-invalid={!validEdge(height) || overBudget}
+                  aria-describedby={invalidTarget ? 'resize-dimension-error' : undefined}
                   onChange={(e) => handleHeightChange(Number(e.target.value))}
                   className="tool-input font-mono"
                   data-testid="resize-height-input"
@@ -424,7 +434,7 @@ export function ImageResizer() {
           </div>
 
           {items.length > 0 && (
-            <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary">
+            <button type="button" onClick={reprocessAll} disabled={isProcessing || invalidTarget} className="tool-btn tool-btn--primary">
               {isProcessing ? 'Resizing...' : 'Resize all images'}
             </button>
           )}
@@ -433,12 +443,13 @@ export function ImageResizer() {
 
       {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setBaseAspect(w / h); }} />}
 
+      {invalidTarget && <p role="status" id="resize-dimension-error" className="text-sm">{invalidSize ? 'Enter whole pixel dimensions from 1 to 16,384 before adding or resizing images.' : 'The output would exceed 50 megapixels. Choose a smaller target before adding or resizing images.'}</p>}
       <DropZone
         accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
         multiple
         allowedFormats={['jpeg', 'png', 'webp', 'gif', 'bmp']}
         formatHint="JPG, PNG, WebP, GIF, BMP"
-        disabled={isProcessing}
+        disabled={isProcessing || invalidTarget}
         onFilesAccepted={(files) => void handleFilesAccepted(files)}
       />
 

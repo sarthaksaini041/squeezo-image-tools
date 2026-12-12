@@ -147,11 +147,11 @@ async function cropExport(output: HTMLCanvasElement, x: number, y: number, width
 }
 
 export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim = false,
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim: boolean | 'square' = false,
 ) {
   if (typeof matte === 'object' && (!Number.isInteger(matte.cutoff) || matte.cutoff < 1 || matte.cutoff > 255)) throw new Error('Stencil cutoff must be between 1 and 255.');
   const source = await decodeExportSource(file);
-  const output = document.createElement('canvas');
+  let output = document.createElement('canvas');
   let bitmapOpen = true;
   try {
     const { width, height } = cutoutExportDimensions(source.width, source.height);
@@ -170,7 +170,7 @@ export async function exportCutout(
     context.drawImage(source.pixels, 0, 0, width, height);
     source.release();
     bitmapOpen = false;
-    const fill = matte ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
+    const fill = matte || trim === 'square' ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
     if (fill !== 'transparent') {
       context.globalCompositeOperation = 'destination-over';
       context.fillStyle = fill;
@@ -202,7 +202,7 @@ export async function exportCutout(
       ctx.globalCompositeOperation = 'source-over';
     }
     if (trim) {
-      if (matte || background !== 'transparent' || format !== 'png') throw new Error('Trimming requires a transparent PNG.');
+      if (matte || (trim !== 'square' && background !== 'transparent') || format !== 'png') throw new Error('Trimming requires a transparent PNG.');
       // Only the optional trim reads pixels. Keep each read at or below 65,536 pixels (256 KiB).
       let left = width, right = -1, top = height, bottom = -1;
       const strip = Math.max(1, Math.floor(65_536 / width));
@@ -221,8 +221,26 @@ export async function exportCutout(
           bottom = y + row;
         }
       }
-      if (right < 0) throw new Error('No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
-      if (left || top || right !== width - 1 || bottom !== height - 1) {
+      if (right < 0) throw new Error(trim === 'square' ? 'No visible pixels to frame. Restore part of the subject first.' : 'No visible pixels to trim. Restore part of the subject or use Download image to save the empty canvas.');
+      if (trim === 'square') {
+        // Center all edited alpha, including faint edges. Small subjects stay at natural size.
+        const w = right - left + 1, h = bottom - top + 1;
+        const long = Math.max(w, h);
+        const side = Math.min(1024, long + 2 * Math.ceil(long / 8));
+        const scale = Math.min(1, (side - 2 * Math.ceil(side / 10)) / long);
+        const dw = w * scale, dh = h * scale;
+        const framed = document.createElement('canvas');
+        framed.width = framed.height = side;
+        try {
+          const ctx = framed.getContext('2d')!;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, side, side);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(output, left, top, w, h, Math.floor((side-dw)/2), Math.floor((side-dh)/2), dw, dh);
+        } catch (error) { framed.width = framed.height = 0; throw error; }
+        output.width = output.height = 0;
+        output = framed;
+      } else if (left || top || right !== width - 1 || bottom !== height - 1) {
         const w = right - left + 1, h = bottom - top + 1;
         await cropExport(output, left, top, w, h);
       }

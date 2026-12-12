@@ -3,6 +3,7 @@ import { compressToExactKb } from './compress-to-kb';
 import { bitmapToImageData, computeContainDimensions, decodeImageBlob, imageDataToSurface, encodeSurface, resizeBitmapToRgba } from './decode';
 import { optimizePngBitmap, optimizePngRgba } from './png-optimizer';
 import { optimizeStrictPng } from './strict-png';
+import { MAX_DIMENSION, MAX_PIXELS } from './magic-bytes';
 import type { CompressKbOptions, DetectedFormat, OutputFormat, ResizeFitMode } from './types';
 
 export type WorkerTaskPayload =
@@ -159,6 +160,9 @@ export async function executeImageTask(payload: WorkerTaskPayload) {
         }
       }
 
+      if (outW > MAX_DIMENSION || outH > MAX_DIMENSION || outW * outH > MAX_PIXELS) {
+        throw new Error('The resized image would exceed the 16,384 px edge or 50 megapixel limit. Choose a smaller size.');
+      }
       const bg = payload.format === 'jpeg' ? payload.backgroundColor || '#ffffff' : undefined;
       const resized = resizeBitmapToRgba(bitmap, outW, outH, {
         backgroundColor: bg,
