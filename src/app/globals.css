@@ -1854,6 +1854,11 @@ label:hover > .tool-checkbox:not(:disabled) {
 .editor-position button.is-active { border-color: var(--action); background: var(--action); }
 .editor-position button.is-active::after { background: var(--action-ink); }
 
+.blur-touch { display: none; }
+@media (any-pointer: coarse), (hover: none) {
+  .blur-touch { display: grid; gap: var(--s-2); }
+  .blur-drag-hint { display: none; }
+}
 .blur-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; user-select: none; -webkit-user-select: none; }
 .blur-area { position: absolute; outline: 2px dashed #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); pointer-events: none; }
 .blur-area.is-draft { outline-color: var(--accent); }

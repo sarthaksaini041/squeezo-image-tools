@@ -95,7 +95,8 @@ export function BlurImage() {
   const [strength, setStrength] = useState(40);
   const [areas, setAreas] = useState<Area[]>([]);
   const [draft, setDraft] = useState<Area | null>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const start = useRef<(Point & { id: number }) | null>(null);
+  const [drawing, setDrawing] = useState(false);
   const [corner, setCorner] = useState<Point | null>(null);
   const [boxes, setBoxes] = useState<Box[]>([]);
   const press = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -105,6 +106,7 @@ export function BlurImage() {
     if (next === 'whole' && effect === 'solid') setEffect('blur');
     start.current = press.current = null;
     setDraft(null);
+    setDrawing(false);
     setCorner(null);
     if (tapping) setBoxes([]);
     setScope(next);
@@ -164,18 +166,24 @@ export function BlurImage() {
         canvas={preview}
         canvasRef={displayRef}
         label={tapping ? 'Preview. Tap two opposite corners to cover an area.' : 'Preview. Drag on the image to select an area to hide.'}
-        className={scope === 'areas' ? 'is-drawable' : ''}
+        className={scope === 'areas' ? (drawing ? 'is-drawable' : 'cursor-crosshair') : ''}
         onPointerDown={tapping ? (e) => {
           press.current = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
           if (press.current) e.currentTarget.setPointerCapture(e.pointerId);
-        } : scope === 'areas' ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = point(e); setDraft(null); } : undefined}
-        onPointerMove={tapping ? moved : scope === 'areas' ? (e) => { if (start.current) setDraft(rectFrom(start.current, point(e))); } : undefined}
+        } : scope === 'areas' ? (e) => {
+          // Let a swipe scroll until drawing is explicitly enabled. Mouse drags still work.
+          if (!e.isPrimary || e.button !== 0 || (e.pointerType === 'touch' && !drawing)) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          start.current = { ...point(e), id: e.pointerId };
+          setDraft(null);
+        } : undefined}
+        onPointerMove={tapping ? moved : scope === 'areas' ? (e) => { if (start.current?.id === e.pointerId) setDraft(rectFrom(start.current, point(e))); } : undefined}
         onPointerUp={tapping ? tap : scope === 'areas' ? (e) => {
-          if (!start.current) return;
+          if (start.current?.id !== e.pointerId) return;
           const r = rectFrom(start.current, point(e));
           start.current = null;
           setDraft(null);
-          if (r.w > 0.01 && r.h > 0.01) setAreas((prev) => [...prev, r]);
+          if (e.type === 'pointerup' && r.w > 0.01 && r.h > 0.01) setAreas((prev) => [...prev, r]);
         } : undefined}
       />
       {tapping && corner && <span aria-hidden="true" style={{
@@ -204,7 +212,7 @@ export function BlurImage() {
       pngOnly={tapping ? { ready: boxes.length > 0 && !corner } : undefined}
       onStartOver={() => {
         changeScope('areas'); setEffect('blur'); setStrength(40); setAreas([]); setBoxes([]);
-        setDraft(null); start.current = press.current = null;
+        setDrawing(false); setDraft(null); start.current = press.current = null;
       }}
       multiple={scope === 'whole'}
       render={render}
@@ -226,10 +234,22 @@ export function BlurImage() {
             <p className="editor-hint">Cover the whole detail with room around it. Check the PNG before sharing. Only the boxes in this copy become opaque black. Your original stays unchanged. Switching modes clears these boxes.</p>
           </> : <>
             {scope === 'areas' && (
-              <p className="editor-hint">
-                {areas.length ? `${areas.length} area${areas.length > 1 ? 's' : ''} selected. Drag again to add more.` : 'Drag on the image over a face, number plate or text.'}
-                {areas.length > 0 && <> <button type="button" className="editor-reset" onClick={() => setAreas([])}>Clear</button></>}
-              </p>
+              <>
+                <div className="blur-touch">
+                  <button type="button" className="tool-btn tool-btn--secondary" aria-pressed={drawing} onClick={() => {
+                    start.current = null;
+                    setDraft(null);
+                    setDrawing(!drawing);
+                  }}>{drawing ? 'Finish drawing' : 'Draw on image'}</button>
+                  <p className="editor-hint">{drawing ? 'Drag to mark an area. Finish drawing to scroll again.' : 'Swipe to scroll. Turn on drawing to mark an area.'}</p>
+                </div>
+                {areas.length > 0 ? (
+                  <p className="editor-hint">
+                    {areas.length} {areas.length === 1 ? 'area' : 'areas'} selected.{' '}
+                    <button type="button" className="editor-reset" onClick={() => setAreas([])}>Clear</button>
+                  </p>
+                ) : <p className="editor-hint blur-drag-hint">Drag on the image over a face, number plate or text.</p>}
+              </>
             )}
             <ChipGroup label="Effect" value={effect} onChange={setEffect}
               options={[{ value: 'blur', label: 'Blur' }, { value: 'pixelate', label: 'Pixelate' }, ...(scope === 'areas' ? [{ value: 'solid' as Effect, label: 'Black box' }] : [])]} />
