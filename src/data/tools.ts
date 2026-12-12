@@ -1085,7 +1085,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     steps: ['Add one or more images.', 'Rotate, flip or straighten until the preview looks right.', 'Download the image, or all of them as a ZIP.'],
     technicalNotes: [
-      'Try it without a file: the sample horizon drops 16 pixels over 160 pixels from left to right. Apply the suggested 5.5° counterclockwise correction. Applying a measurement replaces prior rotations and flips; it does not crop away the corners.',
+      'Try it without a file: the sample horizon drops 16 pixels over 160 pixels from left to right. Apply the suggested 5.5° counterclockwise correction. Applying a measurement replaces prior rotations and flips. By default the canvas expands. Choose Keep original canvas size to clip the rotated image to its original frame without scaling. Uncovered corners still use the corner fill you choose.',
       'The image is drawn upright using its EXIF orientation first, so phone photos are never rotated twice.',
       'Choose PNG or WebP to keep transparent corners after straightening. JPG fills them with white.',
     ],

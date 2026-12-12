@@ -28,6 +28,7 @@ export function RotateImage() {
   const [flipV, setFlipV] = useState(false);
   const [fill, setFill] = useState<'transparent' | 'white' | 'black'>('transparent');
 
+  const [fixedFrame, setFixedFrame] = useState(false);
   const [run, setRun] = useState('');
   const [drop, setDrop] = useState('');
   const validPx = (s: string) => /^[+-]?\d{1,7}$/.test(s);
@@ -35,9 +36,15 @@ export function RotateImage() {
   const correction = valid ? Math.round((-Math.atan2(Number(drop), Number(run)) * 180 / Math.PI) * 2) / 2 : null;
   const totalDeg = quarter * 90 + angle;
 
+  const frame = (width: number, height: number) => fixedFrame ? { width, height } : bounds(width, height, totalDeg);
+  const reset = () => {
+    setQuarter(0); setAngle(0); setFlipH(false); setFlipV(false);
+    setFill('transparent'); setRun(''); setDrop(''); setFixedFrame(false);
+  };
+
   const render = ({ canvas: src }: SourceImage) => {
     const rad = (totalDeg * Math.PI) / 180;
-    const { width: w, height: h } = bounds(src.width, src.height, totalDeg);
+    const { width: w, height: h } = frame(src.width, src.height);
     const out = makeCanvas(w, h);
     const ctx = out.getContext('2d')!;
     if (fill !== 'transparent') { ctx.fillStyle = fill; ctx.fillRect(0, 0, w, h); }
@@ -54,9 +61,10 @@ export function RotateImage() {
       tool="rotate-image"
       suffix="-rotated"
       example={{ label: 'Try the tilted horizon sample', create: horizonSample }}
-      dimensions={(w, h) => bounds(w, h, totalDeg)}
+      dimensions={frame}
+      onStartOver={reset}
       render={render}
-      settingsKey={`${quarter}|${angle}|${flipH}|${flipV}|${fill}`}
+      settingsKey={`${quarter}|${angle}|${flipH}|${flipV}|${fill}|${fixedFrame}`}
       controls={
         <>
           <div className="editor-field">
@@ -87,7 +95,11 @@ export function RotateImage() {
               if (correction !== null) { setQuarter(0); setFlipH(false); setFlipV(false); setAngle(correction); }
             }}>Apply correction</button>
           </details>
-          {angle % 90 !== 0 && (
+          <label className="editor-field">
+            <span><input type="checkbox" checked={fixedFrame} onChange={e => setFixedFrame(e.target.checked)} /> Keep original canvas size</span>
+            <span className="editor-hint">Rotate around the centre without resizing. Parts outside the frame are cropped; uncovered corners use the corner fill.</span>
+          </label>
+          {(angle % 90 !== 0 || fixedFrame) && (
             <div className="editor-field">
               <span className="editor-field__label">Corners</span>
               <div className="editor-chips" role="group" aria-label="Corner fill">
@@ -100,10 +112,9 @@ export function RotateImage() {
             </div>
           )}
           <p className="editor-hint">Total rotation: {((totalDeg % 360) + 360) % 360}°</p>
-          {(quarter || angle || flipH || flipV || fill !== 'transparent' || run || drop) ? (
+          {(quarter || angle || flipH || flipV || fill !== 'transparent' || run || drop || fixedFrame) ? (
             <button type="button" className="editor-reset" onClick={() => {
-              setQuarter(0); setAngle(0); setFlipH(false); setFlipV(false);
-              setFill('transparent'); setRun(''); setDrop('');
+              reset();
               rotateLeft.current?.focus();
             }}>Reset</button>
           ) : null}
