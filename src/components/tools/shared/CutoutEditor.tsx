@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Eraser, RotateCcw, RotateCw, Brush } from 'lucide-react';
-import { cutoutExportDimensions, fitImage, makeMaskImage, paintCutout, type Background, type Point, type Stroke } from '@/lib/background-removal/cutout';
+import { cutoutExportDimensions, fitImage, makeMaskImage, paintCutout, type Background, type Matte, type Point, type Stroke } from '@/lib/background-removal/cutout';
 
 import type { AlphaMask } from '@/lib/background-removal/protocol';
 
@@ -17,11 +17,11 @@ type Props = {
   onStroke: (stroke: Stroke) => void;
   onUndo: () => void;
   onRedo: () => void;
-  onSaveMask: (variant: true | 'inverse' | { cutoff: number }) => void;
+  onSaveMask: (variant: Exclude<Matte, false>) => void;
   transferBusy: boolean;
 };
 
-function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: true | 'inverse' | { cutoff: number }) => void; transferBusy: boolean }) {
+function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: Exclude<Matte, false>) => void; transferBusy: boolean }) {
   const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse'>('checkerboard');
   const [cutoff, setCutoff] = useState(128);
   const [stencilOpen, setStencilOpen] = useState(false);
@@ -35,6 +35,7 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
           <label htmlFor={fieldId}>Preview display</label>
           <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
             const value = event.currentTarget.value;
+            setStencilOpen(false);
             setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' ? value : 'checkerboard');
           }}>
             <option value="checkerboard">Checkerboard</option>
@@ -45,6 +46,12 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
           </select>
           <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
           {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
+          {backdrop === 'mask' && <details>
+            <summary>Use as a CSS mask</summary>
+            <p className="my-2 text-sm">Save a white silhouette without the photo’s colors. Transparency keeps soft edges and brush edits at the full export size.</p>
+            <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
+              onClick={() => onSaveMask('alpha')}>Download alpha mask PNG</button>
+          </details>}
           {backdrop === 'mask' && <details open={stencilOpen} onToggle={(event) => setStencilOpen(event.currentTarget.open)}>
             <summary>Export a black-and-white stencil</summary>
             <p className="my-2 text-sm">Use a hard silhouette instead of gray edges. At or above the cutoff, pixels are white; the rest are black. A higher cutoff can remove fine hairs. Adjust the cutoff to inspect the silhouette before downloading. The preview is scaled to fit; the PNG uses the full export size.</p>

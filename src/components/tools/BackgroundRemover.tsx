@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { backgroundRemovalExamples } from '@/data/background-removal';
 import { downloadFilesAsZip, replaceFileExtension, triggerBlobDownload } from '@/lib/image-engine/download';
 import type { DetectedFormat } from '@/lib/image-engine/types';
-import { cutoutExportDimensions, exportCutout, type Background, type ExportFormat, type Stroke } from '@/lib/background-removal/cutout';
+import { cutoutExportDimensions, exportCutout, type Background, type ExportFormat, type Matte, type Stroke } from '@/lib/background-removal/cutout';
 import type { MaskResult, Quality, WorkerRequest, WorkerResponse } from '@/lib/background-removal/protocol';
 import { HQ_MODEL, supportsHighQuality } from '@/lib/background-removal/high-quality';
 import { DropZone } from './shared/DropZone';
@@ -290,7 +290,7 @@ export function BackgroundRemover() {
     setStatus('');
   }
 
-  async function save(outputs: ImageJob[], zip: boolean, variant: boolean | 'inverse' | 'trim' | 'square' | { cutoff: number } = false) {
+  async function save(outputs: ImageJob[], zip: boolean, variant: Matte | 'trim' | 'square' = false) {
     const trimmed = variant === 'trim';
     const square = variant === 'square';
     const matte = trimmed || square ? false : variant;
@@ -303,7 +303,7 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: square ? replaceFileExtension(image.file.name, 'png', '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          filename: square ? replaceFileExtension(image.file.name, 'png', '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : matte === 'alpha' ? '-alpha-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
           blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed || square ? 'png' : format, matte, square ? 'square' : trimmed),
         });
       }
@@ -467,7 +467,7 @@ export function BackgroundRemover() {
             {background === 'transparent' && (
               <details>
                 <summary>Trim transparent margins</summary>
-                <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and both masks keep the full export frame.</p>
+                <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and all masks keep the full export frame.</p>
                 <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
                   onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
               </details>
