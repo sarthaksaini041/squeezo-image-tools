@@ -113,6 +113,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const px = pixel(spotX, width);
   const py = pixel(spotY, height);
   const samePoint = lineStart && lineStart.x === px && lineStart.y === py;
+  const center = (x: number, y: number) => ({ x: (x + 0.5) / width, y: (y + 0.5) / height });
   const stage = useRef<HTMLCanvasElement>(null);
   const brushToggle = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -291,12 +292,13 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     <div className="cutout-editor" onKeyDown={(event) => {
       // Brush and pick modes promise Escape even when Tab has moved focus to X or Y.
       const coordinateField = event.target instanceof HTMLInputElement && event.target.hasAttribute('data-cutout-coordinate');
-      if (!(editing || picking) || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+      if (!(editing || picking || lineStart) || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         (!coordinateField && event.target instanceof Element && event.target.closest('input:not([type="range"]):not([type="checkbox"]), select, textarea, [contenteditable="true"]'))) return;
       event.preventDefault();
       event.stopPropagation();
       if (picking) { setPicking(false); pickButton.current?.focus({ preventScroll: true }); return; }
+      if (!editing && lineStart) { setLineStart(null); return; }
       finishBrushing();
       brushToggle.current?.focus({ preventScroll: true });
     }}>
@@ -426,13 +428,30 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
               onClick={() => {
                 if (px === null || py === null || !source || samePoint) return;
                 finishBrushing(); setPicking(false); setBefore(false);
-                const center = (x: number, y: number) => ({ x: (x + 0.5) / width, y: (y + 0.5) / height });
                 const end = center(px, py);
                 onStroke({ mode, size: brushSize / 100, strength: halfStrength ? 0.5 : 1,
                   points: lineStart ? [center(lineStart.x, lineStart.y), end] : [end],
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
+            {lineStart && <button type="button" className="tool-btn tool-btn--secondary"
+              disabled={picking || !source || px === null || py === null || lineStart.x === px || lineStart.y === py}
+              onClick={() => {
+                if (picking || !source || px === null || py === null || lineStart.x === px || lineStart.y === py) return;
+                finishBrushing(); setBefore(false);
+                const grid = cutoutExportDimensions(width, height);
+                // Retain every export cell touched by the inclusive source rectangle.
+                const keepBox = {
+                  left: Math.floor(Math.min(lineStart.x, px) * grid.width / width),
+                  top: Math.floor(Math.min(lineStart.y, py) * grid.height / height),
+                  right: Math.ceil((Math.max(lineStart.x, px) + 1) * grid.width / width),
+                  bottom: Math.ceil((Math.max(lineStart.y, py) + 1) * grid.height / height),
+                };
+                onStroke({ mode: 'erase', size: 0, keepBox, pixelGrid: grid,
+                  points: [center(lineStart.x, lineStart.y), center(px, py)] });
+                setLineStart(null);
+                pickButton.current?.focus({ preventScroll: true });
+              }}>Clear outside box</button>}
             {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {
                 finishBrushing(); setPicking(false);
@@ -441,10 +460,10 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
               }}>{lineStart ? 'Cancel line' : 'Set as line start'}</button>}
           </div>
           <p role="status" className="text-sm">
-            {lineStart && `Start: (${lineStart.x}, ${lineStart.y}). Pick or type a different endpoint. `}
+            {lineStart && `Start: (${lineStart.x}, ${lineStart.y}). Pick or type a different endpoint. Escape cancels a pick or brush first, then the start. `}
             {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
           </p>
-          {!pixelSpot && <p className="text-sm">For a straight edge, set the start, then pick or type the end. Apply straight line uses the current brush size and strength. Undo removes the whole line.</p>}
+          {!pixelSpot && <p className="text-sm">For a line or box, choose Set as line start, then pick or type the other end. Lines use the current brush. To remove distractions, choose opposite corners and Clear outside box. This fully erases the mask outside those corners without cropping. Undo reverses the whole edit.</p>}
         </details>
       </details>
     </div>

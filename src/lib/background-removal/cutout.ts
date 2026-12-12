@@ -3,7 +3,7 @@ import type { AlphaMask } from './protocol';
 const MAX_EXPORT_EDGE = 4096;
 
 export type Point = { x: number; y: number };
-export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; pixelGrid?: { width: number; height: number } };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
 export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number };
 export type Background = 'transparent' | string;
@@ -46,6 +46,20 @@ function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, stro
     mask.lineWidth = diameter;
     mask.strokeStyle = '#fff';
     mask.fillStyle = '#fff';
+    if (stroke.keepBox && stroke.pixelGrid) {
+      // The box uses half-open export bounds. Scale only for smaller previews.
+      const box = stroke.keepBox;
+      const grid = stroke.pixelGrid;
+      const left = box.left * width / grid.width;
+      const top = box.top * height / grid.height;
+      const right = box.right * width / grid.width;
+      const bottom = box.bottom * height / grid.height;
+      mask.clearRect(0, 0, width, top);
+      mask.clearRect(0, bottom, width, height - bottom);
+      mask.clearRect(0, top, left, bottom - top);
+      mask.clearRect(right, top, width - right, bottom - top);
+      continue;
+    }
     if (stroke.pixelGrid) {
       // Draw precisely one export cell, scaling the same cell for the smaller preview.
       const grid = stroke.pixelGrid;
