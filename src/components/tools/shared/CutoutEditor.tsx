@@ -21,8 +21,9 @@ type Props = {
   transferBusy: boolean;
 };
 
-function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: Exclude<Matte, false>) => void; transferBusy: boolean }) {
-  const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse'>('checkerboard');
+type Backdrop = 'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse' | 'overlay';
+
+function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, children, onSaveMask, transferBusy }: { backdrop: Backdrop; setBackdrop: (value: Backdrop) => void; showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: Exclude<Matte, false>) => void; transferBusy: boolean }) {
   const [cutoff, setCutoff] = useState(128);
   const [stencilOpen, setStencilOpen] = useState(false);
   const preview = !showBackdrop ? 'checkerboard' : backdrop === 'mask' && stencilOpen ? 'stencil' : backdrop;
@@ -36,15 +37,16 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
           <select id={fieldId} aria-describedby={`${fieldId}-note`} className="tool-input" value={backdrop} onChange={(event) => {
             const value = event.currentTarget.value;
             setStencilOpen(false);
-            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' ? value : 'checkerboard');
+            setBackdrop(value === 'dark' || value === 'light' || value === 'mask' || value === 'inverse' || value === 'overlay' ? value : 'checkerboard');
           }}>
             <option value="checkerboard">Checkerboard</option>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
+            <option value="overlay">Red overlay on original</option>
             <option value="mask">Grayscale mask</option>
             <option value="inverse">Background mask (inverted)</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'overlay' ? 'Red marks transparent areas of the edited cutout over the original, including existing transparency. Fainter red means partly kept. Switch to Checkerboard to hide it. The overlay is never saved.' : backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
           {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
           {backdrop === 'mask' && <details>
             <summary>Use as a CSS mask</summary>
@@ -88,6 +90,8 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
 }
 
 export function CutoutEditor({ file, mask, width, height, background, strokes, redo, onStroke, onUndo, onRedo, onSaveMask, transferBusy }: Props) {
+  const [backdrop, setBackdrop] = useState<Backdrop>('checkerboard');
+  const overlay = backdrop === 'overlay' && background === 'transparent';
   const [before, setBefore] = useState(false);
   const [mode, setMode] = useState<Stroke['mode']>('erase');
   const [halfStrength, setHalfStrength] = useState(false);
@@ -212,9 +216,19 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     const reuseMask = !draft && last?.base === baseMask && last.strokes === strokes &&
       last.width === output.width && last.height === output.height;
     paintCutout(output, scratch.current, source, baseMask, draft ? [...strokes, draft] : strokes, background, reuseMask);
+    if (overlay) {
+      // Paint behind the edited cutout so opaque pixels stay untouched.
+      const ctx = output.getContext('2d')!;
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+      ctx.fillRect(0, 0, output.width, output.height);
+      ctx.drawImage(source, 0, 0, output.width, output.height);
+      ctx.restore();
+    }
     // Output color changes do not invalidate the mask. Never reuse a pending pointer stroke.
     preparedMask.current = draft ? null : { base: baseMask, strokes, width: output.width, height: output.height };
-  }, [background, baseMask, before, source, strokes]);
+  }, [background, baseMask, before, overlay, source, strokes]);
 
   // Coalesce pointer updates without re-rendering the controls on each move.
   function schedulePaint() {
@@ -271,7 +285,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { finishBrushing(); setPicking(false); setBefore(true); }}>Original</button>
         </div>
       </div>
-      <CutoutPreviewSurface onSaveMask={onSaveMask} transferBusy={transferBusy} showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
+      <CutoutPreviewSurface backdrop={backdrop} setBackdrop={setBackdrop} onSaveMask={onSaveMask} transferBusy={transferBusy} showBackdrop={Boolean(source) && !previewFailed && !before && background === 'transparent'} failed={previewFailed}>
         <canvas
           ref={stage}
           tabIndex={editing ? -1 : undefined}
@@ -368,7 +382,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             onClick={() => { finishBrushing(); setBefore(false); setPicking(!picking); }}>
             {picking ? 'Cancel coordinate pick' : 'Pick coordinates on image'}
           </button>
-          {picking && <p role="status" className="text-sm">Tap the preview to fill in X and Y without editing. Swipe to scroll, or press Escape to cancel.</p>}
+          {picking && <p role="status" className="text-sm">Tap the preview or type a coordinate before applying a brush edit. Swipe to scroll, or press Escape to cancel.</p>}
           <label className="text-sm flex items-center gap-2 my-2">
             <input type="checkbox" disabled={Boolean(lineStart)} checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
             Edit one mask pixel at export size
@@ -376,15 +390,15 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="text-sm">X pixel (0–{width - 1})
               <input className="tool-input" type="text" inputMode="numeric" value={spotX}
-                aria-invalid={px === null} onChange={(event) => setSpotX(event.currentTarget.value)} />
+                aria-invalid={px === null} onChange={(event) => { setPicking(false); setSpotX(event.currentTarget.value); }} />
             </label>
             <label className="text-sm">Y pixel (0–{height - 1})
               <input className="tool-input" type="text" inputMode="numeric" value={spotY}
-                aria-invalid={py === null} onChange={(event) => setSpotY(event.currentTarget.value)} />
+                aria-invalid={py === null} onChange={(event) => { setPicking(false); setSpotY(event.currentTarget.value); }} />
             </label>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" className="tool-btn tool-btn--secondary" disabled={!source || px === null || py === null || Boolean(samePoint)}
+            <button type="button" className="tool-btn tool-btn--secondary" disabled={picking || !source || px === null || py === null || Boolean(samePoint)}
               onClick={() => {
                 if (px === null || py === null || !source || samePoint) return;
                 finishBrushing(); setPicking(false); setBefore(false);
@@ -395,7 +409,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
-            {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (!source || px === null || py === null)}
+            {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {
                 finishBrushing(); setPicking(false);
                 if (lineStart) setLineStart(null);
