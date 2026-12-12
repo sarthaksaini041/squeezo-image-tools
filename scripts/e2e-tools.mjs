@@ -1415,7 +1415,7 @@ async function run() {
     await metaPreview.waitFor({ state: 'visible' });
     const beforeNav = await metaPreview.getAttribute('src');
     assert.ok(await page.evaluate(async url => (await fetch(url)).ok, beforeNav));
-    await page.locator('a.site-brand').click();
+    await page.locator('header a.site-brand').click();
     await page.waitForURL(baseUrl + '/');
     await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeNav);
     await page.goBack();
