@@ -196,7 +196,9 @@ interface ShellProps {
   /** Builds the final, full-resolution output for one source image. */
   render: (source: SourceImage) => HTMLCanvasElement;
   /** Settings panel shown beside the preview. */
-  controls: React.ReactNode;
+  controls: React.ReactNode | ((singleReady: boolean) => React.ReactNode);
+  /** Lock an editing workflow to lossless output until the selection is complete. */
+  pngOnly?: { ready: boolean };
   /** Optional overlay or custom stage; receives the rendered preview. */
   stage?: (preview: HTMLCanvasElement, source: SourceImage) => React.ReactNode;
   /** A value that changes whenever the settings change, to refresh the preview. */
@@ -216,7 +218,7 @@ interface ShellProps {
  * The shared layout for single-step image editors: pick images, adjust settings
  * with a live preview, then download one image or all of them as a ZIP.
  */
-export function ImageEditorShell({ tool, suffix, render, controls, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions, onStartOver }: ShellProps) {
+export function ImageEditorShell({ tool, suffix, render, controls, pngOnly, stage, settingsKey, multiple = true, allowTransparent = true, example, phonePreviewMaxSide, dimensions, onStartOver }: ShellProps) {
   const { images, setImages, add, remove, clear, busy, error, setError } = useSourceImages(tool);
   const workspace = useImageSession();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -249,7 +251,7 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
       sampleFocus.current = null;
     }
   }, [active]);
-  const outFormat: EditorFormat = format ?? (active ? defaultFormatFor(active.format) : 'jpeg');
+  const outFormat: EditorFormat = pngOnly ? 'png' : format ?? (active ? defaultFormatFor(active.format) : 'jpeg');
 
   // Preview on a downscaled copy so sliders stay responsive; downloads use full resolution.
   const previewMaxSide = isNarrowPreview && phonePreviewMaxSide ? phonePreviewMaxSide : PREVIEW_MAX_SIDE;
@@ -280,8 +282,9 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
     return { blob, used, filename: replaceFileExtension(img.name, EDITOR_FORMATS[used].ext, suffix), width: canvas.width, height: canvas.height };
   };
 
+  const blockPng = !!pngOnly && (!pngOnly.ready || busy || images.length !== 1);
   const download = async (all: boolean) => {
-    if (!active) return;
+    if (!active || blockPng || (pngOnly && all)) return;
     setSaving(true);
     setError(null);
     try {
@@ -344,25 +347,25 @@ export function ImageEditorShell({ tool, suffix, render, controls, stage, settin
         </div>
 
         <div className="editor-panel" ref={editorPanel}>
-          {controls}
-          <div className="editor-field">
+          {typeof controls === 'function' ? controls(images.length === 1 && !busy) : controls}
+          {pngOnly ? <p className="editor-hint">Save as PNG · full resolution</p> : <div className="editor-field">
             <label htmlFor={`${tool}-format`}>Save as</label>
             <Select id={`${tool}-format`} value={outFormat} onChange={(e) => setFormat(e.target.value as EditorFormat)}>
               {(Object.keys(EDITOR_FORMATS) as EditorFormat[]).map((f) => (
                 <option key={f} value={f}>{EDITOR_FORMATS[f].label}{f === 'jpeg' && allowTransparent ? ' (white background)' : ''}</option>
               ))}
             </Select>
-          </div>
+          </div>}
           <div className="editor-actions">
-            {active.file && <ContinueEditing source={active.file} disabled={saving || busy || !preview} lossless
+            {!pngOnly && active.file && <ContinueEditing source={active.file} disabled={saving || busy || !preview} lossless
               output={async () => ({
                 blob: (await canvasToBlob(render(active), 'png')).blob,
                 filename: replaceFileExtension(active.name, 'png', suffix),
               })} />}
-            <button type="button" className="tool-btn tool-btn--primary" onClick={() => void download(false)} disabled={saving || !preview} data-testid="editor-download">
+            <button type="button" className="tool-btn tool-btn--primary" onClick={() => void download(false)} disabled={saving || !preview || blockPng} data-testid="editor-download">
               <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download'}
             </button>
-            {images.length > 1 && (
+            {images.length > 1 && !pngOnly && (
               <button type="button" className="tool-btn tool-btn--secondary" onClick={() => void download(true)} disabled={saving}>
                 Download all ({images.length}) as ZIP
               </button>
