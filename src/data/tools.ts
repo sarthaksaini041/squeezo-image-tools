@@ -1091,7 +1091,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     steps: ['Add one or more images.', 'Rotate, flip or straighten until the preview looks right.', 'Download the image, or all of them as a ZIP.'],
     technicalNotes: [
-      'Try it without a file: the sample horizon drops 16 pixels over 160 pixels from left to right. Apply the suggested 5.5° counterclockwise correction. Applying a measurement replaces prior rotations and flips; it does not crop away the corners.',
+      'Try it without a file: the sample horizon drops 16 pixels over 160 pixels from left to right. Apply the suggested 5.5° counterclockwise correction. Applying a measurement replaces prior rotations and flips. By default the canvas expands. Choose Keep original canvas size to clip the rotated image to its original frame without scaling. Uncovered corners still use the corner fill you choose.',
       'The image is drawn upright using its EXIF orientation first, so phone photos are never rotated twice.',
       'Choose PNG or WebP to keep transparent corners after straightening. JPG fills them with white.',
     ],
@@ -1279,14 +1279,14 @@ export const TOOLS: ToolDefinition[] = [
     route: PHOTO_CHECKER_PATH,
     name: 'AI Photo Checker',
     shortName: 'Photo checker',
-    cardSummary: 'Check a selfie like an official reviewer, then fix it in one tap.',
+    cardSummary: 'Check a photo for blur, lighting and framing before you submit.',
     category: 'documents',
     seoTitle: 'AI Photo Checker for Passport, Exam & Form Photos | Squeezo',
     seoDescription:
-      'Check your photo against Indian passport, OCI, US, UK and Schengen rules or your own notice. Finds head size, eye line, tilt, background, blur and light, then fixes the crop, size and KB in one tap. Runs in your browser.',
-    h1: 'Check your photo before the portal rejects it',
+      'Check your photo against Indian passport, OCI, US, UK and Schengen rules or your own notice. Flags blur and lighting problems and helps adjust crop, dimensions and file size. Runs in your browser.',
+    h1: 'Check your photo before you submit it',
     intro:
-      'Add a selfie, choose the form, and the checker reviews it the way an official reviewer would. Then fix the crop, size and file size in one tap.',
+      'Add a photo and choose the form to check for common issues. You can adjust cropping and size here, but blur, glare and shadows need a retake. Only the portal or office can approve the photo.',
     keywords: [
       'passport photo checker', 'photo checker online', 'check passport photo', 'passport photo size checker',
       'exam photo checker', 'photo rejected passport seva', 'photo background white check', 'head size passport photo',

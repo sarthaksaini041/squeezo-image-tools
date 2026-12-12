@@ -16,7 +16,7 @@
     "prebuild": "node scripts/copy-background-runtime.mjs && node scripts/copy-pdf-runtime.mjs",
     "test:kit": "tsx scripts/test-kit.mjs",
     "postbuild": "node scripts/build-offline.mjs",
-    "test:unit": "tsx scripts/test-engine.mjs && tsx scripts/test-base64-image.mjs && tsx scripts/test-kit.mjs && tsx scripts/test-notice-parser.mjs && tsx scripts/test-favicon-install.mjs && tsx scripts/test-converter.mjs && tsx scripts/test-image-session.mjs && tsx scripts/test-pdf-organizer.mjs",
+    "test:unit": "tsx scripts/test-tool-directory.mjs && tsx scripts/test-engine.mjs && tsx scripts/test-base64-image.mjs && tsx scripts/test-kit.mjs && tsx scripts/test-notice-parser.mjs && tsx scripts/test-favicon-install.mjs && tsx scripts/test-converter.mjs && tsx scripts/test-image-session.mjs && tsx scripts/test-pdf-organizer.mjs",
     "audit:pages": "node scripts/audit-pages.mjs",
     "test:workflows": "node scripts/e2e-discovery.mjs && node scripts/e2e-image-session.mjs && node scripts/e2e-converter.mjs && node scripts/e2e-forms.mjs && node scripts/e2e-pdf-organizer.mjs && node scripts/e2e-editors.mjs"
   },

@@ -70,6 +70,9 @@ export function ImageResizer() {
     }
   };
 
+  const matchesPreset = (pw: number, ph: number) =>
+    resizeMode === 'pixels' && fitMode === 'cover' && width === pw && height === ph;
+
   const applyPreset = (pw: number, ph: number) => {
     setResizeMode('pixels');
     setFitMode('cover');
@@ -278,8 +281,8 @@ export function ImageResizer() {
                 key={p.label}
                 type="button"
                 onClick={() => applyPreset(p.width, p.height)}
-                className={`tool-chip text-xs ${resizeMode === 'pixels' && width === p.width && height === p.height ? 'is-active' : ''}`}
-                aria-pressed={resizeMode === 'pixels' && width === p.width && height === p.height}
+                aria-pressed={matchesPreset(p.width, p.height)}
+                className={`tool-chip text-xs ${matchesPreset(p.width, p.height) ? 'is-active' : ''}`}
                 data-testid={`preset-dim-${p.width}x${p.height}`}
               >
                 {p.label}
@@ -468,7 +471,7 @@ export function ImageResizer() {
         </p>
       )}
 
-      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setPlannedAspect(w / h); }} />}
+      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setPlannedAspect(w / h); }} />}
 
       {invalidTarget && <p role="status" id="resize-dimension-error" className="text-sm">{invalidSize ? 'Enter whole pixel dimensions from 1 to 16,384 before adding or resizing images.' : 'The output would exceed 50 megapixels. Choose a smaller target before adding or resizing images.'}</p>}
       <BatchQueue

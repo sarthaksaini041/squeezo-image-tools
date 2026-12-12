@@ -34,7 +34,16 @@ export function indexTool(tool: SearchTool) {
 }
 
 export function searchTools(index: ReturnType<typeof indexTool>[], query: string) {
+  const text = query.trim().toLowerCase().replace(/jpeg/g, 'jpg').replace(/\s+/g, ' ');
+  if (/\d[.,]\d/.test(text) && /kb\b/.test(text)) return [];
+  const pair = /^(?:convert )?(heic|png|jpg|webp) to (png|jpg|webp)$/.exec(text);
+  const direct = pair && index.find(({tool}) => tool.slug === pair[1] + '-to-' + pair[2]);
+  if (direct) return [direct.tool];
   const tokens = terms(query);
+  if (tokens.includes('heic') && tokens.includes('jpg') && /iphone/.test(text))
+    return index.filter(({tool}) => tool.slug === 'heic-to-jpg').map(row => row.tool);
+  if (/^make (?:a )?passport photo$/.test(text))
+    return index.filter(({tool}) => tool.slug === 'passport-photo-maker').map(row => row.tool);
   const size = tokens.some(t => /^\d+(kb|mb)$/.test(t));
   const specific = tokens.filter(t => !['image','photo','file','create'].includes(t));
   const keys = specific.length ? specific : tokens;

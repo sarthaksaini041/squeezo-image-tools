@@ -39,6 +39,11 @@ mask-size: 100% 100%;
 mask-repeat: no-repeat;`}</code></pre>
         <p className="mt-3">Replace the filename with your mask’s URL. In <a className="link" href="https://www.w3.org/TR/css-masking-1/#the-mask-mode">luminance mode</a>, black hides the image, white shows it, and gray reveals it partially. If you only need the finished cutout, use the transparent PNG directly without a CSS mask.</p>
       </details>
+      <details className="tool-seo-section mt-6" id="glass-background">
+        <summary>Why can I still see the old background through glass?</summary>
+        <p className="mt-3">This tool removes the area around a subject. Clear glass can bend light from things behind it, so parts of that scene may still be visible inside the cutout. A transparent PNG can let a new background show through, but it cannot bend the new background like real glass.</p>
+        <p className="mt-3">Before exporting a product photo, preview the cutout on both Dark and Light. If you can still see an old pattern inside the glass, try a new photo against a plain backdrop close to the final background color. Use a solid-color export for that background instead of relying on the cutout to work on every backdrop.</p>
+      </details>
       <details className="tool-seo-section mt-6">
         <summary>How to save a cutout as a JPG with a white background</summary>
         <p className="mt-3">Choose White under the cutout, then select JPG in Download format and choose Download image. For another solid color, use Custom background color instead. JPG cannot store transparent pixels, so its option stays unavailable while Transparent is selected.</p>
