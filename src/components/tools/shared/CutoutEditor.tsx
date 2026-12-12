@@ -267,9 +267,11 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
 
   return (
     <div className="cutout-editor" onKeyDown={(event) => {
+      // Brush and pick modes promise Escape even when Tab has moved focus to X or Y.
+      const coordinateField = event.target instanceof HTMLInputElement && event.target.hasAttribute('data-cutout-coordinate');
       if (!(editing || picking) || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        (event.target instanceof Element && event.target.closest('input:not([type="range"]):not([type="checkbox"]), select, textarea, [contenteditable="true"]'))) return;
+        (!coordinateField && event.target instanceof Element && event.target.closest('input:not([type="range"]):not([type="checkbox"]), select, textarea, [contenteditable="true"]'))) return;
       event.preventDefault();
       event.stopPropagation();
       if (picking) { setPicking(false); pickButton.current?.focus({ preventScroll: true }); return; }
@@ -389,11 +391,11 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           </label>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="text-sm">X pixel (0–{width - 1})
-              <input className="tool-input" type="text" inputMode="numeric" value={spotX}
+              <input className="tool-input" type="text" inputMode="numeric" data-cutout-coordinate="" value={spotX}
                 aria-invalid={px === null} onChange={(event) => { setPicking(false); setSpotX(event.currentTarget.value); }} />
             </label>
             <label className="text-sm">Y pixel (0–{height - 1})
-              <input className="tool-input" type="text" inputMode="numeric" value={spotY}
+              <input className="tool-input" type="text" inputMode="numeric" data-cutout-coordinate="" value={spotY}
                 aria-invalid={py === null} onChange={(event) => { setPicking(false); setSpotY(event.currentTarget.value); }} />
             </label>
           </div>
