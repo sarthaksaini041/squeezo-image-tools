@@ -58,6 +58,7 @@ export function BackgroundRemover() {
   const [format, setFormat] = useState<ExportFormat>('png');
   const [hqSupported, setHqSupported] = useState(false);
   const [quality, setQuality] = useState<Quality>('standard');
+  // Transfer actions stay focusable while busy; this synchronous lock rejects repeat activations.
   const transferRef = useRef(false);
   const sampleRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -459,23 +460,23 @@ export function BackgroundRemover() {
               <details>
                 <summary>Trim transparent margins</summary>
                 <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and both masks keep the full export frame.</p>
-                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying}
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
                   onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
               </details>
             )}
             <div className="cutout-downloads">
-              <button type="button" className="tool-btn tool-btn--primary" disabled={saving || copying}
+              <button type="button" className="tool-btn tool-btn--primary" aria-disabled={saving || copying}
                 onClick={() => void save([activeImage], false)}>
                 <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download image'}
               </button>
               {canCopy && (
-                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying}
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
                   onClick={() => void copyPng(activeImage)}>
                   <Copy size={16} aria-hidden="true" /> {copying ? 'Copying…' : 'Copy PNG'}
                 </button>
               )}
               {readyImages.length > 1 && (
-                <button type="button" className="tool-btn tool-btn--secondary" disabled={saving || copying || running}
+                <button type="button" className="tool-btn tool-btn--secondary" disabled={running} aria-disabled={saving || copying || running}
                   onClick={() => void save(readyImages, true)}>
                   <Archive size={16} aria-hidden="true" /> Download ZIP
                 </button>

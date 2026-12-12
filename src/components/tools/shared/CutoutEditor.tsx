@@ -24,8 +24,10 @@ type Props = {
 function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, transferBusy }: { showBackdrop: boolean; failed: boolean; children: ReactNode; onSaveMask: (variant: true | 'inverse' | { cutoff: number }) => void; transferBusy: boolean }) {
   const [backdrop, setBackdrop] = useState<'checkerboard' | 'dark' | 'light' | 'mask' | 'inverse'>('checkerboard');
   const [cutoff, setCutoff] = useState(128);
-  const preview = showBackdrop ? backdrop : 'checkerboard';
+  const [stencilOpen, setStencilOpen] = useState(false);
+  const preview = !showBackdrop ? 'checkerboard' : backdrop === 'mask' && stencilOpen ? 'stencil' : backdrop;
   const fieldId = useId();
+  const stencilId = 'cutout-stencil-' + fieldId.replace(/[^a-zA-Z0-9_-]/g, '');
   return (
     <div className="cutout-preview-surface">
       {showBackdrop && (
@@ -41,21 +43,35 @@ function CutoutPreviewSurface({ showBackdrop, failed, children, onSaveMask, tran
             <option value="mask">Grayscale mask</option>
             <option value="inverse">Background mask (inverted)</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
-          {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
-          {backdrop === 'mask' && <details>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
+          {backdrop === 'mask' && <details open={stencilOpen} onToggle={(event) => setStencilOpen(event.currentTarget.open)}>
             <summary>Export a black-and-white stencil</summary>
-            <p className="my-2 text-sm">Use a hard silhouette instead of gray edges. At or above the cutoff, pixels are white; the rest are black. A higher cutoff can remove fine hairs. The preview stays grayscale.</p>
+            <p className="my-2 text-sm">Use a hard silhouette instead of gray edges. At or above the cutoff, pixels are white; the rest are black. A higher cutoff can remove fine hairs. Adjust the cutoff to inspect the silhouette before downloading. The preview is scaled to fit; the PNG uses the full export size.</p>
             <label htmlFor={`${fieldId}-cutoff`}>Opacity cutoff: {cutoff} / 255</label>
             <input id={`${fieldId}-cutoff`} type="range" min={1} max={255} step={1} value={cutoff}
               onChange={(event) => setCutoff(Number(event.currentTarget.value))} />
-            <button type="button" className="tool-btn tool-btn--secondary" disabled={transferBusy}
+            <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
               onClick={() => onSaveMask({ cutoff })}>Download stencil PNG</button>
           </details>}
         </div>
       )}
-      <div className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
-        style={failed ? { display: 'none' } : preview === 'mask' ? { background: '#000' } : preview === 'inverse' ? { background: '#fff' } : undefined}>
+      <div id={`${stencilId}-stage`} className={`cutout-stage cutout-stage--${preview}${preview === 'checkerboard' ? ' tool-checkerboard' : ''}`} hidden={failed}
+        style={failed ? { display: 'none' } : preview === 'mask' || preview === 'stencil' ? { background: '#000' } : preview === 'inverse' ? { background: '#fff' } : undefined}>
+        {preview === 'stencil' && <>
+          <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: 'absolute', pointerEvents: 'none' }}>
+            <defs><filter id={stencilId} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+              <feComponentTransfer>
+                <feFuncR type="linear" slope="0" intercept="1" />
+                <feFuncG type="linear" slope="0" intercept="1" />
+                <feFuncB type="linear" slope="0" intercept="1" />
+                {/* Clamp 255 × (alpha byte / 255) + 1 − cutoff to [0, 1]. */}
+                <feFuncA type="linear" slope="255" intercept={1 - cutoff} />
+              </feComponentTransfer>
+            </filter></defs>
+          </svg>
+          <style>{`#${stencilId}-stage canvas { filter: url("#${stencilId}"); }`}</style>
+        </>}
         {preview === 'mask' && <style>{'.cutout-stage--mask canvas { filter: brightness(0) invert(1); }'}</style>}
         {preview === 'inverse' && <style>{'.cutout-stage--inverse canvas { filter: brightness(0); }'}</style>}
         {children}
