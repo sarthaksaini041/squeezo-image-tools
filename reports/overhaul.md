@@ -16,7 +16,7 @@ Local production export, December 12, 2026. The baseline is commit 547b2c0. No l
 
 The Chromium suite passed 29 route checks across five widths, background metadata and sitemap assertions, and 19 interactive workflows without console errors. A second suite exercised 11 editor, PDF and form cases. Focused browser tests covered the converter, PDF organizer, application ZIP, notice handoff, session history and discovery. Offline testing included a real JPG-to-WebP download and removal of the cache. The full suites ran before the last directory rendering optimization. The focused workflow suites and page checks ran again afterward. All 42 non-error pages have canonical URLs matching the sitemap. All 42 distinct internal paths resolve and 38 JSON-LD scripts parse successfully.
 
-All eight unit scripts passed, including 78 notice cases. TypeScript and the production build passed. Webpack warned about a dynamic require in the existing face-api dependency.
+All eight original overhaul unit scripts passed, including 78 notice cases. After integrating main through 00725e6, all nine unit scripts passed, including the new directional search and print-planning checks. TypeScript and the production build passed. Webpack warned about a dynamic require in the existing face-api dependency.
 
 The viewport sweep grew from 41 to 43 HTML index pages including the 404 page. At 320, 360, 375, 390, 430, 768, 1024, 1440 and 1920 CSS pixels, no page showed horizontal document overflow. Each had one H1, no uncaught browser errors and no initial ONNX or WASM requests. These checks do not detect every visual overlap.
 
