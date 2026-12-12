@@ -5,7 +5,6 @@ import { Select, Checkbox } from '@/components/ui';
 
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  decodeImageBlob,
   replaceFileExtension,
   runBatchWithConcurrency,
   runImageTask,
@@ -41,12 +40,17 @@ export function ImageResizer() {
   const [preventUpscale, setPreventUpscale] = useState<boolean>(true);
   const [outputFormat, setOutputFormat] = useState<'original' | OutputFormat>('original');
   const [quality, setQuality] = useState<number>(90);
-  const [baseAspect, setBaseAspect] = useState<number>(1);
+  const [plannedAspect, setPlannedAspect] = useState<number>();
   const [items, setItems] = useState<BatchItemResult[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  // The resize worker has already decoded the source and applied its orientation.
+  // Reuse those dimensions, including when the first image in a batch is removed.
+  const reference = items.find(item => item.originalWidth && item.originalHeight);
+  const baseAspect = plannedAspect ?? (reference?.originalWidth && reference.originalHeight
+    ? reference.originalWidth / reference.originalHeight : 1);
   const validEdge = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_DIMENSION;
   const invalidSize = resizeMode === 'pixels' && (!validEdge(width) || !validEdge(height));
   // Contain or preventing enlargement can legitimately produce a much smaller output.
@@ -144,9 +148,9 @@ export function ImageResizer() {
           trackEvent({ name: 'process_success', tool: 'image-resizer', format: outFmt, durationMs: Math.round(performance.now() - start) });
           const upscaledBlocked =
             cfg.noUpscale &&
-            cfg.mode === 'pixels' &&
-            (cfg.w > res.originalWidth || cfg.h > res.originalHeight) &&
-            (res.width < cfg.w || res.height < cfg.h);
+            (cfg.mode === 'percent' ? cfg.pct > 100 :
+              (cfg.w > res.originalWidth || cfg.h > res.originalHeight) &&
+              (res.width < cfg.w || res.height < cfg.h));
           return { ...res, outFmt, upscaledBlocked };
         },
         {
@@ -192,17 +196,9 @@ export function ImageResizer() {
     []
   );
 
-  const handleFilesAccepted = async (files: File[]) => {
+  const handleFilesAccepted = (files: File[]) => {
     trackEvent({ name: 'files_added', tool: 'image-resizer', count: files.length });
-    if (files[0] && items.length === 0) {
-      try {
-        const d = await decodeImageBlob(files[0]);
-        setBaseAspect(d.width / d.height);
-        d.bitmap.close();
-      } catch {
-        // Ignore preview aspect detection errors
-      }
-    }
+    if (!items.length) setPlannedAspect(undefined);
     const created: BatchItemResult[] = files.map((file, i) => ({
       id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
       originalFile: file,
@@ -242,9 +238,26 @@ export function ImageResizer() {
 
   return (
     <div className="space-y-6">
+      <DropZone
+        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
+        multiple
+        allowedFormats={['jpeg', 'png', 'webp', 'gif', 'bmp']}
+        formatHint="JPG, PNG, WebP, GIF, BMP"
+        disabled={isProcessing || invalidTarget}
+        onFilesAccepted={handleFilesAccepted}
+      />
+      <p className="text-sm">
+        {invalidTarget ? 'Check the dimensions below before adding images.' : <>
+          Images resize automatically {resizeMode === 'percent' ? `to ${percent}%` : `using ${width} × ${height} px (${fitMode})`}.
+          {' '}You can adjust the settings and resize again.
+          {resizeMode === 'percent' && percent > 100 && preventUpscale &&
+            ' To enlarge images, turn off “Prevent accidental enlargement”.'}
+        </>}
+      </p>
+
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setResizeMode('pixels')}
@@ -383,7 +396,7 @@ export function ImageResizer() {
           <div className="flex flex-wrap items-center gap-5 text-sm">
             {resizeMode === 'pixels' && (
               <>
-                <div className="flex items-center gap-1.5" role="group" aria-label="Fit mode">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Fit mode" aria-describedby="fit-mode-description">
                   <button
                     type="button"
                     onClick={() => {
@@ -450,18 +463,17 @@ export function ImageResizer() {
         </div>
       </div>
 
-      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setBaseAspect(w / h); }} />}
+      {resizeMode === 'pixels' && (
+        <p id="fit-mode-description" className="text-sm">
+          {fitMode === 'contain' ? 'Contain keeps the whole image inside the selected dimensions. One side may be shorter.'
+            : fitMode === 'cover' ? 'Cover fills the frame and crops the edges when the proportions differ.'
+              : 'Stretch fills the frame without cropping. Objects may look wider or taller.'}
+        </p>
+      )}
+
+      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setPlannedAspect(w / h); }} />}
 
       {invalidTarget && <p role="status" id="resize-dimension-error" className="text-sm">{invalidSize ? 'Enter whole pixel dimensions from 1 to 16,384 before adding or resizing images.' : 'The output would exceed 50 megapixels. Choose a smaller target before adding or resizing images.'}</p>}
-      <DropZone
-        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
-        multiple
-        allowedFormats={['jpeg', 'png', 'webp', 'gif', 'bmp']}
-        formatHint="JPG, PNG, WebP, GIF, BMP"
-        disabled={isProcessing || invalidTarget}
-        onFilesAccepted={(files) => void handleFilesAccepted(files)}
-      />
-
       <BatchQueue
         toolSlug="image-resizer"
         items={items}

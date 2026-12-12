@@ -2,3 +2,4 @@ export { Button, getButtonClassName, type ButtonProps, type ButtonSize, type But
 export { ToolCard } from './ToolCard';
 export { Select } from './Select';
 export { Checkbox } from './Checkbox';
+export { ToolSettings } from './ToolSettings';

@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { replaceFileExtension, runImageTask, type DetectedFormat } from '@/lib/image-engine';
+import { ToolSettings } from '@/components/ui/ToolSettings';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 import { CompareSlider } from './shared/CompareSlider';
@@ -15,8 +16,8 @@ const BG_SWATCHES = [
 type Conversion = 'png-to-jpg' | 'jpg-to-png';
 
 const CONFIG: Record<Conversion, { from: DetectedFormat; accept: string; hint: string; fromLabel: string; toLabel: string; ext: string }> = {
-  'png-to-jpg': { from: 'png', accept: 'image/png,.png', hint: 'PNG files, up to 100 MB each', fromLabel: 'PNG', toLabel: 'JPG', ext: 'jpg' },
-  'jpg-to-png': { from: 'jpeg', accept: 'image/jpeg,.jpg,.jpeg', hint: 'JPG or JPEG files, up to 100 MB each', fromLabel: 'JPG', toLabel: 'PNG', ext: 'png' },
+  'png-to-jpg': { from: 'png', accept: 'image/png,.png', hint: 'PNG files', fromLabel: 'PNG', toLabel: 'JPG', ext: 'jpg' },
+  'jpg-to-png': { from: 'jpeg', accept: 'image/jpeg,.jpg,.jpeg', hint: 'JPG or JPEG files', fromLabel: 'JPG', toLabel: 'PNG', ext: 'png' },
 };
 
 interface TaskResult { blob: Blob; width: number; height: number; hasAlpha: boolean }
@@ -45,36 +46,6 @@ export function FormatConverter({ conversion }: { conversion: Conversion }) {
 
   return (
     <div className="space-y-6">
-      {toJpg && (
-        <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-2 gap-5 items-end">
-          <fieldset className="space-y-2 min-w-0">
-            <legend className="text-sm font-medium mb-2">Background for transparent areas</legend>
-            <div className="flex flex-wrap items-center gap-2">
-              {BG_SWATCHES.map((s) => (
-                <button key={s.hex} type="button" onClick={() => setBgColor(s.hex)} aria-pressed={bgColor === s.hex}
-                  className={`tool-chip ${bgColor === s.hex ? 'is-active' : ''}`}>
-                  <span aria-hidden="true" className="w-3.5 h-3.5 rounded-full border border-black/25" style={{ background: s.hex }} />
-                  {s.label}
-                </button>
-              ))}
-              <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--muted)' }}>
-                Custom
-                <input type="color" value={bgColor} onChange={(e) => setBgColor(e.target.value)}
-                  aria-label="Custom background color" className="w-10 h-9 rounded border border-black/20 bg-white cursor-pointer" />
-              </label>
-            </div>
-          </fieldset>
-          <div className="space-y-2 min-w-0">
-            <div className="flex justify-between text-sm">
-              <label htmlFor={`${conversion}-q`} className="font-medium">JPG quality</label>
-              <span className="font-mono">{quality}%</span>
-            </div>
-            <input id={`${conversion}-q`} type="range" min={50} max={100} value={quality}
-              onChange={(e) => setQuality(Number(e.target.value))} className="w-full" />
-          </div>
-        </div>
-      )}
-
       <DropZone
         accept={cfg.accept}
         multiple
@@ -83,6 +54,38 @@ export function FormatConverter({ conversion }: { conversion: Conversion }) {
         disabled={batch.isProcessing}
         onFilesAccepted={batch.addFiles}
       />
+
+      {toJpg && (
+        <ToolSettings title="JPG settings" value={`${quality}% quality · Fill transparency with ${BG_SWATCHES.find(s => s.hex === bgColor)?.label.toLowerCase() ?? bgColor}`}>
+          <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-2 gap-5 items-end">
+            <fieldset className="space-y-2 min-w-0">
+              <legend className="text-sm font-medium mb-2">Background for transparent areas</legend>
+              <div className="flex flex-wrap items-center gap-2">
+                {BG_SWATCHES.map((s) => (
+                  <button key={s.hex} type="button" onClick={() => setBgColor(s.hex)} aria-pressed={bgColor === s.hex}
+                    className={`tool-chip ${bgColor === s.hex ? 'is-active' : ''}`}>
+                    <span aria-hidden="true" className="w-3.5 h-3.5 rounded-full border border-black/25" style={{ background: s.hex }} />
+                    {s.label}
+                  </button>
+                ))}
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--muted)' }}>
+                  Custom
+                  <input type="color" value={bgColor} onChange={(e) => setBgColor(e.target.value)}
+                    aria-label="Custom background color" className="w-10 h-9 rounded border border-black/20 bg-white cursor-pointer" />
+                </label>
+              </div>
+            </fieldset>
+            <div className="space-y-2 min-w-0">
+              <div className="flex justify-between text-sm">
+                <label htmlFor={`${conversion}-q`} className="font-medium">JPG quality</label>
+                <span className="font-mono">{quality}%</span>
+              </div>
+              <input id={`${conversion}-q`} type="range" min={50} max={100} value={quality}
+                onChange={(e) => setQuality(Number(e.target.value))} className="w-full" />
+            </div>
+          </div>
+        </ToolSettings>
+      )}
 
       <BatchQueue
         toolSlug={conversion}

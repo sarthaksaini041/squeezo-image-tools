@@ -62,6 +62,7 @@ export async function executeImageTask(payload: WorkerTaskPayload) {
         throw new Error('HEIC decoded dimensions exceed this tool’s limit.');
       }
       const imgData = bitmapToImageData(bitmap, '#ffffff');
+      bitmap.close();
       const { blob, encoder } = await encodeJpegRgba(imgData.data, w, h, {
         quality: payload.quality,
         progressive: true,
@@ -95,6 +96,7 @@ export async function executeImageTask(payload: WorkerTaskPayload) {
     if (payload.type === 'compress-lossy') {
       const bg = payload.format === 'jpeg' ? payload.backgroundColor || '#ffffff' : undefined;
       const imgData = bitmapToImageData(bitmap, bg);
+      bitmap.close();
       if (payload.format === 'webp') {
         const { blob, encoder } = await encodeWebpRgba(imgData.data, width, height, {
           quality: payload.quality,

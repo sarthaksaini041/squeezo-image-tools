@@ -12,6 +12,7 @@ import {
 } from '@/lib/image-engine';
 import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
+import { ToolSettings } from '@/components/ui/ToolSettings';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 import { CompareSlider } from './shared/CompareSlider';
@@ -111,48 +112,6 @@ export function JpgToWebp() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-        <div className="md:col-span-6 space-y-2">
-          <div className="flex justify-between text-sm">
-            <label htmlFor="jpg2webp-q" style={{ color: 'var(--ink)' }}>
-              WebP quality
-            </label>
-            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
-              {quality}%
-            </span>
-          </div>
-          <input
-            id="jpg2webp-q"
-            type="range"
-            min={30}
-            max={100}
-            value={quality}
-            onChange={(e) => setQuality(Number(e.target.value))}
-            className="w-full"
-          />
-        </div>
-        <div className="md:col-span-3">
-          <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--ink)' }}>
-            <Checkbox
-              checked={sharpYuv}
-              onChange={(e) => setSharpYuv(e.target.checked)}
-              className="mt-0.5 rounded border-black/30 text-[var(--ink)] focus:ring-[var(--focus)]"
-            />
-            <span>
-              <strong className="block font-medium">Sharp chroma (text &amp; UI)</strong>
-              <span style={{ color: 'var(--muted)' }}>Crisper colored edges &amp; small text</span>
-            </span>
-          </label>
-        </div>
-        <div className="md:col-span-3">
-          {items.length > 0 && (
-            <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary w-full">
-              {isProcessing ? 'Converting...' : 'Re-convert all'}
-            </button>
-          )}
-        </div>
-      </div>
-
       <DropZone
         accept="image/jpeg,.jpg,.jpeg"
         multiple
@@ -161,6 +120,50 @@ export function JpgToWebp() {
         disabled={isProcessing}
         onFilesAccepted={handleFilesAccepted}
       />
+
+      <ToolSettings title="WebP settings" value={quality + '% quality' + (sharpYuv ? ' · Sharp edges' : '')}>
+        <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div className="md:col-span-6 space-y-2">
+            <div className="flex justify-between text-sm">
+              <label htmlFor="jpg2webp-q" style={{ color: 'var(--ink)' }}>
+                WebP quality
+              </label>
+              <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
+                {quality}%
+              </span>
+            </div>
+            <input
+              id="jpg2webp-q"
+              type="range"
+              min={30}
+              max={100}
+              value={quality}
+              onChange={(e) => setQuality(Number(e.target.value))}
+              className="w-full"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--ink)' }}>
+              <Checkbox
+                checked={sharpYuv}
+                onChange={(e) => setSharpYuv(e.target.checked)}
+                className="mt-0.5 rounded border-black/30 text-[var(--ink)] focus:ring-[var(--focus)]"
+              />
+              <span>
+                <strong className="block font-medium">Sharp chroma (text &amp; UI)</strong>
+                <span style={{ color: 'var(--muted)' }}>Crisper colored edges &amp; small text</span>
+              </span>
+            </label>
+          </div>
+          <div className="md:col-span-3">
+            {items.length > 0 && (
+              <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary w-full">
+                {isProcessing ? 'Converting...' : 'Re-convert all'}
+              </button>
+            )}
+          </div>
+        </div>
+      </ToolSettings>
 
       <BatchQueue
         toolSlug="jpg-to-webp"

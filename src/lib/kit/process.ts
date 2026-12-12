@@ -2,7 +2,7 @@ import { compressRgbaToExactKb } from '../image-engine/compress-to-kb';
 import { encodeJpegRgba } from '../image-engine/codecs';
 import { processSignatureCropToRgba } from '../image-engine/signature-process';
 import { analyzeCanvas, type PhotoAnalysis } from '../photo-check/analyze';
-import { encodeForTarget, renderCrop, replaceBackground } from '../photo-check/fix';
+import { blobToCanvas, encodeForTarget, renderCrop, replaceBackground } from '../photo-check/fix';
 import { planCrop, type CropAdjust } from '../photo-check/geometry';
 import { impossibleByteRange, kbRangeBytes, type PhotoTarget } from '../photo-check/target';
 import type { CheckResult } from '../photo-check/checks';
@@ -29,7 +29,7 @@ function photoProblems(checks: CheckResult[], reached: boolean, target: PhotoTar
   const out: string[] = [];
   for (const c of checks) {
     if (c.status !== 'fail' && c.status !== 'warn') continue;
-    if (c.id === 'size' || c.id === 'file' || c.id === 'headSize' || c.id === 'eyeLine' || c.id === 'tilt' || c.id === 'centred') continue;
+    if (c.id === 'file' || (target.genericFaceRules && (c.id === 'headSize' || c.id === 'eyeLine'))) continue;
     out.push(c.id === 'face' ? `${c.detail}` : c.id === 'background' ? 'The background is not plain. Tap "Make background plain" to fix it.' : c.detail);
   }
   if (!reached) {
@@ -76,6 +76,7 @@ function coverCrop(src: HTMLCanvasElement, target: PhotoTarget): HTMLCanvasEleme
 
 export interface PhotoRender extends SlotOutput {
   canvas: HTMLCanvasElement;
+  analysis: PhotoAnalysis;
   /** Checks run again on the finished photo. */
   checks: CheckResult[];
   filled: boolean;
@@ -104,12 +105,13 @@ export async function renderPhoto(session: PhotoSession, target: PhotoTarget, op
     canvas = coverCrop(source, target);
   }
   const encoded = await encodeForTarget(canvas, target);
-  const after = await analyzeCanvas(canvas, target, { bytes: encoded.bytes, format: 'jpeg' }, options.onStatus);
+  const finished = await blobToCanvas(encoded.blob);
+  const after = await analyzeCanvas(finished, target, { bytes: encoded.bytes, format: 'jpeg' }, options.onStatus);
   const problems = photoProblems(after.checks, encoded.reachedTarget, target);
   if (filled) problems.push('The photo was too tight to fit the head size, so the edges were filled with the background colour. Use a photo with more space around your head.');
   return {
     blob: encoded.blob, bytes: encoded.bytes, width: canvas.width, height: canvas.height,
-    ok: problems.length === 0, problems, canvas, checks: after.checks, filled,
+    ok: problems.length === 0, problems, canvas: finished, analysis: after, checks: after.checks, filled,
   };
 }
 
@@ -186,7 +188,7 @@ export async function renderInk(
   let blob: Blob;
   let reached = true;
   if (range.minBytes === undefined && range.maxBytes === undefined) {
-    blob = (await encodeJpegRgba(rgba, size.width, size.height, { quality: 90, progressive: true, dpi: 200 })).blob;
+    blob = (await encodeJpegRgba(rgba, size.width, size.height, { quality: 90, progressive: true, dpi: rule?.dpi ?? 200 })).blob;
   } else {
     const result = await compressRgbaToExactKb(rgba, size.width, size.height, {
       targetMaxBytes: Math.max(1024, range.maxBytes ?? 20 * 1024 * 1024),
@@ -196,7 +198,7 @@ export async function renderInk(
       allowAggressiveCompression: true,
       backgroundColor: '#ffffff',
       flattenTransparencyToJpeg: true,
-      dpi: 200,
+      dpi: rule?.dpi ?? 200,
     });
     blob = result.blob;
     reached = result.targetReached && (range.minBytes === undefined || blob.size >= range.minBytes) && (range.maxBytes === undefined || blob.size <= range.maxBytes);
@@ -235,7 +237,9 @@ export async function processDocument(
   const problems: string[] = [];
   const reached = result.reachedTarget && (range.minBytes === undefined || result.bytes >= range.minBytes) && (range.maxBytes === undefined || result.bytes <= range.maxBytes);
   if (!reached) {
-    problems.push(result.mode === 'lossless'
+    problems.push(range.minBytes !== undefined && result.bytes < range.minBytes
+      ? `This PDF has ${result.bytes} bytes. The minimum is ${range.minBytes} bytes. Use a higher-resolution scan.`
+      : result.mode === 'lossless'
       ? `This PDF is ${kbText(result.bytes)}, which is more than the limit. Compress it with a PDF compressor or upload a smaller scan.`
       : 'It could not be made small enough. Use a smaller or simpler scan.');
   }

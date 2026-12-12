@@ -1,5 +1,7 @@
 'use client';
 
+import { useImageSession } from './SessionWorkspace';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Plus, AlertCircle, X } from 'lucide-react';
 import { validateImageFile, MAX_FILE_BYTES } from '@/lib/image-engine/magic-bytes';
@@ -82,6 +84,14 @@ export function DropZone({
     [allowedFormats, maxFiles, multiple]
   );
 
+  const workspace = useImageSession();
+  useEffect(() => {
+    if (workspace?.session && !unavailable) {
+      const incoming = workspace.claim();
+      if (incoming) void handleFileList([incoming]);
+    }
+  }, [workspace, unavailable, handleFileList]);
+
   const onDrop = useCallback(
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -146,7 +156,7 @@ export function DropZone({
               {isValidating ? 'Checking files…' : multiple ? 'Choose images' : 'Choose an image'}
             </button>
             <p className="tool-dropzone__hint">
-              <span className="tool-dropzone__drag-hint">or drop here · </span>
+              <span className="tool-dropzone__drag-hint">or drop or paste here · </span>
               {formatHint} · {sizeHint}
             </p>
           </div>

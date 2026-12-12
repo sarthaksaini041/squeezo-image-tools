@@ -108,24 +108,35 @@ export function PngCompressor() {
 
   return (
     <div className="space-y-6">
+      <DropZone
+        accept="image/png,.png"
+        multiple
+        allowedFormats={['png']}
+        formatHint="PNG files (transparent or opaque)"
+        disabled={isProcessing}
+        onFilesAccepted={handleFilesAccepted}
+      />
+
       <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-5 space-y-2">
           <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
-            PNG optimization mode
+            PNG compression
           </span>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setMode('lossy')}
               className={`tool-chip ${mode === 'lossy' ? 'is-active' : ''}`}
+              aria-pressed={mode === 'lossy'}
               data-testid="png-mode-lossy"
             >
-              Palette Quantized
+              Reduce colors (lossy)
             </button>
             <button
               type="button"
               onClick={() => setMode('lossless')}
               className={`tool-chip ${mode === 'lossless' ? 'is-active' : ''}`}
+              aria-pressed={mode === 'lossless'}
               data-testid="png-mode-lossless"
             >
               Strict Lossless
@@ -136,7 +147,7 @@ export function PngCompressor() {
         <div className="md:col-span-4 space-y-2">
           <div className="flex justify-between text-sm">
             <label htmlFor="png-colors-slider" style={{ color: 'var(--ink)' }}>
-              {mode === 'lossy' ? 'Palette colors (with alpha)' : 'Bit-exact RGBA'}
+              {mode === 'lossy' ? 'Maximum colors' : 'Original colors and transparency'}
             </label>
             <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
               {mode === 'lossy' ? `${colors} colors` : 'Lossless'}
@@ -163,15 +174,6 @@ export function PngCompressor() {
           )}
         </div>
       </div>
-
-      <DropZone
-        accept="image/png,.png"
-        multiple
-        allowedFormats={['png']}
-        formatHint="PNG files (transparent or opaque)"
-        disabled={isProcessing}
-        onFilesAccepted={handleFilesAccepted}
-      />
 
       <BatchQueue
         toolSlug="png-compressor"

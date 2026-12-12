@@ -65,7 +65,12 @@ const STORAGE_KEY = 'squeezo:requirements';
 
 /** Hands requirements from one tool to another (e.g. Notice Reader → Kit Builder). */
 export function saveRequirements(req: FormRequirements) {
-  try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(req)); } catch { /* storage unavailable */ }
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(req));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function loadRequirements(): FormRequirements | null {

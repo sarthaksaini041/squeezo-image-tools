@@ -27,6 +27,7 @@ export async function readNoticeWithAi(
   signal?: AbortSignal,
 ): Promise<AiResult> {
   if (!NOTICE_API_URL) throw new NoticeApiError('The AI service is not set up.', false);
+  signal?.throwIfAborted();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
   const forward = () => controller.abort();
@@ -39,6 +40,9 @@ export async function readNoticeWithAi(
       body: JSON.stringify(input),
       signal: controller.signal,
       credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      cache: 'no-store',
     });
   } catch (error) {
     if ((error as Error)?.name === 'AbortError' && signal?.aborted) throw error;

@@ -10,6 +10,7 @@ import {
 } from '@/lib/image-engine';
 import { cancelPendingBatchItems } from '@/lib/image-engine/batch-state';
 import { trackEvent } from '@/lib/analytics';
+import { ToolSettings } from '@/components/ui/ToolSettings';
 import { DropZone } from './shared/DropZone';
 import { BatchQueue } from './shared/BatchQueue';
 import { CompareSlider } from './shared/CompareSlider';
@@ -115,70 +116,6 @@ export function WebpToJpg() {
 
   return (
     <div className="space-y-6">
-      <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-        <div className="md:col-span-5 space-y-2">
-          <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
-            Background color for transparent WebP inputs
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {BG_SWATCHES.map((s) => (
-              <button
-                key={s.hex}
-                type="button"
-                onClick={() => setBgColor(s.hex)}
-                className={`tool-chip ${bgColor.toLowerCase() === s.hex ? 'is-active' : ''}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded-full border border-black/25"
-                  style={{ background: s.hex }}
-                />
-                {s.label}
-              </button>
-            ))}
-            <label className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--muted)' }}>
-              <span>Custom</span>
-              <input
-                type="color"
-                aria-label="Custom background fill color"
-                value={bgColor}
-                onChange={(e) => setBgColor(e.target.value)}
-                className="w-9 h-8 rounded border border-black/20 bg-white cursor-pointer"
-                data-testid="webp-bg-color"
-              />
-            </label>
-          </div>
-        </div>
-
-        <div className="md:col-span-4 space-y-2">
-          <div className="flex justify-between text-sm">
-            <label htmlFor="webp2jpg-q" style={{ color: 'var(--ink)' }}>
-              JPEG quality
-            </label>
-            <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
-              {quality}%
-            </span>
-          </div>
-          <input
-            id="webp2jpg-q"
-            type="range"
-            min={30}
-            max={100}
-            value={quality}
-            onChange={(e) => setQuality(Number(e.target.value))}
-            className="w-full"
-          />
-        </div>
-
-        <div className="md:col-span-3">
-          {items.length > 0 && (
-            <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary w-full">
-              {isProcessing ? 'Converting...' : 'Apply & convert'}
-            </button>
-          )}
-        </div>
-      </div>
-
       <DropZone
         accept="image/webp,.webp"
         multiple
@@ -187,6 +124,73 @@ export function WebpToJpg() {
         disabled={isProcessing}
         onFilesAccepted={handleFilesAccepted}
       />
+
+      <ToolSettings title="JPG settings" value={`${quality}% quality · Fill transparency with ${BG_SWATCHES.find(s => s.hex === bgColor)?.label.toLowerCase() ?? bgColor}`}>
+        <div className="tool-panel tool-grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div className="md:col-span-5 space-y-2">
+            <span className="text-sm font-medium block" style={{ color: 'var(--ink)' }}>
+              Background color for transparent WebP inputs
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {BG_SWATCHES.map((s) => (
+                <button
+                  key={s.hex}
+                  type="button"
+                  onClick={() => setBgColor(s.hex)}
+                  aria-pressed={bgColor.toLowerCase() === s.hex}
+                  className={`tool-chip ${bgColor.toLowerCase() === s.hex ? 'is-active' : ''}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 rounded-full border border-black/25"
+                    style={{ background: s.hex }}
+                  />
+                  {s.label}
+                </button>
+              ))}
+              <label className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--muted)' }}>
+                <span>Custom</span>
+                <input
+                  type="color"
+                  aria-label="Custom background fill color"
+                  value={bgColor}
+                  onChange={(e) => setBgColor(e.target.value)}
+                  className="w-9 h-8 rounded border border-black/20 bg-white cursor-pointer"
+                  data-testid="webp-bg-color"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="md:col-span-4 space-y-2">
+            <div className="flex justify-between text-sm">
+              <label htmlFor="webp2jpg-q" style={{ color: 'var(--ink)' }}>
+                JPEG quality
+              </label>
+              <span className="font-mono" style={{ color: 'var(--accent-text)' }}>
+                {quality}%
+              </span>
+            </div>
+            <input
+              id="webp2jpg-q"
+              type="range"
+              min={30}
+              max={100}
+              value={quality}
+              onChange={(e) => setQuality(Number(e.target.value))}
+              className="w-full"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            {items.length > 0 && (
+              <button type="button" onClick={reprocessAll} disabled={isProcessing} className="tool-btn tool-btn--primary w-full">
+                {isProcessing ? 'Converting...' : 'Apply & convert'}
+              </button>
+            )}
+          </div>
+        </div>
+      </ToolSettings>
 
       <BatchQueue
         toolSlug="webp-to-jpg"

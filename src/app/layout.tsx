@@ -1,3 +1,4 @@
+import { TOOLS } from '@/data/tools';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { SiteMetrics } from '@/components/layout/SiteMetrics';
@@ -5,6 +6,7 @@ import { MobileTabBar } from '@/components/layout/MobileTabBar';
 import { ADS_ENABLED, ADSENSE_CLIENT, SITE_NAME } from '@/data/site';
 import { indexable, siteOrigin } from '@/lib/seo';
 import './globals.css';
+import './directory.css';
 
 const redditSans = localFont({
   src: './fonts/reddit-sans-latin.woff2',
@@ -47,7 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body>
         {children}
-        <MobileTabBar />
+        <MobileTabBar routes={TOOLS.map(({ route, category }) => ({ route, category }))} />
         {process.env.VERCEL_ENV === 'production' && <SiteMetrics />}
       </body>
     </html>

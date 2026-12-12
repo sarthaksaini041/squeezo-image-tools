@@ -1,5 +1,7 @@
 'use client';
 
+import { ContinueEditing, useImageSession } from './shared/SessionWorkspace';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw } from 'lucide-react';
 import { formatBytes, replaceFileExtension, runImageTask, triggerBlobDownload, type DetectedFormat } from '@/lib/image-engine';
@@ -43,7 +45,8 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number) 
 }
 
 export function CropImage() {
-  const [source, setSource] = useState<{ canvas: HTMLCanvasElement; name: string; format: DetectedFormat } | null>(null);
+  const workspace = useImageSession();
+  const [source, setSource] = useState<{ file: File; canvas: HTMLCanvasElement; name: string; format: DetectedFormat } | null>(null);
   const [crop, setCrop] = useState<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const [ratio, setRatio] = useState<number | null>(null);
   const [scale, setScale] = useState(1);
@@ -97,7 +100,7 @@ export function CropImage() {
       canvas.height = bitmap.height;
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
       bitmap.close();
-      setSource({ canvas, name: file.name, format: formats[0] });
+      setSource({ file, canvas, name: file.name, format: formats[0] });
       setCrop(fitRatio(canvas.width, canvas.height, ratio, ratio ? 0.9 : 1));
       setFormat(formats[0] === 'png' ? 'png' : formats[0] === 'webp' ? 'webp' : 'jpeg');
       trackEvent({ name: 'files_added', tool: 'crop-image', count: 1 });
@@ -193,20 +196,26 @@ export function CropImage() {
   const reqH = parseInt(outH, 10);
   const finalW = reqW > 0 ? reqW : reqH > 0 ? Math.round((reqH * cropW) / cropH) : cropW;
   const finalH = reqH > 0 ? reqH : reqW > 0 ? Math.round((reqW * cropH) / cropW) : cropH;
-  const sizeTooLarge = finalW > 16384 || finalH > 16384;
+  const sizeTooLarge = finalW < 1 || finalH < 1 || finalW > 16384 || finalH > 16384 || finalW * finalH > 50_000_000;
+
+  const renderCrop = (encoding: OutFormat) => {
+    if (!source || sizeTooLarge) throw new Error('Choose a smaller output size.');
+    const out = document.createElement('canvas');
+    out.width = finalW;
+    out.height = finalH;
+    const ctx = out.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    if (encoding === 'jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, finalW, finalH); }
+    ctx.drawImage(source.canvas, Math.round(crop.x), Math.round(crop.y), cropW, cropH, 0, 0, finalW, finalH);
+    return out;
+  };
 
   const exportImage = async () => {
     if (!source || sizeTooLarge) return;
     setBusy(true);
     setError(null);
     try {
-      const out = document.createElement('canvas');
-      out.width = finalW;
-      out.height = finalH;
-      const ctx = out.getContext('2d')!;
-      ctx.imageSmoothingQuality = 'high';
-      if (format === 'jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, finalW, finalH); }
-      ctx.drawImage(source.canvas, Math.round(crop.x), Math.round(crop.y), cropW, cropH, 0, 0, finalW, finalH);
+      const out = renderCrop(format);
       let fmt: OutFormat = format;
       let blob = await canvasToBlob(out, FORMATS[fmt].mime, 0.92);
       if (blob.type !== FORMATS[fmt].mime) { fmt = 'png'; blob = await canvasToBlob(out, 'image/png', 1); }
@@ -301,7 +310,11 @@ export function CropImage() {
         </div>
 
         <div className="crop-actions">
-          <button type="button" className="tool-btn tool-btn--secondary" onClick={() => { setSource(null); setOutW(''); setOutH(''); setLastExport(null); }}>
+          <ContinueEditing source={source.file} disabled={busy || sizeTooLarge} lossless output={async () => ({
+            blob: await canvasToBlob(renderCrop('png'), 'image/png', 1),
+            filename: replaceFileExtension(source.name, 'png', '-cropped'),
+          })} />
+          <button type="button" className="tool-btn tool-btn--secondary" onClick={() => { workspace?.release(); setSource(null); setOutW(''); setOutH(''); setLastExport(null); }}>
             New image
           </button>
           <button type="button" className="tool-btn tool-btn--primary" onClick={() => void exportImage()} disabled={busy || sizeTooLarge} data-testid="crop-download">
@@ -310,7 +323,7 @@ export function CropImage() {
         </div>
       </div>
 
-      {sizeTooLarge && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">The output can be at most 16,384 pixels on each side.</p>}
+      {sizeTooLarge && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">Use 1–16,384 pixels per side and at most 50 megapixels in total.</p>}
       {error && <p role="alert" className="tool-alert-error text-sm p-3 rounded-lg">{error}</p>}
       {lastExport && <p role="status" className="tool-alert-success text-sm p-3 rounded-lg">Downloaded: {lastExport}</p>}
     </div>

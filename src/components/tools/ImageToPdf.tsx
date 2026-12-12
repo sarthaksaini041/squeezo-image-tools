@@ -333,6 +333,17 @@ export function ImageToPdf() {
 
   return (
     <div className="space-y-6">
+      <DropZone
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        multiple
+        allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
+        formatHint="JPG, PNG, WebP, HEIC/HEIF stills"
+        sizeHint="JPG, PNG, WebP: up to 100 MB each. HEIC/HEIF: up to 25 MB and 24 MP each."
+        compact={pages.length > 0}
+        disabled={busy}
+        onFilesAccepted={handleFilesAccepted}
+      />
+
       <fieldset disabled={building} className="tool-panel tool-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end min-w-0">
         <legend className="sr-only">PDF page settings</legend>
         <div>
@@ -477,17 +488,6 @@ export function ImageToPdf() {
       </fieldset>
 
       {layoutError && <p role="alert" className="tool-alert-error p-3.5 rounded-lg text-sm">{layoutError}</p>}
-
-      <DropZone
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
-        multiple
-        allowedFormats={['jpeg', 'png', 'webp', 'heic', 'heif']}
-        formatHint="JPG, PNG, WebP, HEIC/HEIF stills"
-        sizeHint="JPG, PNG, WebP: up to 100 MB each. HEIC/HEIF: up to 25 MB and 24 MP each."
-        compact={pages.length > 0}
-        disabled={busy}
-        onFilesAccepted={handleFilesAccepted}
-      />
 
       <p className="m-0 text-xs" style={{ color: 'var(--muted)' }}>One page per file. Rotate pages independently before exporting. HEIC/HEIF stills are converted to JPG on this device in either mode.</p>
 

@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = {
+  'organize-pdf': FileText,
+  'image-converter': ArrowRightLeft,
   'compress-image-to-kb': FoldVertical,
   'increase-image-size-in-kb': UnfoldVertical,
   'jpg-compressor': FileImage,

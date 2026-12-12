@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -10,7 +11,7 @@ import exifr from 'exifr';
 import { PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const phoneWidth = Number(process.env.E2E_PHONE_WIDTH) || 0;
-const OUT_DIR = path.resolve(process.cwd(), 'out');
+const OUT_DIR = path.resolve(process.env.OUT_DIR || 'out');
 const FIXTURE_DIR = path.resolve(process.cwd(), '.tmp-e2e');
 const vercelConfig = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
 const siteHeaders = Object.fromEntries(
@@ -221,7 +222,7 @@ async function run() {
   const fixtures = await createFixtures();
   const { server, baseUrl } = await startStaticServer(OUT_DIR);
   const browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome',
+    executablePath: process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : '/usr/bin/chromium'),
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
@@ -400,7 +401,7 @@ async function run() {
     await page.getByRole('heading', { name: 'How to compress a photo for an online form' }).waitFor();
     console.log('Natural-language tool search and the form-image guide path: OK');
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
-    await page.getByRole('link', { name: 'Compress to 20 KB', exact: true }).click();
+    await page.getByRole('link', { name: 'Compress to 20 KB', exact: true }).filter({ hasText: 'Compress to 20 KB' }).click();
     await page.getByRole('button', { name: '20 KB', pressed: true }).waitFor();
     await page.getByRole('button', { name: /Upload images.*AVIF.*HEIC/ }).waitFor();
     await page.getByText('Form limit: 20,000 bytes', { exact: true }).waitFor();
@@ -553,7 +554,7 @@ async function run() {
     }
 
     await page.setViewportSize({ width: phoneWidth || 1440, height: phoneWidth ? 780 : 900 });
-    console.log(`=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 13 TOOLS${phoneWidth ? ` AT ${phoneWidth}PX` : ''}) ===`);
+    console.log(`=== B. INTERACTIVE TOOL E2E VERIFICATION (ALL 19 TOOLS${phoneWidth ? ` AT ${phoneWidth}PX` : ''}) ===`);
 
     // TOOL 1: Exact KB Image Compressor
     await page.goto(`${baseUrl}/tools/compress-image-to-kb/`, { waitUntil: 'networkidle' });
@@ -1410,6 +1411,16 @@ async function run() {
 
     // TOOL 11: Metadata Remover (EXIF + GPS verification)
     await page.goto(`${baseUrl}/tools/remove-image-metadata/`, { waitUntil: 'networkidle' });
+    // Observe actual revocation without fetching a revoked URL, which Chromium
+    // reports as a failed resource even when the fetch rejection is caught.
+    await page.evaluate(() => {
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.revokedPreviewUrls = new Set();
+      URL.revokeObjectURL = url => {
+        revoke(url);
+        window.revokedPreviewUrls.add(url);
+      };
+    });
     await page.getByRole('button', { name: 'Try a sample image' }).click();
     const metaPreview = page.locator('img[src^="blob:"]');
     await metaPreview.waitFor({ state: 'visible' });
@@ -1417,14 +1428,14 @@ async function run() {
     assert.ok(await page.evaluate(async url => (await fetch(url)).ok, beforeNav));
     await page.locator('header a.site-brand').click();
     await page.waitForURL(baseUrl + '/');
-    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeNav);
+    await page.waitForFunction(url => window.revokedPreviewUrls.has(url), beforeNav);
     await page.goBack();
     await page.getByRole('button', { name: 'Try a sample image' }).click();
     await metaPreview.waitFor({ state: 'visible' });
     const beforeClear = await metaPreview.getAttribute('src');
     assert.notEqual(beforeClear, beforeNav);
     await page.getByRole('button', { name: 'Clear image', exact: true }).click();
-    await page.waitForFunction(async url => { try { await fetch(url); return false; } catch { return true; } }, beforeClear);
+    await page.waitForFunction(url => window.revokedPreviewUrls.has(url), beforeClear);
     await page.getByTestId('file-input').setInputFiles(fixtures.gpsJpg);
     await page.getByTestId('gps-warning-banner').waitFor({ state: 'visible', timeout: 10000 });
     await page.getByText('View detected tags', { exact: true }).click();
@@ -1719,7 +1730,8 @@ async function run() {
     const quality = hqPage.locator('.cutout-quality');
     await quality.waitFor();
     assert.equal(await quality.getByRole('button', { name: 'High' }).getAttribute('aria-pressed'), 'true', 'High detail is the default on capable GPUs');
-    assert.match(await quality.textContent(), /Downloads a 115 MB model once/);
+    assert.match(await quality.textContent(), /High may download about 115 MB when you process a photo\. A cached model can be reused\./);
+    assert.equal(hfRequests.length, 0, 'High detail must not download the model before processing');
     await hqPage.getByRole('button', { name: 'Try a sample' }).click();
     const [hqDownload] = await Promise.all([
       hqPage.waitForEvent('download'),

@@ -21,6 +21,7 @@ import {
 import {
   loadRequirements, NOTICE_READER_PATH, type DocumentRequirement, type FormRequirements, type ImageRequirement, type RequirementSlot,
 } from '@/lib/requirements/types';
+import { filenameProblem, ruleProblem } from '@/lib/kit/validation';
 import { RuleEditor } from './kit/RuleEditor';
 import { PickFileButton } from './photo-check/PickFileButton';
 
@@ -49,6 +50,7 @@ interface ImageSlotState {
 
 interface DocState {
   id: number;
+  file: File;
   fileName: string;
   status: 'working' | 'done' | 'error';
   progress: number;
@@ -78,7 +80,8 @@ export function ApplicationKitBuilder() {
   const runs = useRef<Record<RequirementSlot, number>>({ photo: 0, signature: 0, thumb: 0 });
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
-  const docOutputs = useRef(new Map<number, Blob>());
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [pendingAdjust, setPendingAdjust] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
 
   // Notice rules, saved by the Notice Reader in this tab.
@@ -99,6 +102,7 @@ export function ApplicationKitBuilder() {
   }, []);
 
   useEffect(() => () => {
+    for (const slot of ['photo', 'signature', 'thumb'] as const) runs.current[slot]++;
     for (const slot of Object.values(slotsRef.current)) if (slot.url) URL.revokeObjectURL(slot.url);
   }, []);
 
@@ -185,6 +189,7 @@ export function ApplicationKitBuilder() {
   }, [patchSlot, renderInkSlot]);
 
   const addToSlot = (slot: RequirementSlot, files: File[]) => {
+    if (ruleProblem(slot, req?.[slot])) return;
     const file = files[0];
     if (!file) return;
     if (slot === 'photo') void addPhoto(file);
@@ -201,20 +206,28 @@ export function ApplicationKitBuilder() {
   };
 
   // Changing a rule re-fits the files that are already added.
-  const ruleKeys = { photo: photoRuleKey, signature: ruleKey(req?.signature), thumb: ruleKey(req?.thumb) };
+  const ruleKeys = { photo: ruleKey(photoTarget), signature: ruleKey(req?.signature), thumb: ruleKey(req?.thumb) };
   const lastKeys = useRef(ruleKeys);
   useEffect(() => {
     const previous = lastKeys.current;
-    lastKeys.current = ruleKeys;
+    const changed = (['photo','signature','thumb'] as const).filter(slot => previous[slot] !== ruleKeys[slot]);
+    for (const slot of changed) {
+      if (!req?.[slot]) removeSlot(slot);
+      else if (slotsRef.current[slot].output) {
+        runs.current[slot]++;
+        patchSlot(slot, { status: 'working', busy: 'Updating file…', output: undefined });
+      }
+    }
     const timer = window.setTimeout(() => {
+      lastKeys.current = ruleKeys;
       const current = slotsRef.current;
-      if (previous.photo !== ruleKeys.photo && current.photo.photo && photoTargetRef.current) {
+      if (previous.photo !== ruleKeys.photo && current.photo.photo && photoTargetRef.current && !ruleProblem('photo', req?.photo)) {
         const id = ++runs.current.photo;
         void renderPhotoSlot(id, current.photo.photo.session, current.photo.photo.adjust, current.photo.photo.makeBg);
       }
       for (const slot of ['signature', 'thumb'] as const) {
         const ink = current[slot].ink;
-        if (previous[slot] !== ruleKeys[slot] && ink) void renderInkSlot(++runs.current[slot], slot, ink.canvas, ink.opts);
+        if (previous[slot] !== ruleKeys[slot] && ink && req?.[slot] && !ruleProblem(slot, req?.[slot])) void renderInkSlot(++runs.current[slot], slot, ink.canvas, ink.opts);
       }
     }, 350);
     return () => window.clearTimeout(timer);
@@ -227,7 +240,8 @@ export function ApplicationKitBuilder() {
     const next = { adjust: patch.adjust ?? photo.adjust, makeBg: patch.makeBg ?? photo.makeBg };
     patchSlot('photo', (s) => (s.photo ? { ...s, photo: { ...s.photo, ...next } } : s));
     const id = ++runs.current.photo;
-    window.setTimeout(() => { if (runs.current.photo === id) void renderPhotoSlot(id, photo.session, next.adjust, next.makeBg); }, patch.makeBg !== undefined ? 0 : 300);
+    setPendingAdjust(n => n + 1);
+    window.setTimeout(() => { setPendingAdjust(n => n - 1); if (runs.current.photo === id) void renderPhotoSlot(id, photo.session, next.adjust, next.makeBg); }, patch.makeBg !== undefined ? 0 : 300);
   };
 
   const adjustInk = (slot: 'signature' | 'thumb', opts: InkOptions) => {
@@ -235,33 +249,45 @@ export function ApplicationKitBuilder() {
     if (!ink) return;
     patchSlot(slot, (s) => (s.ink ? { ...s, ink: { ...s.ink, opts } } : s));
     const id = ++runs.current[slot];
-    window.setTimeout(() => { if (runs.current[slot] === id) void renderInkSlot(id, slot, ink.canvas, opts); }, 300);
+    setPendingAdjust(n => n + 1);
+    window.setTimeout(() => { setPendingAdjust(n => n - 1); if (runs.current[slot] === id) void renderInkSlot(id, slot, ink.canvas, opts); }, 300);
   };
 
   // ---------------------------------------------------------------- documents
   const addDocuments = (files: File[]) => {
-    for (const file of files) {
-      const id = nextDocId++;
-      setDocs((all) => [...all, { id, fileName: file.name, status: 'working', progress: 0 }]);
-      void (async () => {
-        try {
-          const output = await processDocument(file, reqRef.current?.documents, (progress) => {
-            setDocs((all) => all.map((d) => (d.id === id ? { ...d, progress } : d)));
-          });
-          docOutputs.current.set(id, output.blob);
-          setDocs((all) => all.map((d) => (d.id === id ? { ...d, status: 'done', progress: 1, output } : d)));
-        } catch (reason) {
-          setDocs((all) => all.map((d) => (d.id === id ? { ...d, status: 'error', error: reason instanceof Error ? reason.message : 'This document could not be processed.' } : d)));
-        }
-      })();
-    }
+    const added = files.map((file): DocState => ({ id: nextDocId++, file, fileName: file.name, status: 'working', progress: 0 }));
+    setDocs(all => [...all, ...added]);
     trackEvent({ name: 'files_added', tool: 'application-kit', count: files.length });
   };
 
-  const removeDoc = (id: number) => {
-    docOutputs.current.delete(id);
-    setDocs((all) => all.filter((d) => d.id !== id));
-  };
+  // Keep the originals in memory for rule changes. Only one PDF decoder runs at a time.
+  const documentRules = ruleKey(req?.documents);
+  const previousRules = useRef(documentRules);
+  useEffect(() => {
+    if (previousRules.current === documentRules) return;
+    previousRules.current = documentRules;
+    setDocs(all => all.map(d => ({ ...d, output: undefined, error: undefined, progress: 0, status: 'working' })));
+  }, [documentRules]);
+
+  const nextDocument = docs.find(d => d.status === 'working');
+  useEffect(() => {
+    if (!nextDocument || ruleProblem('documents', reqRef.current?.documents)) return;
+    let active = true;
+    const update = (patch: Partial<DocState>) => {
+      if (active) setDocs(all => all.map(d => d.id === nextDocument.id ? { ...d, ...patch } : d));
+    };
+    const timer = window.setTimeout(async () => {
+      try {
+        const output = await processDocument(nextDocument.file, reqRef.current?.documents, progress => update({ progress }));
+        update({ status: 'done', progress: 1, output });
+      } catch (reason) {
+        update({ status: 'error', error: reason instanceof Error ? reason.message : 'This document could not be processed.' });
+      }
+    }, 100);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [nextDocument?.id, documentRules]);
+
+  const removeDoc = (id: number) => setDocs(all => all.filter(d => d.id !== id));
 
   // ---------------------------------------------------------------- requirements
   const choosePreset = (preset: KitPreset) => {
@@ -287,11 +313,18 @@ export function ApplicationKitBuilder() {
   };
 
   const activeSlots = req ? requiredSlots(req) : [];
-  const canContinue = Boolean(req && (activeSlots.length > 0 || req.documents));
+  const issues = [...activeSlots, 'documents' as const].flatMap(slot => {
+    const problem = ruleProblem(slot, req?.[slot]);
+    return problem ? [`${slot === 'documents' ? 'Documents' : SLOT_INFO[slot].title} — ${problem}`] : [];
+  });
+  const canContinue = Boolean(req && !issues.length && (activeSlots.length > 0 || req.documents));
 
   const go = (next: Step) => {
     setStep(next);
-    topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    requestAnimationFrame(() => {
+      topRef.current?.querySelector<HTMLElement>('.pc-step__title')?.focus({ preventScroll: true });
+      topRef.current?.scrollIntoView({ block: 'start' });
+    });
   };
 
   // ---------------------------------------------------------------- download
@@ -299,18 +332,29 @@ export function ApplicationKitBuilder() {
     const out: Array<{ key: string; label: string; filename: string; slot?: RequirementSlot; docId?: number; output?: SlotOutput; ok: boolean; problems: string[] }> = [];
     for (const slot of activeSlots) {
       const s = slots[slot];
-      out.push({ key: slot, label: SLOT_INFO[slot].title, filename: kitFilename(slot), slot, output: s.output, ok: Boolean(s.output?.ok), problems: s.output ? s.output.problems : [s.status === 'error' ? (s.error ?? 'Not processed') : 'Not added yet'] });
+      out.push({ key: slot, label: SLOT_INFO[slot].title, filename: kitFilename(slot), slot, output: s.status === 'done' ? s.output : undefined, ok: s.status === 'done' && Boolean(s.output?.ok), problems: s.output ? s.output.problems : [s.status === 'error' ? (s.error ?? 'Not processed') : 'Not added yet'] });
     }
     docs.forEach((d, index) => {
       out.push({ key: `doc-${d.id}`, label: d.fileName, filename: kitFilename('document', index + 1), docId: d.id, output: d.output, ok: Boolean(d.output?.ok), problems: d.output ? d.output.problems : [d.status === 'error' ? (d.error ?? 'Not processed') : 'Still working'] });
     });
-    return out;
+    if (req?.documents && docs.length === 0) {
+      out.push({ key: 'documents', label: 'Required document', filename: kitFilename('document'), ok: false, problems: ['Add at least one PDF or picture.'] });
+    }
+    const named = out.map(entry => {
+      const extension = entry.filename.slice(entry.filename.lastIndexOf('.'));
+      const stem = names[entry.key] ?? entry.filename.slice(0, -extension.length);
+      return { ...entry, stem, extension, filename: stem + extension };
+    });
+    const filenames = named.filter(entry => entry.output).map(entry => entry.filename);
+    return named.map(entry => ({ ...entry, nameError: entry.output && filenameProblem(entry.filename, filenames) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, docs, req]);
+  }, [slots, docs, req, names]);
 
-  const ready = entries.filter((e) => e.output);
+  const processed = entries.some(e => e.output);
+  const ready = entries.filter(e => e.ok && e.output);
+  const invalidName = entries.some(e => e.nameError);
   const allOk = entries.length > 0 && entries.every((e) => e.ok);
-  const working = Object.values(slots).some((s) => s.status === 'working') || docs.some((d) => d.status === 'working');
+  const working = pendingAdjust > 0 || Object.values(slots).some((s) => s.status === 'working') || docs.some((d) => d.status === 'working');
 
   const downloadZip = async () => {
     setZipError(null);
@@ -335,7 +379,7 @@ export function ApplicationKitBuilder() {
         {stepNames.map((name, index) => {
           const n = (index + 1) as Step;
           const state = n === step ? 'current' : n < step ? 'done' : 'todo';
-          const reachable = n === 1 || (n === 2 && canContinue) || (n === 3 && canContinue && entries.length > 0);
+          const reachable = n === 1 || (n === 2 && canContinue) || (n === 3 && canContinue && processed && !working);
           return (
             <li key={name} className={`kit-steps__item is-${state}`} aria-current={n === step ? 'step' : undefined}>
               <button type="button" onClick={() => reachable && go(n)} disabled={!reachable} aria-label={`Step ${n}: ${name}`}>
@@ -349,7 +393,7 @@ export function ApplicationKitBuilder() {
 
       {step === 1 && (
         <section className="pc-step" aria-labelledby="kit-form-heading" data-testid="kit-step-1">
-          <h2 id="kit-form-heading" className="pc-step__title">Which form are you filling?</h2>
+          <h2 id="kit-form-heading" className="pc-step__title" tabIndex={-1}>Which form are you filling?</h2>
           <div className="kit-modes" role="group" aria-label="Where do the rules come from?">
             <button type="button" className={`kit-mode ${mode === 'preset' ? 'is-active' : ''}`} aria-pressed={mode === 'preset'} onClick={() => switchMode('preset')} data-testid="kit-mode-preset">
               <strong>Pick my exam or form</strong><span>SSC, IBPS, SBI, RRB, UPSC, NTA, GATE, passport and visa</span>
@@ -450,12 +494,13 @@ export function ApplicationKitBuilder() {
                 )}
               </details>
               <p className="editor-hint">
-                File sizes: when a form does not say whether 1 KB is 1,000 or 1,024 bytes, files are made to pass both ways.
+                If the KB unit is unknown, the kit aims to satisfy both definitions where possible. Check the exact bytes before uploading.
                 Sizes marked as defaults are not official rules, so check your notice.
               </p>
             </div>
           )}
 
+          {issues.length > 0 && <p role="alert" className="tool-alert-error">{issues.join(' ')}</p>}
           <div className="editor-actions kit-actions">
             <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" disabled={!canContinue} onClick={() => go(2)} data-testid="kit-next-1">
               Next: add your files <ArrowRight size={18} aria-hidden="true" />
@@ -466,7 +511,7 @@ export function ApplicationKitBuilder() {
 
       {step === 2 && req && (
         <section className="pc-step" aria-labelledby="kit-files-heading" data-testid="kit-step-2">
-          <h2 id="kit-files-heading" className="pc-step__title">Add your files</h2>
+          <h2 id="kit-files-heading" className="pc-step__title" tabIndex={-1}>Add your files</h2>
           <p className="editor-hint">Each file is fitted to the rules automatically. Everything stays on this device.</p>
           <div className="kit-slots">
             {(['photo', 'signature', 'thumb'] as const).map((slot) => {
@@ -537,10 +582,11 @@ export function ApplicationKitBuilder() {
             </div>
           </div>
 
+          {issues.length > 0 && <p role="alert" className="tool-alert-error">{issues.join(' ')}</p>}
           <div className="editor-actions kit-actions">
             <button type="button" className="tool-btn tool-btn--secondary" onClick={() => go(1)}><ArrowLeft size={16} aria-hidden="true" /> Rules</button>
-            <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={() => go(3)} disabled={working || ready.length === 0} data-testid="kit-next-2">
-              {working ? 'Working…' : 'Next: download'} <ArrowRight size={18} aria-hidden="true" />
+            <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={() => go(3)} disabled={working || !processed || !canContinue} data-testid="kit-next-2">
+              {issues.length ? 'Check the rules' : working ? 'Working…' : 'Next: download'} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
         </section>
@@ -548,31 +594,43 @@ export function ApplicationKitBuilder() {
 
       {step === 3 && req && (
         <section className="pc-step" aria-labelledby="kit-download-heading" data-testid="kit-step-3">
-          <h2 id="kit-download-heading" className="pc-step__title">Your application kit</h2>
+          <h2 id="kit-download-heading" className="pc-step__title" tabIndex={-1}>Your application kit</h2>
           {req.livePhotoCapture && <p className="editor-hint">Live photo capture is still required in the official application. The ZIP does not replace it.</p>}
           <div className={`pc-summary ${allOk ? 'pc-summary--good' : 'pc-summary--warn'}`} role="status" data-testid="kit-summary">
             {allOk ? <CheckCircle2 size={22} aria-hidden="true" /> : <AlertTriangle size={22} aria-hidden="true" />}
             <div>
-              <strong>{allOk ? (req.livePhotoCapture ? 'The files in this ZIP passed their checks' : 'Everything is ready to upload') : `${entries.filter((e) => e.ok).length} of ${entries.length} files are ready`}</strong>
-              <span>{allOk ? (req.livePhotoCapture ? 'Each included file fits its entered size rules.' : 'Every file is inside the size rules for this form.') : 'Fix the files marked below, or download the rest and add them later.'}</span>
+              <strong>{allOk ? 'All files passed the automated checks' : `${entries.filter((e) => e.ok).length} of ${entries.length} files are ready`}</strong>
+              <span>{allOk ? 'Check every file against the official notice. The portal makes the final decision.' : 'Fix the files marked below, or download the rest and add them later.'}</span>
             </div>
           </div>
           <ul className="kit-checklist" aria-label="Files in your kit">
             {entries.map((entry) => (
               <li key={entry.key} className={`kit-check ${entry.ok ? 'is-ok' : 'is-bad'}`} data-testid={`kit-check-${entry.key}`}>
                 <span className="kit-check__icon">{entry.ok ? <CheckCircle2 size={20} aria-hidden="true" /> : <AlertTriangle size={20} aria-hidden="true" />}</span>
-                <div className="kit-check__body">
+                <div className="kit-check__body" style={{ overflowWrap: 'anywhere', gridTemplateColumns: 'minmax(0, 1fr)' }}>
                   <strong>{entry.label}</strong>
                   <span>
                     {entry.output
                       ? `${entry.filename} · ${entry.output.width ? `${entry.output.width} × ${entry.output.height} px · ` : ''}${formatBytes(entry.output.bytes)}${entry.output.bytes ? ` (${entry.output.bytes.toLocaleString('en-US')} bytes)` : ''}`
                       : entry.filename}
                   </span>
+                  {entry.output && (
+                    <details>
+                      <summary className="flex min-h-11 items-center cursor-pointer underline">Rename file</summary>
+                      <label className="editor-field">
+                        <span>File name without {entry.extension}</span>
+                        <input className="tool-input" value={entry.stem} maxLength={80} autoComplete="off"
+                          aria-label={`File name for ${entry.label}`} aria-invalid={Boolean(entry.nameError)} disabled={zipping}
+                          onChange={event => setNames({ ...names, [entry.key]: event.target.value })} />
+                      </label>
+                    </details>
+                  )}
+                  {entry.nameError && <em role="alert">{entry.nameError}</em>}
                   {!entry.ok && entry.problems.map((p) => <em key={p}>{p}</em>)}
                 </div>
                 {entry.output && (
-                  <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => entry.output && triggerBlobDownload(entry.output.blob, entry.filename)} aria-label={`Download ${entry.filename}`}>
-                    <Download size={14} aria-hidden="true" /> {entry.filename}
+                  <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={Boolean(entry.nameError)} onClick={() => entry.output && triggerBlobDownload(entry.output.blob, entry.filename)} aria-label={`Download ${entry.filename}`}>
+                    <Download size={14} aria-hidden="true" /> Download
                   </button>
                 )}
               </li>
@@ -581,11 +639,11 @@ export function ApplicationKitBuilder() {
           {zipError && <div role="alert" className="tool-alert-error pc-alert">{zipError}</div>}
           <div className="editor-actions kit-actions">
             <button type="button" className="tool-btn tool-btn--secondary" onClick={() => go(2)}><ArrowLeft size={16} aria-hidden="true" /> Back to files</button>
-            <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={() => void downloadZip()} disabled={zipping || ready.length === 0} data-testid="kit-zip">
-              <Archive size={18} aria-hidden="true" /> {zipping ? 'Packing…' : 'Download all as ZIP'}
+            <button type="button" className="tool-btn tool-btn--primary pc-bigbtn" onClick={() => void downloadZip()} disabled={zipping || invalidName || ready.length === 0 || working} data-testid="kit-zip">
+              <Archive size={18} aria-hidden="true" /> {zipping ? 'Packing…' : allOk ? 'Download all as ZIP' : 'Download passing files as ZIP'}
             </button>
           </div>
-          <p className="editor-hint">The ZIP holds {ready.map((e) => e.filename).join(', ') || 'no files yet'}. If the portal wants other file names, rename them after downloading.</p>
+          <p className="editor-hint">{invalidName ? 'Correct the file names above to download the ZIP.' : <>The ZIP contains {ready.map(e => e.filename).join(', ') || 'no files yet'}. Only files that pass the checks are included. You can download other files individually for review.</>}</p>
         </section>
       )}
     </div>
@@ -628,10 +686,10 @@ function ImageSlotCard({ slot, rule, state, adjustOpen, onToggleAdjust, onFiles,
         <>
           <p className="editor-hint">{info.hint}</p>
           {!hasRules && <p className="pc-note">No size rules yet. {slot === 'photo' ? 'The photo will be 413 × 531 px.' : 'The size follows the shape of your picture.'} Open the rules below to set them.</p>}
-          <div className="kit-slot__buttons">
+          {!ruleProblem(slot, rule) && <div className="kit-slot__buttons">
             <PickFileButton accept={IMAGE_ACCEPT} label={`Choose ${info.noun}`} variant="primary" onFiles={onFiles} testId={`kit-input-${slot}`} />
             <PickFileButton accept="image/*" capture={info.capture} label="Use camera" onFiles={onFiles} />
-          </div>
+          </div>}
         </>
       )}
 
@@ -656,7 +714,7 @@ function ImageSlotCard({ slot, rule, state, adjustOpen, onToggleAdjust, onFiles,
               {state.fileName && <small>{state.fileName}</small>}
             </p>
             {ok ? (
-              <p className="kit-tick" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Ready to upload</p>
+              <p className="kit-tick" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Checks passed</p>
             ) : (
               <ul className="kit-problems" role="alert">
                 {output.problems.map((p) => <li key={p}><AlertTriangle size={16} aria-hidden="true" /> {p}</li>)}

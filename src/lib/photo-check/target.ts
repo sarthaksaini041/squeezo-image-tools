@@ -58,10 +58,10 @@ export function kbRangeBytes(
     ? (flags.minKbExclusive ? Math.floor(byteValue(minKb, lo)) + 1 : Math.ceil(byteValue(minKb, lo))) : undefined;
   let maxBytes = maxKb !== undefined && maxKb > 0
     ? (flags.maxKbExclusive ? Math.ceil(byteValue(maxKb, hi)) - 1 : Math.floor(byteValue(maxKb, hi))) : undefined;
-  if (!flags.minKbExclusive && !flags.maxKbExclusive && minBytes !== undefined && maxBytes !== undefined && minBytes > maxBytes) {
+  if (unit === undefined && !flags.minKbExclusive && !flags.maxKbExclusive && minKb !== undefined && maxKb !== undefined && minKb <= maxKb && minBytes !== undefined && maxBytes !== undefined && minBytes > maxBytes) {
     minBytes = Math.ceil((minKb ?? 0) * 1000);
     maxBytes = Math.floor((maxKb ?? 0) * 1000);
-    if (minBytes > maxBytes) minBytes = maxBytes;
+
   }
   return { minBytes, maxBytes };
 }

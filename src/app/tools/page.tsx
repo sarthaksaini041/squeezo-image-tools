@@ -1,12 +1,12 @@
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
-import { ToolCard } from '@/components/ui';
-import { TOOLS, TOOL_CATEGORIES } from '@/data/tools';
+import { HeroToolDirectory } from '@/components/home/HeroToolDirectory';
+import { TOOLS } from '@/data/tools';
 import { TOOLS_PATH } from '@/data/site';
 import { pageMetadata, siteUrl } from '@/lib/seo';
 import Link from 'next/link';
 
-const title = `All ${TOOLS.length} Free Image Tools | Squeezo`;
+const title = `All ${TOOLS.length} Free Image & PDF Tools | Squeezo`;
 const description =
   'Every Squeezo image tool in one place: compress to KB, resize, crop, rotate, remove backgrounds, add watermarks, blur, merge, convert HEIC, PNG, JPG and WebP, and make passport photos.';
 
@@ -21,7 +21,7 @@ export default function ToolsHubPage() {
         '@type': 'CollectionPage',
         '@id': `${url}#page`,
         url,
-        name: 'All image tools',
+        name: 'All image and PDF tools',
         description,
         mainEntity: {
           '@type': 'ItemList',
@@ -47,22 +47,12 @@ export default function ToolsHubPage() {
             <nav className="tool-breadcrumb" aria-label="Breadcrumb">
               <Link href="/" prefetch={false}>Home</Link><span aria-hidden="true">/</span><span aria-current="page">Tools</span>
             </nav>
-            <h1>All image tools</h1>
-            <p>{TOOLS.length} free tools for everyday image jobs. Each one runs in your browser, so your files stay on your device.</p>
+            <h1>All image and PDF tools</h1>
+            <p>{TOOLS.length} free tools. Search by format, file size or task.</p>
           </section>
 
           <div className="page-shell" style={{ paddingTop: 16 }}>
-            {TOOL_CATEGORIES.map((category) => (
-              <section className="hub-category" key={category.id} aria-labelledby={`cat-${category.id}`}>
-                <div className="hub-category__head">
-                  <h2 id={`cat-${category.id}`}>{category.label}</h2>
-                  <p>{category.description}</p>
-                </div>
-                <div className="tool-grid-list">
-                  {TOOLS.filter((t) => t.category === category.id).map((tool) => <ToolCard key={tool.slug} tool={tool} />)}
-                </div>
-              </section>
-            ))}
+            <HeroToolDirectory />
           </div>
         </div>
       </main>

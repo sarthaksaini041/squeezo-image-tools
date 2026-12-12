@@ -516,6 +516,7 @@ export function PassportPhotoMaker() {
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/10">
                   <span>Background: {activePreset.backgroundRequirement}</span>
+                  <span>Last checked {activePreset.lastVerifiedDate}. Confirm current rules before submitting.</span>
                   <a
                     href={activePreset.officialSourceUrl}
                     target="_blank"

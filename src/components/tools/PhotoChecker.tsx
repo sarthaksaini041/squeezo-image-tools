@@ -14,7 +14,8 @@ import { guideLayout } from '@/lib/photo-check/guides';
 import {
   targetFromCustom, targetFromPassportPreset, targetFromRequirement, type PhotoTarget,
 } from '@/lib/photo-check/target';
-import { analyzeCanvas, blobToCanvas, detectFaces, loadImageCanvas, renderPhoto } from '@/lib/kit/lazy';
+import { ruleProblem } from '@/lib/kit/validation';
+import { analyzeCanvas, detectFaces, loadImageCanvas, renderPhoto } from '@/lib/kit/lazy';
 import { KIT_BUILDER_PATH, loadRequirements, NOTICE_READER_PATH, type FormRequirements } from '@/lib/requirements/types';
 import type { DetectedFormat } from '@/lib/image-engine/types';
 import { DropZone } from './shared/DropZone';
@@ -32,6 +33,7 @@ interface Loaded {
   bytes: number;
   previewUrl: string;
   faces: DetectedFace[];
+  format: DetectedFormat;
 }
 
 interface Fixed {
@@ -95,7 +97,7 @@ export function PhotoChecker() {
 
   useEffect(() => {
     const saved = loadRequirements();
-    if (!saved) return;
+    if (!saved?.photo) return;
     setNotice(saved);
     if (new URLSearchParams(window.location.search).get('from') === 'notice') setChoice('notice');
   }, []);
@@ -113,7 +115,7 @@ export function PhotoChecker() {
     if (choice === 'custom') {
       const widthPx = positiveNumber(customW);
       const heightPx = positiveNumber(customH);
-      if (!widthPx || !heightPx || widthPx > 6000 || heightPx > 6000) return { target: null, assumed: [], invalid: 'Enter a width and height between 1 and 6000 pixels.' };
+      if (!widthPx || !heightPx || !Number.isInteger(widthPx) || !Number.isInteger(heightPx) || widthPx > 6000 || heightPx > 6000) return { target: null, assumed: [], invalid: 'Enter a width and height between 1 and 6000 pixels.' };
       const minKb = customMin.trim() ? positiveNumber(customMin) : undefined;
       const maxKb = customMax.trim() ? positiveNumber(customMax) : undefined;
       if ((customMin.trim() && !minKb) || (customMax.trim() && !maxKb)) return { target: null, assumed: [], invalid: 'Enter the file size limits as plain numbers, or leave them empty.' };
@@ -124,6 +126,8 @@ export function PhotoChecker() {
       };
     }
     if (choice === 'notice' && notice) {
+      const problem = ruleProblem('photo', notice.photo);
+      if (problem) return { target: null, assumed: [], invalid: problem };
       const built = targetFromRequirement(notice.photo, notice.title ?? 'Rules from my notice');
       return { target: built.target, assumed: [...built.assumed, 'Head size and eye line use general ID-photo guidance, because notices rarely state them.'] };
     }
@@ -132,6 +136,7 @@ export function PhotoChecker() {
     return { target: targetFromPassportPreset(preset), assumed: [] };
   }, [choice, notice, customW, customH, customMin, customMax, customBg, customColour]);
 
+  const sourcePreset = PASSPORT_PRESETS.find(p => p.id === target?.id);
   const targetKey = target ? JSON.stringify([target.id, target.widthPx, target.heightPx, target.minBytes, target.maxBytes, target.background, target.head]) : '';
   const targetRef = useRef<PhotoTarget | null>(null);
   targetRef.current = target;
@@ -140,13 +145,21 @@ export function PhotoChecker() {
   // Re-run the checks when the target changes. Face detection is kept, so this is quick.
   useEffect(() => {
     const current = loadedRef.current;
-    if (!current || !target || analyzedKey.current === targetKey) return;
+    if (!current || analyzedKey.current === targetKey) return;
+    setBusy(null);
+    if (!target) {
+      runId.current++;
+      analyzedKey.current = '';
+      setFixed(null);
+      setAnalysis(null);
+      return;
+    }
     analyzedKey.current = targetKey;
     const id = ++runId.current;
     setFixed(null);
     void (async () => {
       try {
-        const result = await analyzeCanvas(current.canvas, target, { bytes: current.bytes, format: 'jpeg' }, undefined, current.faces);
+        const result = await analyzeCanvas(current.canvas, target, { bytes: current.bytes, format: current.format }, undefined, current.faces);
         if (id === runId.current) setAnalysis(result);
       } catch {
         if (id === runId.current) setError('The checks could not be run. Try another photo.');
@@ -176,7 +189,7 @@ export function PhotoChecker() {
       if (id !== runId.current) { URL.revokeObjectURL(previewUrl); return; }
       analyzedKey.current = JSON.stringify([active.id, active.widthPx, active.heightPx, active.minBytes, active.maxBytes, active.background, active.head]);
       setMakeBg(result.checks.find((c) => c.id === 'background')?.status !== 'pass');
-      setLoaded({ canvas, name: file.name, bytes: file.size, previewUrl, faces });
+      setLoaded({ canvas, name: file.name, bytes: file.size, previewUrl, faces, format });
       setAnalysis(result);
       trackEvent({ name: 'files_added', tool: 'photo-checker', count: 1 });
     } catch (reason) {
@@ -198,13 +211,11 @@ export function PhotoChecker() {
       });
       if (id !== runId.current) return;
       const url = URL.createObjectURL(render.blob);
-      const after = await blobToCanvas(render.blob);
-      const afterAnalysis = await analyzeCanvas(after, target, { bytes: render.bytes, format: 'jpeg' });
-      if (id !== runId.current) { URL.revokeObjectURL(url); return; }
+      const afterAnalysis = render.analysis;
       setFixed({
         blob: render.blob, url, bytes: render.bytes, width: render.width ?? target.widthPx, height: render.height ?? target.heightPx,
         checks: afterAnalysis.checks, summary: summarizeChecks(afterAnalysis.checks), filled: render.filled,
-        reached: target.maxBytes === undefined || render.bytes <= target.maxBytes, analysis: afterAnalysis,
+        reached: (target.maxBytes === undefined || render.bytes <= target.maxBytes) && (target.minBytes === undefined || render.bytes >= target.minBytes), analysis: afterAnalysis,
       });
       trackEvent({ name: 'process_success', tool: 'photo-checker', format: 'jpeg' });
     } catch (reason) {
@@ -283,7 +294,10 @@ export function PhotoChecker() {
           </dl>
         )}
         {assumed.map((text) => <p key={text} className="pc-note">{text}</p>)}
-        {target?.sourceText && <p className="editor-hint">Source: {target.sourceText}. Always confirm with the current instructions on the application page.</p>}
+        {sourcePreset && <p className="editor-hint">
+          <a href={sourcePreset.officialSourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{sourcePreset.officialSourceName}</a>
+          {' · '}Last checked {sourcePreset.lastVerifiedDate}. Confirm the latest rules before uploading.
+        </p>}
       </section>
 
       <section className="pc-step" aria-labelledby="pc-photo-heading">

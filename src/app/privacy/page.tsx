@@ -9,7 +9,7 @@ export const metadata = pageMetadata(
   'How Squeezo handles your data. Images are processed in your browser and never uploaded. Details on analytics, advertising cookies and your choices.',
 );
 
-const UPDATED = 'November 30, 2026';
+const UPDATED = 'December 12, 2026';
 
 export default function PrivacyPage() {
   return (
@@ -17,17 +17,19 @@ export default function PrivacyPage() {
       path="/privacy/"
       crumb="Privacy policy"
       title="Privacy policy"
-      lead={`Last updated ${UPDATED}. The short version: your images never leave your device. This page explains what other data is collected when you visit ${SITE_NAME}, and the choices you have.`}
+      lead={`Last updated ${UPDATED}. The short version: photo editing happens on your device. This page explains what other data is collected when you visit ${SITE_NAME}, and the choices you have.`}
     >
       <h2>Your images and files</h2>
       <p>
-        Every {SITE_NAME} tool processes images inside your web browser. The images you add, the results you create, file
+        Photo and PDF editing happens inside your browser. The images you add, the results you create, file
         names and any metadata inside the files are not uploaded to {SITE_NAME} or to any third party. We cannot see them,
         and we do not store them.
       </p>
       <p>
-        Temporary previews are held in your browser’s memory and are cleared when you remove a file, reset a tool or close
-        the page.
+        The optional AI notice reader sends the notice text or screenshot you choose to the configured Cloudflare service. Use only public notices and remove personal details first. You can use the local text reader instead.
+      </p>
+      <p>
+        Editing history stays in memory while you continue between tools. Close the tab to end your session.
       </p>
       <p>
         If you choose High edge detail in the background remover, your browser downloads an open-source model file once
@@ -39,8 +41,7 @@ export default function PrivacyPage() {
       <h2>Information stored in your browser</h2>
       <p>
         {SITE_NAME} saves a short list of the tools you used recently in your browser’s local storage, so they are easy to
-        find again. This list stays on your device. You can clear it at any time by clearing site data in your browser
-        settings.
+        find again. Favorites and saved converter settings also use local storage. Form requirements can pass between tools using tab storage. The optional offline pack caches public site resources, excluding your files. Remove it from the Offline tools menu. Clear site data in your browser settings to remove these preferences.
       </p>
 
       <h2>Analytics and performance</h2>

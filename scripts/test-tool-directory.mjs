@@ -34,6 +34,6 @@ assert.deepEqual(check('make my photo less than 1,050 KB'), [[], []]);
 assert.deepEqual(check('make my photo less than 12.50 KB'), [[], []]);
 assert.deepEqual(check('enlarge my photo to at least 50 KB'), [[], []]);
 assert.deepEqual(check('this tool does not exist'), [[], []]);
-assert.equal(check('')[0].length, 30);
-assert.equal(check('', 'convert')[0].length, 8);
+assert.equal(check('')[0].length, 32);
+assert.equal(check('', 'convert')[0].length, 6);
 console.log('Tool directory: directional, task, fallback, preset and category checks passed.');
