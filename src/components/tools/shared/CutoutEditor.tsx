@@ -126,12 +126,12 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     bottom: Math.ceil((Math.max(lineStart.y, py) + 1) * grid.height / height),
   } : null;
   const stage = useRef<HTMLCanvasElement>(null);
-  const revealPick = useRef(false);
-  // The picking hint changes the layout. Reveal the target once, after layout,
-  // for pointer activation only. Keyboard users stay next to the numeric fields.
+  const revealStage = useRef(false);
+  // On phones the open controls push the preview below the fold. Reveal
+  // it once after a pointer activation; keyboard users stay at the controls.
   useLayoutEffect(() => {
-    if (!picking || !revealPick.current) return;
-    revealPick.current = false;
+    if ((!picking && !editing) || !revealStage.current) return;
+    revealStage.current = false;
     const target = stage.current?.parentElement;
     if (!target) return;
     const bounds = target.getBoundingClientRect();
@@ -140,7 +140,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
         bounds.bottom > window.innerHeight - (parseFloat(layout.scrollPaddingBottom) || 0)) {
       target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     }
-  }, [picking]);
+  }, [picking, editing]);
   const brushToggle = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const redoButton = useRef<HTMLButtonElement>(null);
@@ -423,7 +423,13 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           if ((event.currentTarget.parentElement as HTMLDetailsElement).open) finishBrushing();
         }}>Refine edges</summary>
         <button type="button" className="tool-btn tool-btn--secondary" disabled={!source}
-          ref={brushToggle} aria-keyshortcuts={editing ? 'Escape' : undefined} aria-pressed={editing} onClick={() => { setBefore(false); setPicking(false); if (editing) finishBrushing(); else setEditing(true); }}>
+          ref={brushToggle} aria-keyshortcuts={editing ? 'Escape' : undefined} aria-pressed={editing} onClick={(event) => {
+            revealStage.current = !editing && event.detail > 0;
+            setBefore(false);
+            setPicking(false);
+            if (editing) finishBrushing();
+            else setEditing(true);
+          }}>
           {editing ? 'Finish brushing' : 'Brush on image'}
         </button>
         <p className="text-sm">{editing ? 'Drag to brush. Tap Finish brushing or press Escape to scroll again. Escape discards an unfinished stroke.' : 'Swipe the image to scroll. Turn on the brush to draw.'}</p>
@@ -454,7 +460,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <button type="button" className="tool-btn tool-btn--secondary" ref={pickButton} disabled={!source || previewFailed} aria-pressed={picking}
             onClick={(event) => {
               finishBrushing();
-              revealPick.current = !picking && event.detail > 0;
+              revealStage.current = !picking && event.detail > 0;
               setPicking(!picking);
             }}>
             {picking ? 'Cancel coordinate pick' : 'Pick coordinates on image'}
