@@ -482,13 +482,14 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
             {lineStart && (['erase', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" className="tool-btn tool-btn--secondary"
               disabled={picking || !source || !keepBox}
-              onClick={() => {
+              onClick={(event) => {
                 if (picking || !source || px === null || py === null || !keepBox) return;
                 finishBrushing(); setBefore(false);
                 onStroke({ mode: boxMode, size: 0, keepBox, pixelGrid: grid,
                   points: [center(lineStart.x, lineStart.y), center(px, py)] });
                 setLineStart(null);
-                pickButton.current?.focus({ preventScroll: true });
+                // The activated box action disappears. Keep keyboard focus in view.
+                pickButton.current?.focus({ preventScroll: event.detail !== 0 });
               }}>{boxMode === 'erase' ? 'Clear outside box' : 'Restore inside box'}</button>)}
             {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {

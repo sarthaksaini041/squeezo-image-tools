@@ -165,13 +165,10 @@ async function cropExport(output: HTMLCanvasElement, x: number, y: number, width
   } finally { if ('close' in pixels) pixels.close(); else pixels.width = pixels.height = 0; }
 }
 
-export async function exportCutout(
-  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim: boolean | 'square' | 'transparent-square' = false,
-) {
-  if (typeof matte === 'object' && (!Number.isInteger(matte.cutoff) || matte.cutoff < 1 || matte.cutoff > 255)) throw new Error('Stencil cutoff must be between 1 and 255.');
+// Use the same export grid, mask resampling, edits and source alpha for both paths.
+async function composeCutout(file: File, mask: AlphaMask, strokes: Stroke[]) {
   const source = await decodeExportSource(file);
-  let output = document.createElement('canvas');
-  let bitmapOpen = true;
+  const output = document.createElement('canvas');
   try {
     const { width, height } = cutoutExportDimensions(source.width, source.height);
     output.width = width;
@@ -187,8 +184,43 @@ export async function exportCutout(
     const context = output.getContext('2d')!;
     context.globalCompositeOperation = 'source-in';
     context.drawImage(source.pixels, 0, 0, width, height);
+    return output;
+  } catch (error) {
+    output.width = output.height = 0;
+    throw error;
+  } finally {
     source.release();
-    bitmapOpen = false;
+  }
+}
+
+export async function inspectTransparency(file: File, mask: AlphaMask, strokes: Stroke[]) {
+  const output = await composeCutout(file, mask, strokes);
+  try {
+    const { width, height } = output;
+    const context = output.getContext('2d')!;
+    const strip = Math.max(1, Math.floor(65_536 / width));
+    let clear = 0, opaque = 0;
+    for (let y = 0; y < height; y += strip) {
+      const rgba = context.getImageData(0, y, width, Math.min(strip, height - y)).data;
+      for (let i = 3; i < rgba.length; i += 4) {
+        if (rgba[i] === 0) clear++;
+        else if (rgba[i] === 255) opaque++;
+      }
+    }
+    return { clear, opaque, partial: width * height - clear - opaque };
+  } finally {
+    output.width = output.height = 0;
+  }
+}
+
+export async function exportCutout(
+  file: File, mask: AlphaMask, strokes: Stroke[], background: Background, format: ExportFormat, matte: Matte = false, trim: boolean | 'square' | 'transparent-square' = false,
+) {
+  if (typeof matte === 'object' && (!Number.isInteger(matte.cutoff) || matte.cutoff < 1 || matte.cutoff > 255)) throw new Error('Stencil cutoff must be between 1 and 255.');
+  let output = await composeCutout(file, mask, strokes);
+  try {
+    const { width, height } = output;
+    const context = output.getContext('2d')!;
     const square = trim === 'square' || trim === 'transparent-square';
     const fill = matte || square ? 'transparent' : format === 'jpeg' && background === 'transparent' ? '#ffffff' : background;
     if (fill !== 'transparent') {
@@ -283,7 +315,6 @@ export async function exportCutout(
     }
     throw new Error('This image could not be saved. Try PNG or a smaller image.');
   } finally {
-    if (bitmapOpen) source.release();
     output.width = output.height = 0;
   }
 }
