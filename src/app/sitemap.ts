@@ -29,7 +29,7 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/black-and-white-photo/': '2026-12-05',
   '/tools/blur-image/': '2026-12-05',
   '/tools/merge-images/': '2026-12-05',
-  '/tools/image-color-picker/': '2026-12-05',
+  '/tools/image-color-picker/': '2026-12-13',
   '/tools/image-to-base64/': '2026-12-12', // #86: two-way encoded-size planner
   '/tools/favicon-generator/': '2026-12-10', // text/logo guidance aligned with the international monogram workflow
   '/tools/photo-checker/': '2026-12-05',

@@ -1817,7 +1817,7 @@ label:hover > .tool-checkbox:not(:disabled) {
 }
 .editor-canvas { display: block; max-width: 100%; max-height: min(62vh, 620px); width: auto; height: auto; border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
 .editor-canvas.is-drawable { cursor: crosshair; touch-action: none; }
-.editor-canvas.is-pickable { cursor: crosshair; touch-action: none; }
+.editor-canvas.is-pickable { cursor: crosshair; touch-action: auto; }
 .editor-meta { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 .editor-panel { display: grid; gap: var(--s-4); align-content: start; }
 .editor-field { display: grid; gap: 8px; font-size: var(--text-sm); min-width: 0; }

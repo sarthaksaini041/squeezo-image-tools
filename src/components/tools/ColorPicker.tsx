@@ -62,57 +62,122 @@ function CopyValue({ value }: { value: string }) {
 }
 
 export function ColorPicker() {
-  const { images, add, clear, busy, error } = useSourceImages('color-picker');
+  const { images, setImages, add, clear, busy, error } = useSourceImages('color-picker');
   const source = images[images.length - 1] ?? null;
   const preview = useMemo(() => (source ? downscaleSource(source, 1400).canvas : null), [source]);
   const palette = useMemo(() => (preview ? extractPalette(preview) : []), [preview]);
-  const [picked, setPicked] = useState<RGB | null>(null);
+  type Pixel = { rgb: RGB; alpha: number; x: number; y: number };
+  const [picked, setPicked] = useState<Pixel | RGB | null>(null);
   const [hover, setHover] = useState<{ rgb: RGB; x: number; y: number } | null>(null);
+  const [coords, setCoords] = useState({ x: '', y: '' });
   const displayRef = useRef<HTMLCanvasElement>(null);
-
-  const sample = (e: React.PointerEvent): { rgb: RGB; x: number; y: number } | null => {
-    const display = displayRef.current;
-    if (!display || !source) return null;
-    const r = display.getBoundingClientRect();
-    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return null;
-    // Sample the full-resolution original, not the preview.
-    const x = Math.min(source.canvas.width - 1, Math.floor(fx * source.canvas.width));
-    const y = Math.min(source.canvas.height - 1, Math.floor(fy * source.canvas.height));
-    const p = source.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(x, y, 1, 1).data;
-    return { rgb: [p[0], p[1], p[2]], x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-
-  const current = picked ?? palette[0] ?? null;
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
 
   if (!source || !preview) {
-    return <EditorDropZone multiple={false} busy={busy} error={error} onFiles={(f, fm) => { clear(); void add(f, fm); }} />;
+    return (
+      <div className="space-y-4">
+        <EditorDropZone multiple={false} busy={busy} error={error} onFiles={(f, fm) => { clear(); void add(f, fm); }} />
+        <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={busy} onClick={() => {
+          clear();
+          const canvas = document.createElement('canvas');
+          canvas.width = 1600; canvas.height = 900;
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = '#2563EB'; ctx.fillRect(0, 0, 800, 900);
+          ctx.fillStyle = '#F97316'; ctx.fillRect(800, 0, 800, 900);
+          ctx.fillStyle = '#15803D'; ctx.fillRect(799, 0, 1, 900);
+          setImages([{ id: 'pixel-demo', name: 'stripes.png', format: 'png', canvas }]);
+        }}>Try a one-pixel stripe</button>
+      </div>
+    );
   }
+
+  const { width, height } = source.canvas;
+  const readPixel = (x: number, y: number): Pixel => {
+    const p = source.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(x, y, 1, 1).data;
+    return { rgb: [p[0], p[1], p[2]], alpha: p[3], x, y };
+  };
+
+  const sample = (e: React.PointerEvent) => {
+    const r = displayRef.current?.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1) return null;
+    return readPixel(Math.floor(fx * width), Math.floor(fy * height));
+  };
+
+  const select = (point: Pixel) => {
+    setPicked(point);
+    setCoords({ x: String(point.x), y: String(point.y) });
+    trackEvent({ name: 'process_success', tool: 'color-picker' });
+  };
+  const valid = (value: string, size: number) => /^\d+$/.test(value) && Number(value) < size;
+  const canPick = valid(coords.x, width) && valid(coords.y, height);
+  const pixel = picked && !Array.isArray(picked) ? picked : null;
+  const current = pixel ? (pixel.alpha === 0 ? null : pixel.rgb) : Array.isArray(picked) ? picked : palette[0];
 
   return (
     <div className="editor">
       <div className="editor-layout">
         <div className="editor-stage">
-          <div className="blur-stage">
+          <div className="blur-stage" onPointerLeave={() => { press.current = null; setHover(null); }}>
             <PreviewCanvas
               canvas={preview}
               canvasRef={displayRef}
               className="is-pickable"
-              label="Your image. Click anywhere to pick a color."
-              onPointerMove={(e) => setHover(sample(e))}
+              label="Your image. Tap to pick a color or enter pixel coordinates below."
               onPointerDown={(e) => {
-                const s = sample(e);
-                if (s) { setPicked(s.rgb); trackEvent({ name: 'process_success', tool: 'color-picker' }); }
+                press.current = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+              }}
+              onPointerMove={(e) => {
+                const start = press.current;
+                if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) press.current = null;
+                if (e.pointerType !== 'mouse') return;
+                const point = sample(e);
+                const rect = e.currentTarget.getBoundingClientRect();
+                setHover(point?.alpha ? { rgb: point.rgb, x: e.clientX - rect.left, y: e.clientY - rect.top } : null);
+              }}
+              onPointerUp={(e) => {
+                const start = press.current;
+                press.current = null;
+                if (e.type !== 'pointerup' || !start || start.id !== e.pointerId ||
+                    Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
+                const point = sample(e);
+                if (point) select(point);
               }}
             />
             {hover && (
               <span className="color-loupe" style={{ left: hover.x, top: hover.y, background: hex(hover.rgb) }} aria-hidden="true" />
             )}
           </div>
-          <p className="editor-meta">Click anywhere on the image to pick a color.</p>
+          <p className="editor-meta">Tap to pick a color. Swipe to scroll.</p>
         </div>
 
         <div className="editor-panel">
+          <form className="editor-field" onSubmit={(e) => {
+            e.preventDefault();
+            if (canPick) select(readPixel(Number(coords.x), Number(coords.y)));
+          }}>
+            <p className="editor-field__label">Pick by pixel · {width} × {height}</p>
+            {source.id === 'pixel-demo' && <p className="text-sm">Find the green stripe at X 799, Y 450. Compare X 798 and 800.</p>}
+            <div className="grid grid-cols-2 gap-2">
+              {(['x', 'y'] as const).map(axis => {
+                const size = axis === 'x' ? width : height;
+                return (
+                  <label key={axis} className="min-w-0 text-sm">{axis.toUpperCase()} (0–{size - 1})
+                    <input type="text" inputMode="numeric" className="tool-input w-full" value={coords[axis]}
+                      aria-invalid={!!coords[axis] && !valid(coords[axis], size)}
+                      onChange={(e) => setCoords({ ...coords, [axis]: e.target.value })} />
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-sm">Top left is 0, 0. Use whole numbers in the ranges shown.</p>
+            <button type="submit" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!canPick}>Pick pixel</button>
+          </form>
+          <div role="status" className="text-sm">
+            {pixel && <>X {pixel.x}, Y {pixel.y}: {pixel.alpha === 0 ? 'Fully transparent. No visible color.' :
+              <>{hex(pixel.rgb)}{pixel.alpha < 255 && ` · alpha ${pixel.alpha}/255 (before blending)`}</>}</>}
+          </div>
           {current && (
             <div className="editor-field">
               <span className="editor-field__label">{picked ? 'Picked color' : 'Main color'}</span>
@@ -130,7 +195,7 @@ export function ColorPicker() {
             <span className="editor-field__label">Color palette</span>
             <div className="color-palette">
               {palette.map((c) => (
-                <button key={hex(c)} type="button" className="color-chip" onClick={() => setPicked(c)} aria-label={`Select ${hex(c)}`}>
+                <button key={hex(c)} type="button" className="color-chip" onClick={() => { setPicked(c); setCoords({ x: '', y: '' }); }} aria-label={`Select ${hex(c)}`}>
                   <span style={{ background: hex(c) }} />
                   <span className="font-mono">{hex(c)}</span>
                 </button>
@@ -139,7 +204,7 @@ export function ColorPicker() {
             {palette.length > 0 && <CopyValue value={palette.map(hex).join(', ')} />}
           </div>
           <div className="editor-actions__row">
-            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setPicked(null); setHover(null); }}>
+            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setPicked(null); setHover(null); setCoords({ x: '', y: '' }); press.current = null; }}>
               New image
             </button>
           </div>
