@@ -326,8 +326,8 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       event.stopPropagation();
       if (picking) { setPicking(false); if (!coordinateField) pickButton.current?.focus({ preventScroll: true }); return; }
       if (!editing && lineStart) {
-        // Cancel removes both box actions. Keep focus in the coordinate tools.
-        if (event.target instanceof Element && event.target.closest('[data-cutout-box]')) pickButton.current?.focus();
+        // Cancel removes the box actions. Keep focus in the coordinate tools.
+        if (event.target === stage.current || (event.target instanceof Element && event.target.closest('[data-cutout-box]'))) pickButton.current?.focus();
         setLineStart(null);
         return;
       }
@@ -348,7 +348,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
         <canvas
           ref={stage}
           style={{ gridArea: '1 / 1' }}
-          tabIndex={editing ? -1 : undefined}
+          tabIndex={editing || lineStart ? -1 : undefined}
           width={preview.width}
           height={preview.height}
           aria-label={before ? 'Original image' : 'Background removal preview'}
@@ -359,6 +359,9 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             const rect = event.currentTarget.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
             const index = (offset: number, span: number, pixels: number) => String(Math.max(0, Math.min(pixels - 1, Math.floor(offset / span * pixels))));
+            // Keep Escape within the editor after a pointer pick, without
+            // jumping back to the controls or adding a canvas tab stop.
+            if (lineStart) event.currentTarget.focus({ preventScroll: true });
             setSpotX(index(event.clientX - rect.left, rect.width, width));
             setSpotY(index(event.clientY - rect.top, rect.height, height));
             setPicking(false);
@@ -491,17 +494,18 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
-            {lineStart && (['erase', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" data-cutout-box="" className="tool-btn tool-btn--secondary"
+            {lineStart && (['outside', 'inside', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" data-cutout-box="" className="tool-btn tool-btn--secondary"
               disabled={picking || !source || !keepBox}
               onClick={(event) => {
                 if (picking || !source || px === null || py === null || !keepBox) return;
                 finishBrushing(); setBefore(false);
-                onStroke({ mode: boxMode, size: 0, keepBox, pixelGrid: grid,
+                onStroke({ mode: boxMode === 'restore' ? 'restore' : 'erase', size: 0, keepBox, pixelGrid: grid,
+                  clearInside: boxMode === 'inside',
                   points: [center(lineStart.x, lineStart.y), center(px, py)] });
                 setLineStart(null);
                 // The activated box action disappears. Keep keyboard focus in view.
                 pickButton.current?.focus({ preventScroll: event.detail !== 0 });
-              }}>{boxMode === 'erase' ? 'Clear outside box' : 'Restore inside box'}</button>)}
+              }}>{boxMode === 'outside' ? 'Clear outside box' : boxMode === 'inside' ? 'Clear inside box' : 'Restore inside box'}</button>)}
             {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {
                 finishBrushing(); setPicking(false);
@@ -514,7 +518,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             {keepBox && `Box spans ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
             {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
           </p>
-          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. Clear outside box erases everything beyond the dashed box. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
+          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. Clear outside box keeps only the area within the dashed box. Clear inside box removes that area instead, leaving the rest untouched. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
         </details>
       </details>
     </div>
