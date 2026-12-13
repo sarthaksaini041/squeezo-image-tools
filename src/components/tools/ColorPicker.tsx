@@ -9,6 +9,18 @@ type RGB = [number, number, number];
 
 const hex = ([r, g, b]: RGB) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 
+function contrast(first: RGB, second: RGB) {
+  const luminance = (rgb: RGB) => {
+    const [r, g, b] = rgb.map(value => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const a = luminance(first), b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 function hsl([r, g, b]: RGB) {
   r /= 255; g /= 255; b /= 255;
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
@@ -67,6 +79,7 @@ export function ColorPicker() {
   const preview = useMemo(() => (source ? downscaleSource(source, 1400).canvas : null), [source]);
   const palette = useMemo(() => (preview ? extractPalette(preview) : []), [preview]);
   type Pixel = { rgb: RGB; alpha: number; x: number; y: number };
+  const [reference, setReference] = useState<Pixel | null>(null);
   const [picked, setPicked] = useState<Pixel | RGB | null>(null);
   const [hover, setHover] = useState<{ rgb: RGB; x: number; y: number } | null>(null);
   const [coords, setCoords] = useState({ x: '', y: '' });
@@ -113,7 +126,9 @@ export function ColorPicker() {
   const valid = (value: string, size: number) => /^\d+$/.test(value) && Number(value) < size;
   const canPick = valid(coords.x, width) && valid(coords.y, height);
   const pixel = picked && !Array.isArray(picked) ? picked : null;
-  const current = pixel ? (pixel.alpha === 0 ? null : pixel.rgb) : Array.isArray(picked) ? picked : palette[0];
+  const editing = !picked && !!(coords.x || coords.y);
+  const ratio = reference && pixel?.alpha === 255 ? contrast(reference.rgb, pixel.rgb) : null;
+  const current = editing ? null : pixel ? (pixel.alpha === 0 ? null : pixel.rgb) : Array.isArray(picked) ? picked : palette[0];
 
   return (
     <div className="editor">
@@ -166,7 +181,7 @@ export function ColorPicker() {
                   <label key={axis} className="min-w-0 text-sm">{axis.toUpperCase()} (0–{size - 1})
                     <input type="text" inputMode="numeric" className="tool-input w-full" value={coords[axis]}
                       aria-invalid={!!coords[axis] && !valid(coords[axis], size)}
-                      onChange={(e) => setCoords({ ...coords, [axis]: e.target.value })} />
+                      onChange={(e) => { setPicked(null); setCoords({ ...coords, [axis]: e.target.value }); }} />
                   </label>
                 );
               })}
@@ -175,15 +190,36 @@ export function ColorPicker() {
             <button type="submit" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={!canPick}>Pick pixel</button>
           </form>
           <div role="status" className="text-sm">
+            {editing && (canPick ? 'Choose Pick pixel to sample this position.' : 'Enter valid X and Y coordinates.')}
             {pixel && <>X {pixel.x}, Y {pixel.y}: {pixel.alpha === 0 ? 'Fully transparent. No visible color.' :
               <>{hex(pixel.rgb)}{pixel.alpha < 255 && ` · alpha ${pixel.alpha}/255 (before blending)`}</>}</>}
           </div>
+          {(reference || pixel) && (
+            <div className="editor-field text-sm">
+              <span className="editor-field__label">Text contrast</span>
+              {reference ? (
+                <>
+                  <p>Reference: {hex(reference.rgb)} at {reference.x}, {reference.y}</p>
+                  <div role="status">
+                    {ratio !== null ? (
+                      <>{Math.floor(ratio * 1000) / 1000}:1 · {ratio >= 4.5 ? 'Meets normal and large text thresholds' :
+                        ratio >= 3 ? 'Meets large text threshold only' : 'Below both text thresholds'}</>
+                    ) : 'Pick another opaque pixel to compare.'}
+                  </div>
+                  <p>WCAG AA: 4.5:1 for normal text, 3:1 for large. Ratio shown rounded down. Sample solid areas away from blurred edges. This checks only the pair.</p>
+                  <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => setReference(null)}>Clear reference</button>
+                </>
+              ) : pixel?.alpha === 255 ? (
+                <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => setReference(pixel)}>Use as contrast reference</button>
+              ) : <p>Pick an opaque pixel. Transparency changes the visible color.</p>}
+            </div>
+          )}
           {current && (
             <div className="editor-field">
               <span className="editor-field__label">{picked ? 'Picked color' : 'Main color'}</span>
               <div className="color-current">
                 <span className="color-swatch-lg" style={{ background: hex(current) }} />
-                <div className="color-values" data-testid="color-values">
+                <div key={hex(current)} className="color-values" data-testid="color-values">
                   <CopyValue value={hex(current)} />
                   <CopyValue value={`rgb(${current.join(', ')})`} />
                   <CopyValue value={hsl(current)} />
@@ -204,7 +240,7 @@ export function ColorPicker() {
             {palette.length > 0 && <CopyValue value={palette.map(hex).join(', ')} />}
           </div>
           <div className="editor-actions__row">
-            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setPicked(null); setHover(null); setCoords({ x: '', y: '' }); press.current = null; }}>
+            <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" onClick={() => { clear(); setReference(null); setPicked(null); setHover(null); setCoords({ x: '', y: '' }); press.current = null; }}>
               New image
             </button>
           </div>

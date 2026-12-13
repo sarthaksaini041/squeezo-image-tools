@@ -42,6 +42,17 @@ async function editor(page, tool) {
       assert.match(await page.getByTestId('color-values').innerText(), /#15803D/);
       await x.fill('1600');
       assert.ok(await page.getByRole('button',{name:'Pick pixel'}).isDisabled());
+      assert.equal(await page.getByTestId('color-values').count(),0,'Invalid edits must hide stale copy buttons');
+      await x.fill('798'); await x.press('Enter');
+      await page.getByRole('button',{name:'Use as contrast reference'}).click();
+      await x.fill('800'); await x.press('Enter');
+      await page.getByText('1.843:1 · Below both text thresholds',{exact:true}).waitFor();
+      await x.fill('799');
+      assert.equal(await page.getByText(/1[.]843:1/).count(),0);
+      await x.press('Enter');
+      await page.getByText('1.03:1 · Below both text thresholds',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Clear reference'}).click();
+      assert.equal(await page.getByText(/1[.]03:1/).count(),0);
       return;
     }
     case 'image-to-base64': {
