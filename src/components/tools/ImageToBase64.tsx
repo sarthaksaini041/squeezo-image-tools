@@ -53,11 +53,21 @@ function CopyBlock({ label, value, testId }: { label: string; value: string; tes
   );
 }
 
-function Base64Budget() {
+function Base64Budget({ items }: { items: Encoded[] }) {
   const [direction, setDirection] = useState('cap');
   const [cap, setCap] = useState('1024');
   const [bytes, setBytes] = useState('100');
   const [mime, setMime] = useState('');
+  // The native details panel can be used before JS arrives. Preserve early edits
+  // and wait to allow direction changes until the input label can change too.
+  const countAs = useRef<HTMLSelectElement>(null);
+  const amount = useRef<HTMLInputElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (amount.current) setCap(amount.current.value);
+    if (countAs.current) setMime(countAs.current.value);
+    setReady(true);
+  }, []);
   const prefix = mime ? `data:${mime};base64,`.length : 0;
   const reverse = direction === 'cap';
   const raw = reverse ? cap : bytes;
@@ -65,36 +75,54 @@ function Base64Budget() {
   const fmt = (v: number) => v.toLocaleString('en-US');
   const available = n !== null ? Math.max(0, n - prefix) : 0;
   const limit = 3 * Math.floor(available / 4);
+  const fit = (length: number, budget: number) => {
+    const diff = budget - length;
+    return `${fmt(length)} characters · ${diff === 0 ? 'exact fit' : fmt(Math.abs(diff)) + (diff > 0 ? ' left' : ' over')}`;
+  };
   return <details className="tool-panel">
     <summary className="cursor-pointer font-medium">Plan a Base64 size budget</summary>
     <p className="editor-hint mt-2">Check a field’s character limit before encoding. Counts standard padded Base64 on one line, without HTML, CSS or JSON wrapping.</p>
     <label className="mt-2 block">Calculate
-      <select aria-label="Calculate" className="tool-input" value={direction} onChange={e => setDirection(e.target.value)}>
+      <select aria-label="Calculate" disabled={!ready} className="tool-input" value={direction} onChange={e => setDirection(e.target.value)}>
         <option value="cap">Maximum file bytes from a character limit</option>
         <option value="bytes">Encoded characters from file bytes</option>
       </select>
     </label>
     <label className="mt-2 block">Count as
-      <select aria-label="Count as" className="tool-input" value={mime} onChange={e => setMime(e.target.value)}>
+      <select aria-label="Count as" ref={countAs} className="tool-input" defaultValue="" onChange={e => setMime(e.target.value)}>
         <option value="">Base64 text only</option>
         {Object.values(MIME).map(m => <option key={m} value={m}>{m} data URI</option>)}
       </select>
     </label>
     <label className="mt-2 block">{reverse ? 'Character limit' : 'Original file bytes'}
-      <input className="tool-input" type="text" inputMode="numeric" value={raw} onChange={e => (reverse ? setCap : setBytes)(e.target.value)} />
+      <input className="tool-input" type="text" ref={amount} key={direction} inputMode="numeric" defaultValue={raw} onChange={e => (reverse ? setCap : setBytes)(e.target.value)} />
     </label>
-    <p role="status" className="mt-2">{n === null ? 'Enter a whole number from 0 to 999,999,999 without separators.' :
+    <p role="status" className="mt-2">{!ready ? 'Loading calculator…' : n === null ? 'Enter a whole number from 0 to 999,999,999 without separators.' :
       reverse ? n < prefix ? `The ${prefix}-character data URI prefix alone exceeds this limit.` :
       `Maximum file size: ${fmt(limit)} bytes. ${prefix} characters used by the prefix.` :
       `Encoded length: ${fmt(prefix + 4 * Math.ceil(n / 3))} characters, including ${prefix} prefix characters.`}</p>
+    {ready && reverse && n !== null && items.length > 0 && (
+      <div aria-live="polite" className="mt-2 text-sm">
+        <strong>Your results vs. the {fmt(n)}-character limit</strong>
+        <p className="editor-hint">Each output is checked separately using its actual prefix, regardless of the planner format above.</p>
+        {items.map(({ name, dataUrl }, i) => (
+          <div key={i} className="mt-2">
+            <strong className="break-all">{name}</strong>
+            <p>Base64 only: {fit(dataUrl.length - dataUrl.indexOf(',') - 1, n)}</p>
+            <p>Data URI: {fit(dataUrl.length, n)}</p>
+          </div>
+        ))}
+      </div>
+    )}
     <p className="editor-hint mt-2">This is a size calculation, not an upload limit. The encoder accepts files up to 10 MiB each.</p>
   </details>;
 }
 
-function Encoder({ showResults }: { showResults: boolean }) {
+function Encoder({ showResults, items, setItems }: {
+  showResults: boolean; items: Encoded[]; setItems: (next: Encoded[]) => void;
+}) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const [items, setItems] = useState<Encoded[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const encoding = useRef(false);
@@ -234,6 +262,7 @@ function Decoder({ input, setInput }: { input: string; setInput: (value: string)
 }
 
 export function ImageToBase64() {
+  const [items, setItems] = useState<Encoded[]>([]);
   const [mode, setMode] = useState<'encode' | 'decode'>('encode');
   // Keep the paste in this mounted tool only. Preview and download state reset on mode change.
   const [decodeInput, setDecodeInput] = useState('');
@@ -243,9 +272,9 @@ export function ImageToBase64() {
         <button type="button" aria-pressed={mode === 'encode'} onClick={() => setMode('encode')}>Image → Base64</button>
         <button type="button" aria-pressed={mode === 'decode'} onClick={() => setMode('decode')}>Base64 → Image</button>
       </div>
-      <div hidden={mode !== 'encode'}><Encoder showResults={mode === 'encode'} /></div>
+      <div hidden={mode !== 'encode'}><Encoder items={items} setItems={setItems} showResults={mode === 'encode'} /></div>
       {mode === 'decode' && <Decoder input={decodeInput} setInput={setDecodeInput} />}
-      <Base64Budget />
+      <Base64Budget items={mode === 'encode' ? items : []} />
     </div>
   );
 }
