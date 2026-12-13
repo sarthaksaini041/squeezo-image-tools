@@ -102,6 +102,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [mode, setMode] = useState<Stroke['mode']>('erase');
   const [halfStrength, setHalfStrength] = useState(false);
   const [brushSize, setBrushSize] = useState(6);
+  const [oval, setOval] = useState(false);
   const [pixelSpot, setPixelSpot] = useState(false);
   const [lineStart, setLineStart] = useState<Point | null>(null);
   const [source, setSource] = useState<ImageBitmap | HTMLCanvasElement | null>(null);
@@ -308,12 +309,21 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     return () => document.removeEventListener('keydown', cancelFromExport);
   });
 
+  // The pointer mode may have revealed the canvas far from its control.
+  // A focused button does not scroll back into view on a second focus().
+  function returnToTool(button: HTMLButtonElement | null) {
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+
   function point(event: PointerEvent<HTMLCanvasElement>, bounds: DOMRect): Point {
     return {
       x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
       y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
     };
   }
+
+  const ovalMode = oval && Boolean(lineStart);
 
   return (
     <div className="cutout-editor" onKeyDown={(event) => {
@@ -324,7 +334,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
         (!coordinateField && event.target instanceof Element && event.target.closest('input:not([type="range"]):not([type="checkbox"]), select, textarea, [contenteditable="true"]'))) return;
       event.preventDefault();
       event.stopPropagation();
-      if (picking) { setPicking(false); if (!coordinateField) pickButton.current?.focus({ preventScroll: true }); return; }
+      if (picking) { setPicking(false); if (!coordinateField) returnToTool(pickButton.current); return; }
       if (!editing && lineStart) {
         // Cancel removes the box actions. Keep focus in the coordinate tools.
         if (event.target === stage.current || (event.target instanceof Element && event.target.closest('[data-cutout-box]'))) pickButton.current?.focus();
@@ -333,7 +343,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       }
       finishBrushing();
       // The toggle may be off screen when editing coordinates on a phone.
-      if (!coordinateField) brushToggle.current?.focus({ preventScroll: true });
+      if (!coordinateField) returnToTool(brushToggle.current);
     }}>
       <div className="cutout-preview-header">
         <p className="cutout-preview-name" title={file.name}>{file.name}</p>
@@ -407,10 +417,16 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             style={{ gridArea: '1 / 1', zIndex: 1, pointerEvents: 'none', maxInlineSize: '100%', inlineSize: 'auto', blockSize: 'auto', maxBlockSize: 'min(60dvh, 540px)' }}>
             {['black', 'white'].map(color => (
               <g key={color} fill="none" stroke={color} strokeWidth={color === 'black' ? 3 : 1}>
-                {keepBox && <rect x={keepBox.left} y={keepBox.top} width={keepBox.right - keepBox.left}
-                  height={keepBox.bottom - keepBox.top} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
-                <line x1={(lineStart.x + 0.5) * grid.width / width} y1={(lineStart.y + 0.5) * grid.height / height}
-                  x2={(px + 0.5) * grid.width / width} y2={(py + 0.5) * grid.height / height} vectorEffect="non-scaling-stroke" />
+                {oval && keepBox ? (
+                  <ellipse cx={(keepBox.left + keepBox.right) / 2} cy={(keepBox.top + keepBox.bottom) / 2}
+                    rx={(keepBox.right - keepBox.left) / 2} ry={(keepBox.bottom - keepBox.top) / 2}
+                    strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />
+                ) : <>
+                  {keepBox && <rect x={keepBox.left} y={keepBox.top} width={keepBox.right - keepBox.left}
+                    height={keepBox.bottom - keepBox.top} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+                  <line x1={(lineStart.x + 0.5) * grid.width / width} y1={(lineStart.y + 0.5) * grid.height / height}
+                    x2={(px + 0.5) * grid.width / width} y2={(py + 0.5) * grid.height / height} vectorEffect="non-scaling-stroke" />
+                </>}
               </g>
             ))}
           </svg>
@@ -483,8 +499,12 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                 aria-invalid={py === null} onChange={(event) => { setPicking(false); setSpotY(event.currentTarget.value); }} />
             </label>
           </div>
+          {lineStart && <label className="my-2 flex items-center gap-2 text-sm" data-cutout-box="">
+            <input type="checkbox" checked={oval} onChange={(event) => setOval(event.currentTarget.checked)} />
+            Use an oval instead of a box
+          </label>}
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" className="tool-btn tool-btn--secondary" disabled={picking || !source || px === null || py === null || Boolean(samePoint)}
+            {!ovalMode && <button type="button" className="tool-btn tool-btn--secondary" disabled={picking || !source || px === null || py === null || Boolean(samePoint)}
               onClick={() => {
                 if (px === null || py === null || !source || samePoint) return;
                 finishBrushing(); setPicking(false); setBefore(false);
@@ -493,32 +513,33 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                   points: lineStart ? [center(lineStart.x, lineStart.y), end] : [end],
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
-              }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
-            {lineStart && (['outside', 'inside', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" data-cutout-box="" className="tool-btn tool-btn--secondary"
+              }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>}
+            {lineStart && (ovalMode ? ['inside', 'restore'] as const : ['outside', 'inside', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" data-cutout-box="" className="tool-btn tool-btn--secondary"
               disabled={picking || !source || !keepBox}
               onClick={(event) => {
                 if (picking || !source || px === null || py === null || !keepBox) return;
                 finishBrushing(); setBefore(false);
                 onStroke({ mode: boxMode === 'restore' ? 'restore' : 'erase', size: 0, keepBox, pixelGrid: grid,
-                  clearInside: boxMode === 'inside',
+                  clearInside: boxMode === 'inside', oval: ovalMode,
                   points: [center(lineStart.x, lineStart.y), center(px, py)] });
                 setLineStart(null);
                 // The activated box action disappears. Keep keyboard focus in view.
                 pickButton.current?.focus({ preventScroll: event.detail !== 0 });
-              }}>{boxMode === 'outside' ? 'Clear outside box' : boxMode === 'inside' ? 'Clear inside box' : 'Restore inside box'}</button>)}
+              }}>{ovalMode ? (boxMode === 'inside' ? 'Clear inside oval' : 'Restore inside oval') : boxMode === 'outside' ? 'Clear outside box' : boxMode === 'inside' ? 'Clear inside box' : 'Restore inside box'}</button>)}
             {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {
                 finishBrushing(); setPicking(false);
                 if (lineStart) setLineStart(null);
-                else if (px !== null && py !== null) setLineStart({ x: px, y: py });
+                else if (px !== null && py !== null) { setOval(false); setLineStart({ x: px, y: py }); }
               }}>{lineStart ? 'Cancel line' : 'Set as line start'}</button>}
           </div>
           <p role="status" className="text-sm">
             {lineStart && `Start: (${lineStart.x}, ${lineStart.y}). Pick or type a different endpoint. Escape cancels a pick or brush first, then the start. `}
-            {keepBox && `Box spans ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
+            {keepBox && `${ovalMode ? 'Oval' : 'Box'} spans ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
             {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
           </p>
-          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. For a thin box, keep X or Y the same and check the export size below the buttons. Clear outside box keeps only the area within the dashed box. Clear inside box removes that area instead, leaving the rest untouched. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
+          {ovalMode ? <p className="text-sm">Use opposite corners to fit an oval over a hole, such as a cup handle. Clear removes the inside with a smooth edge. Restore brings back the original there, including background. Undo reverses the edit exactly.</p>
+            : !pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. For a thin box, keep X or Y the same and check the export size below the buttons. Clear outside box keeps only the area within the dashed box. Clear inside box removes that area instead, leaving the rest untouched. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
         </details>
       </details>
     </div>

@@ -111,7 +111,43 @@ async function pdf(page) {
   assert.ok(bytes.length < file.buffer.length);
 }
 
-const cases = ['rotate-image','add-watermark','black-and-white-photo','blur-image','merge-images',
+async function cutout(page) {
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.getByLabel('Keep existing transparency').check();
+  await button('Try a sample').click();
+  await page.getByText('Refine edges', { exact: true }).click();
+  await page.getByText('Place a brush spot by coordinates', { exact: true }).click();
+  await button('Brush on image').click();
+  await page.keyboard.press('Escape');
+  assert.ok(await button('Brush on image').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && r.top >= document.querySelector('.site-header').getBoundingClientRect().bottom && r.bottom <= innerHeight;
+  }));
+  const save = () => download(page, button('Download image'));
+  const original = await save();
+  const coords = async (x, y) => {
+    await page.getByLabel(/^X pixel/).fill(String(x));
+    await page.getByLabel(/^Y pixel/).fill(String(y));
+  };
+  await coords(190, 170);
+  await button('Set as line start').click();
+  await coords(250, 229);
+  await page.getByLabel('Use an oval instead of a box').check();
+  await button('Clear inside oval').click();
+  const { data, info } = await sharp(await save()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [432, 400]);
+  const before = await sharp(original).ensureAlpha().raw().toBuffer();
+  const offset = (x, y) => (y * info.width + x) * 4;
+  assert.equal(before[offset(220, 200) + 3], 255);
+  assert.equal(data[offset(220, 200) + 3], 0);
+  for (const x of [190, 250]) for (const y of [170, 229]) {
+    assert.equal(data.readUInt32LE(offset(x, y)), before.readUInt32LE(offset(x, y)));
+  }
+  await button('Undo brush stroke').click();
+  assert.ok((await save()).equals(original));
+}
+
+const cases = ['remove-image-background','rotate-image','add-watermark','black-and-white-photo','blur-image','merge-images',
   'image-color-picker','image-to-base64','photo-checker','compress-pdf-to-kb','form-notice-reader','application-kit'];
 const selected = process.argv.length > 2 ? process.argv.slice(2) : cases;
 try {
@@ -131,7 +167,7 @@ try {
     });
     try {
       await page.goto(new URL('/tools/'+tool+'/',base).href,{waitUntil:'networkidle'});
-      const check = {'form-notice-reader':notice,'application-kit':kit,'compress-pdf-to-kb':pdf}[tool] || editor;
+      const check = {'remove-image-background':cutout,'form-notice-reader':notice,'application-kit':kit,'compress-pdf-to-kb':pdf}[tool] || editor;
       await check(page,tool);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Horizontal overflow');
       assert.deepEqual(errors,[]);
