@@ -9,7 +9,7 @@ import { backgroundRemovalExamples } from '@/data/background-removal';
 import { downloadFilesAsZip, replaceFileExtension, triggerBlobDownload } from '@/lib/image-engine/download';
 import { MAX_DIMENSION, MAX_PIXELS } from '@/lib/image-engine/magic-bytes';
 import type { DetectedFormat } from '@/lib/image-engine/types';
-import { cutoutExportDimensions, exportCutout, type Background, type ExportFormat, type Matte, type Stroke } from '@/lib/background-removal/cutout';
+import { cutoutExportDimensions, exportCutout, inspectTransparency, type Background, type ExportFormat, type Matte, type Stroke } from '@/lib/background-removal/cutout';
 import type { MaskResult, Quality, WorkerRequest, WorkerResponse } from '@/lib/background-removal/protocol';
 import { HQ_MODEL, supportsHighQuality } from '@/lib/background-removal/high-quality';
 import { DropZone } from './shared/DropZone';
@@ -78,6 +78,9 @@ export function BackgroundRemover() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const transferBusy = saving || copying || checking;
+  const [inspection, setInspection] = useState<{ id: string; strokes: Stroke[]; message: string } | null>(null);
   const [canCopy, setCanCopy] = useState(false);
   const [copyResult, setCopyResult] = useState<{
     imageId: string; strokes: Stroke[]; background: Background; kind: 'success' | 'error'; message: string;
@@ -129,6 +132,8 @@ export function BackgroundRemover() {
   const dimensions = activeImage?.result && cutoutExportDimensions(activeImage.result.width, activeImage.result.height);
   const visibleCopyResult = activeImage && copyResult && copyResult.imageId === activeImage.id &&
     copyResult.strokes === activeImage.strokes && copyResult.background === background ? copyResult : null;
+  const checkMessage = inspection && activeImage?.id === inspection.id && activeImage.strokes === inspection.strokes
+    ? inspection.message : '';
   const readyImages = images.filter((image) => image.status === 'ready');
   const hasRetry = images.some((image) => image.status === 'cancelled' || image.status === 'error');
 
@@ -352,6 +357,25 @@ export function BackgroundRemover() {
     }
   }
 
+  async function checkTransparency({ id, result, file, strokes }: ImageJob) {
+    if (!result || transferRef.current) return;
+    transferRef.current = true;
+    setChecking(true);
+    try {
+      const { clear, partial, opaque } = await inspectTransparency(file, result.mask, strokes);
+      const note = !opaque && !partial ? 'Nothing is visible. Try Undo or Restore in Refine edges. '
+        : !clear && !partial ? 'Every pixel is opaque. Use Erase in Refine edges to clear an area. ' : '';
+      const count = (n: number) => n.toLocaleString('en-US');
+      setInspection({ id, strokes, message: note + 'Full PNG: ' + count(clear) + ' transparent, ' +
+        count(partial) + ' partially transparent, ' + count(opaque) + ' opaque pixels.' });
+    } catch {
+      setInspection({ id, strokes, message: 'Could not check transparency. Try a smaller image.' });
+    } finally {
+      transferRef.current = false;
+      setChecking(false);
+    }
+  }
+
   async function copyPng(image: ImageJob) {
     if (!canCopy || transferRef.current || !image.result) return;
     const { mask } = image.result;
@@ -430,7 +454,7 @@ export function BackgroundRemover() {
           sizeHint={'8\u00a0images max · 100\u00a0MB/file'}
           compact={images.length > 0}
           maxFiles={Math.max(1, maxBatch - images.length)}
-          disabled={!sampleReady || running || loadingSample || saving || copying || images.length >= maxBatch}
+          disabled={!sampleReady || running || loadingSample || transferBusy || images.length >= maxBatch}
           onFilesAccepted={addImages}
         />
         {images.length === 0 && (
@@ -474,7 +498,7 @@ export function BackgroundRemover() {
           <CutoutEditor
             key={activeImage.id}
             onSaveMask={(variant) => void save([activeImage], false, variant)}
-            transferBusy={saving || copying}
+            transferBusy={transferBusy}
             file={activeImage.file}
             mask={activeImage.result.mask}
             width={activeImage.result.width}
@@ -495,7 +519,7 @@ export function BackgroundRemover() {
             {activeImage.requestedQuality === 'high' && activeImage.result.quality === 'standard' && (
               <p className="m-0 text-sm" role="status">High detail could not load for this image, so the standard model was used.</p>
             )}
-            <fieldset disabled={copying || saving}>
+            <fieldset disabled={transferBusy}>
               <legend>Background</legend>
               <div className="cutout-options">
                 <button type="button" className="tool-chip" aria-pressed={background === 'transparent'}
@@ -509,48 +533,55 @@ export function BackgroundRemover() {
             </fieldset>
             <div className="cutout-format">
               <label htmlFor="cutout-format">Download format</label>
-              <Select id="cutout-format" disabled={copying || saving} value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)}>
+              <Select id="cutout-format" disabled={transferBusy} value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)}>
                 <option value="png">PNG</option>
                 <option value="webp">WebP</option>
                 <option value="jpeg" disabled={background === 'transparent'}>JPG</option>
               </Select>
             </div>
             {dimensions && <p className="m-0 text-sm" style={{ color: 'var(--muted)' }} data-testid="cutout-output-size">Export size: {dimensions.width} × {dimensions.height} px</p>}
+            {background === 'transparent' && format === 'png' && (
+              <div>
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
+                  onClick={() => void checkTransparency(activeImage)}>Check transparency</button>
+                <p className="m-0 text-sm" role="status">{checking ? 'Checking full PNG…' : checkMessage}</p>
+              </div>
+            )}
             {background === 'transparent' && (
               <details>
                 <summary>Trim transparent margins</summary>
                 <p className="my-2 text-sm">Save a separate PNG cropped to the outermost visible pixels, including faint edges. Download image and all masks keep the full export frame.</p>
-                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
                   onClick={() => void save([activeImage], false, 'trim')}>Download trimmed PNG</button>
                 <p className="my-2 text-sm">Need a square icon? Center the trimmed cutout with at least 10% transparent padding on each side, up to 1024 × 1024 px. Small subjects stay at their original size.</p>
-                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
                   onClick={() => void save([activeImage], false, 'transparent-square')}>Download transparent square PNG</button>
               </details>
             )}
             <details>
               <summary>Frame the subject on a white square</summary>
               <p className="my-2 text-sm">Center the visible cutout with at least 10% margin on every side. Saves a separate white PNG, up to 1024 × 1024 px, without enlarging the subject or changing your other downloads.</p>
-              <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+              <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
                 onClick={() => void save([activeImage], false, 'square')}>Download square PNG</button>
             </details>
             <div className="cutout-downloads">
-              <ContinueEditing source={activeImage.file} disabled={saving || copying || running} lossless
+              <ContinueEditing source={activeImage.file} disabled={transferBusy || running} lossless
                 output={async () => ({
                   blob: await exportCutout(activeImage.file, activeImage.result!.mask, activeImage.strokes, background, 'png'),
                   filename: replaceFileExtension(activeImage.file.name, 'png', '-cutout'),
                 })} />
-              <button type="button" className="tool-btn tool-btn--primary" aria-disabled={saving || copying}
+              <button type="button" className="tool-btn tool-btn--primary" aria-disabled={transferBusy}
                 onClick={() => void save([activeImage], false)}>
                 <Download size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Download image'}
               </button>
               {canCopy && (
-                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={saving || copying}
+                <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
                   onClick={() => void copyPng(activeImage)}>
                   <Copy size={16} aria-hidden="true" /> {copying ? 'Copying…' : 'Copy PNG'}
                 </button>
               )}
               {readyImages.length > 1 && (
-                <button type="button" className="tool-btn tool-btn--secondary" disabled={running} aria-disabled={saving || copying || running}
+                <button type="button" className="tool-btn tool-btn--secondary" disabled={running} aria-disabled={transferBusy || running}
                   onClick={() => void save(readyImages, true)}>
                   <Archive size={16} aria-hidden="true" /> Download ZIP
                 </button>
@@ -564,7 +595,7 @@ export function BackgroundRemover() {
         <section className="cutout-files" aria-label="Selected images">
           <div className="cutout-file-toolbar">
             <strong>{readyImages.length} of {images.length} ready</strong>
-            {!running && !saving && !copying && hasRetry && (
+            {!running && !transferBusy && hasRetry && (
               <button ref={retryButton} className="tool-btn tool-btn--secondary" type="button" onClick={(event) => {
                 followRetry.current = event.detail === 0 && document.activeElement === event.currentTarget;
                 const retry = images.filter((image) => image.status === 'error' || image.status === 'cancelled');
@@ -582,10 +613,10 @@ export function BackgroundRemover() {
                 </div>
                 <div className="cutout-file-actions">
                   {image.status === 'ready' && images.length > 1 && (
-                    <button type="button" className="tool-btn tool-btn--secondary" aria-pressed={image.id === selectedId} disabled={saving || copying}
+                    <button type="button" className="tool-btn tool-btn--secondary" aria-pressed={image.id === selectedId} disabled={transferBusy}
                       onClick={() => selectImage(image.id)}><ImagePlus size={16} aria-hidden="true" /> Edit</button>
                   )}
-                  <button type="button" className="tool-btn tool-btn--secondary" disabled={running || saving || copying}
+                  <button type="button" className="tool-btn tool-btn--secondary" disabled={running || transferBusy}
                     ref={(node) => { if (node) removeButtons.current.set(image.id, node); else removeButtons.current.delete(image.id); }}
                     aria-label={`Remove ${image.file.name}`} onClick={() => remove(image.id)}><X size={16} aria-hidden="true" /></button>
                 </div>
