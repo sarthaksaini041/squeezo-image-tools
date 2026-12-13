@@ -208,14 +208,32 @@ export async function inspectTransparency(file: File, mask: AlphaMask, strokes: 
     const context = output.getContext('2d')!;
     const strip = Math.max(1, Math.floor(65_536 / width));
     let clear = 0, opaque = 0;
+    let left = width, right = -1, top = height, bottom = -1;
+    // Find placement while counting; don't decode again or retain a full alpha plane.
     for (let y = 0; y < height; y += strip) {
-      const rgba = context.getImageData(0, y, width, Math.min(strip, height - y)).data;
-      for (let i = 3; i < rgba.length; i += 4) {
-        if (rgba[i] === 0) clear++;
-        else if (rgba[i] === 255) opaque++;
+      const rows = Math.min(strip, height - y);
+      const rgba = context.getImageData(0, y, width, rows).data;
+      for (let row = 0, i = 3; row < rows; row++) {
+        let first = width, last = -1;
+        for (let x = 0; x < width; x++, i += 4) {
+          const a = rgba[i];
+          if (!a) { clear++; continue; }
+          if (a === 255) opaque++;
+          if (first === width) first = x;
+          last = x;
+        }
+        if (last < 0) continue;
+        left = Math.min(left, first);
+        right = Math.max(right, last);
+        top = Math.min(top, y + row);
+        bottom = y + row;
       }
     }
-    return { clear, opaque, partial: width * height - clear - opaque };
+    const trim = right < 0 ? null : {
+      width: right - left + 1, height: bottom - top + 1,
+      left, top, right: width - 1 - right, bottom: height - 1 - bottom,
+    };
+    return { clear, opaque, partial: width * height - clear - opaque, trim };
   } finally {
     output.width = output.height = 0;
   }

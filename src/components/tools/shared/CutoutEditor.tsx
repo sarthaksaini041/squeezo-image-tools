@@ -111,6 +111,16 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   const pickButton = useRef<HTMLButtonElement>(null);
+  const coordinates = useRef<HTMLDivElement>(null);
+  const picked = useRef(false);
+  useLayoutEffect(() => {
+    if (picking || !picked.current) return;
+    picked.current = false;
+    // Return to the chosen values after the pick prompt has disappeared.
+    // Focusing the group rather than an input keeps phone keyboards closed.
+    coordinates.current?.focus({ preventScroll: true });
+    coordinates.current?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }, [picking]);
   const [spotX, setSpotX] = useState(() => String(Math.floor(width / 2)));
   const [spotY, setSpotY] = useState(() => String(Math.floor(height / 2)));
   const pixel = (text: string, length: number) => /^\d{1,8}$/.test(text) && Number(text) < length ? Number(text) : null;
@@ -369,9 +379,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             const rect = event.currentTarget.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
             const index = (offset: number, span: number, pixels: number) => String(Math.max(0, Math.min(pixels - 1, Math.floor(offset / span * pixels))));
-            // Keep Escape within the editor after a pointer pick, without
-            // jumping back to the controls or adding a canvas tab stop.
-            if (lineStart) event.currentTarget.focus({ preventScroll: true });
+            picked.current = true;
             setSpotX(index(event.clientX - rect.left, rect.width, width));
             setSpotY(index(event.clientY - rect.top, rect.height, height));
             setPicking(false);
@@ -489,7 +497,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             <input type="checkbox" disabled={Boolean(lineStart)} checked={pixelSpot} onChange={(event) => setPixelSpot(event.currentTarget.checked)} />
             Edit one mask pixel at export size
           </label>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div ref={coordinates} role="group" aria-label="Brush coordinates" tabIndex={-1} className="grid gap-2 sm:grid-cols-2">
             <label className="text-sm">X pixel (0–{width - 1})
               <input className="tool-input" type="text" inputMode="numeric" data-cutout-coordinate="" value={spotX}
                 aria-invalid={px === null} onChange={(event) => { setPicking(false); setSpotX(event.currentTarget.value); }} />
