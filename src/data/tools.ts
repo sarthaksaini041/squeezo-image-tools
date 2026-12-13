@@ -1233,7 +1233,8 @@ export const TOOLS: ToolDefinition[] = [
     steps: ['Add an image.', 'Click anywhere on it to pick that color.', 'Copy the HEX, RGB or HSL value, or the whole palette.'],
     technicalNotes: [
       'Colors are read from the full-resolution original, not the scaled preview.',
-      'Zoom into a screenshot of the exact area for the most precise pick on very small details.',
+      'For a one-pixel line, enter X and Y and choose Pick pixel. Count right and down from 0, 0 at the top left. In the stripe example, X 799 and Y 450 gives green (#15803D), even if the line disappears in the preview.',
+      'Values come from the decoded image, not raw file bytes. Translucent pixels may round during decoding; the background also changes their appearance. Fully transparent pixels have no visible color.',
     ],
     faqs: [
       { question: 'What is a HEX color code?', answer: 'A six-character code such as #F5C518 that describes a color’s red, green and blue values. It is used in CSS, design tools and brand guides.' },

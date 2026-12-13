@@ -35,6 +35,13 @@ async function editor(page, tool) {
       await page.locator('canvas.is-pickable').click();
       await page.getByText('Picked color',{exact:true}).waitFor();
       assert.match(await page.getByTestId('color-values').innerText(), /#[0-9a-f]{6}/i);
+      await page.getByRole('button',{name:'New image'}).click();
+      await page.getByRole('button',{name:'Try a one-pixel stripe'}).click();
+      const x = page.getByLabel('X (0–1599)'), y = page.getByLabel('Y (0–899)');
+      await x.fill('799'); await y.fill('450'); await y.press('Enter');
+      assert.match(await page.getByTestId('color-values').innerText(), /#15803D/);
+      await x.fill('1600');
+      assert.ok(await page.getByRole('button',{name:'Pick pixel'}).isDisabled());
       return;
     }
     case 'image-to-base64': {
