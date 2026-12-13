@@ -75,7 +75,7 @@ export function BackgroundRemover() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [failure, setError] = useState<string | { id: string; strokes: Stroke[]; message: string }>('');
   const [saving, setSaving] = useState(false);
   const [copying, setCopying] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -137,6 +137,9 @@ export function BackgroundRemover() {
   const dimensions = activeImage?.result && cutoutExportDimensions(activeImage.result.width, activeImage.result.height);
   const visibleCopyResult = activeImage && copyResult && copyResult.imageId === activeImage.id &&
     copyResult.strokes === activeImage.strokes && copyResult.background === background ? copyResult : null;
+  // A trim or frame can finish after the user has undone an edit.
+  const error = typeof failure === 'string' ? failure
+    : failure.id === activeImage?.id && failure.strokes === activeImage.strokes ? failure.message : '';
   const checkMessage = inspection && activeImage?.id === inspection.id && activeImage.strokes === inspection.strokes
     ? inspection.message : '';
   const readyImages = images.filter((image) => image.status === 'ready');
@@ -357,7 +360,10 @@ export function BackgroundRemover() {
       if (zip) await downloadFilesAsZip(entries, 'squeezo-cutouts.zip');
       else if (entries[0]) triggerBlobDownload(entries[0].blob, entries[0].filename);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save the images.');
+      const message = reason instanceof Error ? reason.message : 'Could not save the images.';
+      setError((trimmed || square) && !zip
+        ? { id: outputs[0].id, strokes: outputs[0].strokes, message }
+        : message);
     } finally {
       transferRef.current = false;
       setSaving(false);
