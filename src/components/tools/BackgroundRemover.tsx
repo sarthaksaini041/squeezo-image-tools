@@ -103,7 +103,7 @@ export function BackgroundRemover() {
   const transferRef = useRef(false);
   const sampleRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLElement>(null);
-  const focusSamplePreview = useRef(false);
+  const followSample = useRef<{ keyboard: boolean; scrollY: number } | null>(null);
   const [sampleReady, setSampleReady] = useState(false);
   useEffect(() => { setSampleReady(true); }, []);
   const sampleButtonRef = useRef<HTMLButtonElement>(null);
@@ -120,13 +120,18 @@ export function BackgroundRemover() {
   const batchRef = useRef<AbortController | null>(null);
   const activeImage = images.find((image) => image.id === selectedId && image.status === 'ready');
   useEffect(() => {
-    if (!focusSamplePreview.current) return;
+    const pending = followSample.current;
+    if (!pending) return;
     if (activeImage) {
-      focusSamplePreview.current = false;
-      // Don't steal focus if the person moved elsewhere while the sample ran.
-      if (document.activeElement === document.body) previewRef.current?.focus();
+      followSample.current = null;
+      // Don't follow the sample if the person navigated away while it ran.
+      if (document.activeElement !== document.body || Math.abs(window.scrollY - pending.scrollY) > 1) return;
+      const preview = previewRef.current;
+      if (pending.keyboard) preview?.focus();
+      // Replacing the sample button can leave the before/after controls behind the sticky header.
+      preview?.querySelector('.cutout-compare')?.scrollIntoView({ block: 'nearest' });
     } else if (!running && images.length > 0) {
-      focusSamplePreview.current = false;
+      followSample.current = null;
     }
   }, [activeImage, running, images.length]);
   const dimensions = activeImage?.result && cutoutExportDimensions(activeImage.result.width, activeImage.result.height);
@@ -289,6 +294,7 @@ export function BackgroundRemover() {
     if (sampleRef.current || images.length) return;
     const controller = new AbortController();
     sampleRef.current = controller;
+    const scrollY = window.scrollY;
     setLoadingSample(true);
     setError('');
     try {
@@ -296,8 +302,9 @@ export function BackgroundRemover() {
       if (!response.ok) throw new Error();
       const blob = await response.blob();
       if (!controller.signal.aborted) {
-        focusSamplePreview.current = keyboard &&
-          (document.activeElement === document.body || document.activeElement === sampleButtonRef.current);
+        if (document.activeElement === document.body || document.activeElement === sampleButtonRef.current) {
+          followSample.current = { keyboard, scrollY };
+        }
         addImages([new File([blob], keepAlpha ? 'coffee-cutout.webp' : 'coffee-beans.webp', { type: 'image/webp' })]);
       }
     } catch {
@@ -319,7 +326,7 @@ export function BackgroundRemover() {
 
   function cancel() {
     followRetry.current = false;
-    focusSamplePreview.current = false;
+    followSample.current = null;
     const batch = batchRef.current;
     batchRef.current = null;
     batch?.abort();
