@@ -47,7 +47,7 @@ function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, chi
             <option value="partial">Highlight partial transparency</option>
             <option value="inverse">Background mask (inverted)</option>
           </select>
-          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'partial' ? 'White shows partially transparent areas in this scaled preview. Solid and fully clear areas are black. Use it to spot faint leftovers or soft edges. Downloads stay unchanged.' : backdrop === 'overlay' ? 'Red marks transparent areas of the edited cutout over the original, including existing transparency. Fainter red means partly kept. Switch to Checkerboard to hide it. The overlay is never saved.' : backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately.' : 'Preview only. This backdrop is not added to your download.'}</span>
+          <span id={`${fieldId}-note`} className="cutout-preview-backdrop-note">{backdrop === 'partial' ? 'White shows partially transparent areas in this scaled preview. Solid and fully clear areas are black. Use it to spot faint leftovers or soft edges. Downloads stay unchanged.' : backdrop === 'overlay' ? 'Red marks transparent areas of the edited cutout over the original, including existing transparency. Fainter red means partly kept. Switch to Checkerboard to hide it. The overlay is never saved.' : backdrop === 'inverse' ? 'White selects areas left transparent in the cutout, including areas already transparent in your original. Black protects the subject; gray partly selects soft edges. This mask does not recover missing background pixels.' : preview === 'stencil' ? 'Stencil preview. White meets the cutoff; black falls below it. Close the stencil section to see the soft grayscale mask again.' : backdrop === 'mask' ? 'White is kept, black is removed, and gray is partly transparent. Download image still saves your cutout; Download mask PNG saves these tones separately. Open the stencil for a hard-edge color PNG.' : 'Preview only. This backdrop is not added to your download.'}</span>
           {(backdrop === 'mask' || backdrop === 'inverse') && <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy} onClick={() => onSaveMask(backdrop === 'inverse' ? 'inverse' : true)}>{backdrop === 'inverse' ? 'Download background mask PNG' : 'Download mask PNG'}</button>}
           {backdrop === 'mask' && <details>
             <summary>Use as a CSS mask</summary>
@@ -63,6 +63,9 @@ function CutoutPreviewSurface({ backdrop, setBackdrop, showBackdrop, failed, chi
               onChange={(event) => setCutoff(Number(event.currentTarget.value))} />
             <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
               onClick={() => onSaveMask({ cutoff })}>Download stencil PNG</button>
+            <p className="my-2 text-sm">For logos, keep the colors with a hard edge. White areas (at or above the cutoff) become opaque; black areas turn transparent. Soft hair, glass and shadows can look rough or disappear. Download image keeps the softer cutout edges.</p>
+            <button type="button" className="tool-btn tool-btn--secondary" aria-disabled={transferBusy}
+              onClick={() => onSaveMask({ cutoff, color: true })}>Download hard-edge PNG</button>
           </details>}
         </div>
       )}
@@ -286,9 +289,9 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   }
 
   // Tab can move to the adjacent download controls while the canvas is still
-  // locked for drawing. Escape there must release it without stealing focus.
+  // locked for drawing or a line is pending. Escape cancels one step at a time.
   useEffect(() => {
-    if (!editing && !picking) return;
+    if (!editing && !picking && !lineStart) return;
     const result = stage.current?.closest('.cutout-result');
     function cancelFromExport(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
@@ -298,7 +301,8 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
         event.target.closest('input, select, textarea, [contenteditable="true"], [aria-expanded="true"], [role="dialog"]')) return;
       event.preventDefault();
       if (picking) setPicking(false);
-      else finishBrushing();
+      else if (editing) finishBrushing();
+      else setLineStart(null);
     }
     document.addEventListener('keydown', cancelFromExport);
     return () => document.removeEventListener('keydown', cancelFromExport);

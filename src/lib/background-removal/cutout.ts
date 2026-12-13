@@ -5,7 +5,7 @@ const MAX_EXPORT_EDGE = 4096;
 export type Point = { x: number; y: number };
 export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
-export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number };
+export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number; color?: true };
 export type Background = 'transparent' | string;
 
 export function makeMaskImage(mask: AlphaMask) {
@@ -198,15 +198,19 @@ export async function exportCutout(
     }
     context.globalCompositeOperation = 'source-over';
     if (typeof matte === 'object') {
-      // Opaque binary stencil from the edited cutout alpha; never threshold the source RGB.
+      // Use the edited cutout alpha for both exports. Read only one bounded strip at a time.
       const strip = Math.max(1, Math.floor(65_536 / width));
       for (let y = 0; y < height; y += strip) {
         const data = context.getImageData(0, y, width, Math.min(strip, height - y));
         const rgba = data.data;
         for (let i = 0; i < rgba.length; i += 4) {
           const shade = rgba[i + 3] >= matte.cutoff ? 255 : 0;
-          rgba[i] = rgba[i + 1] = rgba[i + 2] = shade;
-          rgba[i + 3] = 255;
+          if (matte.color) {
+            rgba[i + 3] = shade;
+          } else {
+            rgba[i] = rgba[i + 1] = rgba[i + 2] = shade;
+            rgba[i + 3] = 255;
+          }
         }
         context.putImageData(data, 0, y);
       }
