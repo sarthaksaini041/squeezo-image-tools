@@ -28,6 +28,11 @@ export default function Page() {
         <p className="mt-3">If you need a smaller file, try the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> and check the result on the same contrasting background.</p>
       </details>
       <details className="tool-seo-section mt-6">
+        <summary>Why does my trimmed PNG still have empty space?</summary>
+        <p className="mt-3">Choose Transparent, open Trim transparent margins, then choose Download trimmed PNG. To try it, select Keep existing transparency before Try a sample. The sample trims from 432 × 400 to 310 × 332 pixels. Download image and the masks keep the full frame, so use those together if you need layers to line up.</p>
+        <p className="mt-3">Trimming removes only completely transparent outer rows and columns. Even one faint pixel can hold an edge in place. Check the margins on Dark and Light, then use Erase under Refine edges to remove stray marks. Leave shadows and fine hair you want to keep. Empty corners around a curved subject are normal, and the square downloads add padding on purpose.</p>
+      </details>
+      <details className="tool-seo-section mt-6">
         <summary>Why do soft edges fade when I apply the mask in another editor?</summary>
         <p className="mt-3">The grayscale mask PNG contains the finished cutout’s opacity. Use it as a layer mask on an opaque copy of the original at the same export size. Don’t apply it again to the transparent cutout: an edge that is already 50% opaque becomes about 25% opaque under a 50% mask.</p>
         <p className="mt-3">If your original already has transparency, keep a copy. In GIMP, <a className="link" href="https://docs.gimp.org/3.0/en/gimp-layer-mask-add.html">Transfer layer’s alpha channel</a> moves the original opacity into a mask and makes the layer itself opaque. Replace that mask with Squeezo’s final mask rather than stacking the two.</p>
