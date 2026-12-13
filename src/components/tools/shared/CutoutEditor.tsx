@@ -119,7 +119,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
   const center = (x: number, y: number) => ({ x: (x + 0.5) / width, y: (y + 0.5) / height });
   const grid = cutoutExportDimensions(width, height);
   // Retain every export cell touched by the inclusive source rectangle.
-  const keepBox = lineStart && px !== null && py !== null && lineStart.x !== px && lineStart.y !== py ? {
+  const keepBox = lineStart && px !== null && py !== null && !samePoint ? {
     left: Math.floor(Math.min(lineStart.x, px) * grid.width / width),
     top: Math.floor(Math.min(lineStart.y, py) * grid.height / height),
     right: Math.ceil((Math.max(lineStart.x, px) + 1) * grid.width / width),
@@ -518,7 +518,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             {keepBox && `Box spans ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
             {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
           </p>
-          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. Clear outside box keeps only the area within the dashed box. Clear inside box removes that area instead, leaving the rest untouched. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
+          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. For a thin box, keep X or Y the same and check the export size below the buttons. Clear outside box keeps only the area within the dashed box. Clear inside box removes that area instead, leaving the rest untouched. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
         </details>
       </details>
     </div>

@@ -28,6 +28,15 @@ export default function Page() {
         <p className="mt-3">If you need a smaller file, try the <Link className="link" href="/tools/png-compressor/">PNG compressor</Link> and check the result on the same contrasting background.</p>
       </details>
       <details className="tool-seo-section mt-6">
+        <summary>How do I erase a thin line in a PNG without cropping?</summary>
+        <ol className="tool-steps mt-3">
+          <li>Select Keep existing transparency before adding your PNG. To practice, choose Try a sample instead. Open Refine edges, then Place a brush spot by coordinates.</li>
+          <li>On the sample, enter X 250 and Y 200, choose Set as line start, then change only X to 190. Both ends count: the box spans 61 × 1 export pixels. For a vertical line, change only Y. Check the displayed dimensions because a large original can be scaled down for export.</li>
+          <li>Choose Clear inside box to make just that strip transparent. Clear outside box does the opposite. Use Undo if needed, then choose Transparent, PNG and Download image to keep the full export frame.</li>
+        </ol>
+        <p className="mt-3">Clearing leaves a gap, not a repair. To cut away a border and make the canvas smaller, use <Link className="link" href="/tools/crop-image/">Crop Image</Link> instead.</p>
+      </details>
+      <details className="tool-seo-section mt-6">
         <summary>Why does my trimmed PNG still have empty space?</summary>
         <p className="mt-3">Choose Transparent, open Trim transparent margins, then choose Download trimmed PNG. To try it, select Keep existing transparency before Try a sample. The sample trims from 432 × 400 to 310 × 332 pixels. Download image and the masks keep the full frame, so use those together if you need layers to line up.</p>
         <p className="mt-3">Trimming removes only completely transparent outer rows and columns. Even one faint pixel can hold an edge in place. Check the margins on Dark and Light, then use Erase under Refine edges to remove stray marks. Leave shadows and fine hair you want to keep. Empty corners around a curved subject are normal, and the square downloads add padding on purpose.</p>
