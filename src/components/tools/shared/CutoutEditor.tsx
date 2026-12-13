@@ -325,7 +325,12 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       event.preventDefault();
       event.stopPropagation();
       if (picking) { setPicking(false); if (!coordinateField) pickButton.current?.focus({ preventScroll: true }); return; }
-      if (!editing && lineStart) { setLineStart(null); return; }
+      if (!editing && lineStart) {
+        // Cancel removes both box actions. Keep focus in the coordinate tools.
+        if (event.target instanceof Element && event.target.closest('[data-cutout-box]')) pickButton.current?.focus();
+        setLineStart(null);
+        return;
+      }
       finishBrushing();
       // The toggle may be off screen when editing coordinates on a phone.
       if (!coordinateField) brushToggle.current?.focus({ preventScroll: true });
@@ -480,7 +485,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
-            {lineStart && (['erase', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" className="tool-btn tool-btn--secondary"
+            {lineStart && (['erase', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" data-cutout-box="" className="tool-btn tool-btn--secondary"
               disabled={picking || !source || !keepBox}
               onClick={(event) => {
                 if (picking || !source || px === null || py === null || !keepBox) return;
