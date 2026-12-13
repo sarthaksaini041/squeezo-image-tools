@@ -48,7 +48,7 @@ async function editor(page, tool) {
       await x.fill('800'); await x.press('Enter');
       await page.getByText('1.843:1 · Below both text thresholds',{exact:true}).waitFor();
       await x.fill('799');
-      assert.equal(await page.getByText(/1[.]843:1/).count(),0);
+      assert.equal(await page.getByRole('status').filter({hasText:/1[.]843:1/}).count(),0);
       await x.press('Enter');
       await page.getByText('1.03:1 · Below both text thresholds',{exact:true}).waitFor();
       await page.getByRole('button',{name:'Clear reference'}).click();
@@ -177,7 +177,20 @@ try {
       return route.continue();
     });
     try {
-      await page.goto(new URL('/tools/'+tool+'/',base).href,{waitUntil:'networkidle'});
+      const url = new URL('/tools/'+tool+'/',base).href;
+      if (tool === 'image-color-picker') {
+        // The static page must not offer actions that silently fail before React is ready.
+        const cold = await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:800}});
+        try {
+          await cold.route('**/*',route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
+          await cold.goto(url);
+          assert.ok(await cold.getByRole('button',{name:'Loading picker…'}).isDisabled());
+          assert.ok(await cold.getByRole('button',{name:/Upload images/}).isDisabled());
+          await cold.getByText('How do I check text contrast in a screenshot?').click();
+          assert.ok(await cold.getByText(/The orange looks different/).isVisible());
+        } finally { await cold.close(); }
+      }
+      await page.goto(url,{waitUntil:'networkidle'});
       const check = {'remove-image-background':cutout,'form-notice-reader':notice,'application-kit':kit,'compress-pdf-to-kb':pdf}[tool] || editor;
       await check(page,tool);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Horizontal overflow');

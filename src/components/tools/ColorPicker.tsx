@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { trackEvent } from '@/lib/analytics';
 import { EditorDropZone, PreviewCanvas, downscaleSource, useSourceImages } from './shared/ImageEditorShell';
@@ -74,6 +74,8 @@ function CopyValue({ value }: { value: string }) {
 }
 
 export function ColorPicker() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
   const { images, setImages, add, clear, busy, error } = useSourceImages('color-picker');
   const source = images[images.length - 1] ?? null;
   const preview = useMemo(() => (source ? downscaleSource(source, 1400).canvas : null), [source]);
@@ -88,7 +90,7 @@ export function ColorPicker() {
 
   if (!source || !preview) {
     return (
-      <div className="space-y-4">
+      <fieldset className="min-w-0 space-y-4" style={{ margin: 0, padding: 0, border: 0 }} disabled={!ready} aria-label="Open an image">
         <EditorDropZone multiple={false} busy={busy} error={error} onFiles={(f, fm) => { clear(); void add(f, fm); }} />
         <button type="button" className="tool-btn tool-btn--secondary tool-btn--sm" disabled={busy} onClick={() => {
           clear();
@@ -99,8 +101,8 @@ export function ColorPicker() {
           ctx.fillStyle = '#F97316'; ctx.fillRect(800, 0, 800, 900);
           ctx.fillStyle = '#15803D'; ctx.fillRect(799, 0, 1, 900);
           setImages([{ id: 'pixel-demo', name: 'stripes.png', format: 'png', canvas }]);
-        }}>Try a one-pixel stripe</button>
-      </div>
+        }}>{ready ? 'Try a one-pixel stripe' : 'Loading picker…'}</button>
+      </fieldset>
     );
   }
 
