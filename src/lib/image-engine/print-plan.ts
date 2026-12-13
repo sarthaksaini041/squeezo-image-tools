@@ -21,3 +21,23 @@ export function printPlan(width: string, height: string, unit: PrintUnit, resolu
     ? Math.floor(Math.min(sourceW * perInch / w, sourceH * perInch / h)) : null;
   return { x, y, ppi, maxPpi, tooLarge: x > MAX_DIMENSION || y > MAX_DIMENSION || x * y > MAX_PIXELS };
 }
+
+// Fit the full original into a centered print area. Keep lengths in thousandths
+// until display: a rounded photo height must never change the PPI or hide a gap.
+export function printFit(width: string, height: string, unit: PrintUnit, sourceW: number, sourceH: number) {
+  const w = lengthUnits(width), h = lengthUnits(height);
+  if (!w || !h || !Number.isInteger(sourceW) || !Number.isInteger(sourceH)
+    || sourceW < 1 || sourceH < 1 || sourceW > MAX_DIMENSION || sourceH > MAX_DIMENSION
+    || sourceW * sourceH > MAX_PIXELS) return null;
+  const delta = sourceW * h - sourceH * w;
+  const axis = delta > 0 ? 'top and bottom' : delta < 0 ? 'left and right' : null;
+  const span = delta > 0 ? sourceW : sourceH;
+  const edge = delta > 0 ? w : h;
+  return {
+    width: (delta < 0 ? h * sourceW / sourceH : w) / 1000,
+    height: (delta > 0 ? w * sourceH / sourceW : h) / 1000,
+    gap: Math.abs(delta) / (2 * span * 1000),
+    axis,
+    ppi: Math.floor(span * PER_INCH[unit] / edge),
+  };
+}

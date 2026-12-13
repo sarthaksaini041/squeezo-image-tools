@@ -471,7 +471,7 @@ export function ImageResizer() {
         </p>
       )}
 
-      {resizeMode === 'pixels' && <ResizeFitPlanner width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setPlannedAspect(w / h); }} />}
+      <ResizeFitPlanner hidden={resizeMode !== 'pixels'} width={width} height={height} preventUpscale={preventUpscale} applyPrint={applyPreset} applyBudget={(w, h) => { setWidth(w); setHeight(h); setFitMode('contain'); setLockAspect(true); setPlannedAspect(w / h); }} />
 
       {invalidTarget && <p role="status" id="resize-dimension-error" className="text-sm">{invalidSize ? 'Enter whole pixel dimensions from 1 to 16,384 before adding or resizing images.' : 'The output would exceed 50 megapixels. Choose a smaller target before adding or resizing images.'}</p>}
       <BatchQueue
