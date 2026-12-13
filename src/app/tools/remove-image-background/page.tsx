@@ -33,6 +33,11 @@ export default function Page() {
         <p className="mt-3">Trimming removes only completely transparent outer rows and columns. Even one faint pixel can hold an edge in place. Check the margins on Dark and Light, then use Erase under Refine edges to remove stray marks. Leave shadows and fine hair you want to keep. Empty corners around a curved subject are normal, and the square downloads add padding on purpose.</p>
       </details>
       <details className="tool-seo-section mt-6">
+        <summary>Why does my cutout have a white or colored outline?</summary>
+        <p className="mt-3">A fine white rim on dark backgrounds can come from the color of the edge pixels, even when the shape is right. For example, a strand of hair photographed against a white wall can pick up some of that white.</p>
+        <p className="mt-3">Choose Transparent and switch Preview display between Dark, Light and Grayscale mask. If the mask extends beyond the subject, use Erase under Refine edges to remove the extra area. If the mask already follows the hair, erasing more can make it thinner without fixing the tint. Try a <a className="link" href="https://helpx.adobe.com/photoshop/desktop/make-selections/refine-modify-selections/fringe-pixels-around-a-selection.html">Defringe or Color Decontaminate</a> tool in Photoshop on a copy instead. Compare it with the original so you don’t lose a real highlight.</p>
+      </details>
+      <details className="tool-seo-section mt-6">
         <summary>Why do soft edges fade when I apply the mask in another editor?</summary>
         <p className="mt-3">The grayscale mask PNG contains the finished cutout’s opacity. Use it as a layer mask on an opaque copy of the original at the same export size. Don’t apply it again to the transparent cutout: an edge that is already 50% opaque becomes about 25% opaque under a 50% mask.</p>
         <p className="mt-3">If your original already has transparency, keep a copy. In GIMP, <a className="link" href="https://docs.gimp.org/3.0/en/gimp-layer-mask-add.html">Transfer layer’s alpha channel</a> moves the original opacity into a mask and makes the layer itself opaque. Replace that mask with Squeezo’s final mask rather than stacking the two.</p>
