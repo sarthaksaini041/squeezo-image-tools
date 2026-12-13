@@ -416,7 +416,14 @@ export function BackgroundRemover() {
       removalFocus.current = { nextId: (remaining[index] ?? remaining[index - 1])?.id };
     }
     // Reuse the inference session between images, but release it when the user clears the workspace.
-    if (remaining.length === 0) terminateWorker();
+    if (remaining.length === 0) {
+      terminateWorker();
+      // A new Keep batch should not inherit a flattened export.
+      if (keepAlpha) {
+        setBackground('transparent');
+        if (format === 'jpeg') setFormat('png');
+      }
+    }
     setImages(remaining);
     if (id === selectedId) setSelectedId(remaining.find((image) => image.status === 'ready')?.id ?? null);
   }
