@@ -338,7 +338,7 @@ export function BackgroundRemover() {
       for (const image of outputs) {
         if (!image.result) continue;
         entries.push({
-          filename: square ? replaceFileExtension(image.file.name, 'png', variant === 'transparent-square' ? '-transparent-square-cutout' : '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-stencil-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : matte === 'alpha' ? '-alpha-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
+          filename: square ? replaceFileExtension(image.file.name, 'png', variant === 'transparent-square' ? '-transparent-square-cutout' : '-square-cutout') : trimmed ? replaceFileExtension(image.file.name, 'png', '-trimmed-cutout') : matte ? replaceFileExtension(image.file.name, 'png', typeof matte === 'object' ? `-${matte.color ? 'hard-edge' : 'stencil'}-${matte.cutoff}` : matte === 'inverse' ? '-background-mask' : matte === 'alpha' ? '-alpha-mask' : '-mask') : replaceFileExtension(image.file.name, format === 'jpeg' ? 'jpg' : format, '-cutout'),
           blob: await exportCutout(image.file, image.result.mask, image.strokes, background, matte || trimmed || square ? 'png' : format, matte, square ? variant : trimmed),
         });
       }
