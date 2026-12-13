@@ -23,8 +23,18 @@ import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image
 import { readJpegStoredDimensions } from '../src/lib/image-engine/compression-estimate';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
-import { printPlan } from '../src/lib/image-engine/print-plan';
+import { printFit, printPlan } from '../src/lib/image-engine/print-plan';
 
+assert.deepEqual(printFit('8', '6', 'in', 1600, 900), { width: 8, height: 4.5, gap: 0.75, axis: 'top and bottom', ppi: 200 });
+assert.deepEqual(printFit('8', '6', 'in', 900, 1600), { width: 3.375, height: 6, gap: 2.3125, axis: 'left and right', ppi: 266 });
+assert.deepEqual(printFit('25.4', '50.8', 'mm', 300, 600), { width: 25.4, height: 50.8, gap: 0, axis: null, ppi: 300 });
+assert.equal(printFit('6', '4', 'in', 1200, 800).ppi, 200);
+assert.equal(printFit('5.08', '2.54', 'cm', 1000, 400).ppi, 500);
+assert.equal(printFit('99999', '1', 'in', 1, 1).ppi, 1);
+assert.equal(printFit('99999', '99999', 'in', 1, 1).ppi, 0);
+assert.equal(printFit('6', '4', 'in', 16384, 16384), null);
+assert.equal(printFit('', '4', 'in', 1200, 800), null);
+assert.equal(printFit('6', '4', 'in', 0, 800), null);
 assert.deepEqual(printPlan('6', '4', 'in', '300', 1200, 800), { x: 1800, y: 1200, maxPpi: 200, ppi: 300, tooLarge: false });
 assert.deepEqual(printPlan('35', '45', 'mm', '300', 420, 540), { x: 414, y: 532, maxPpi: 304, ppi: 300, tooLarge: false });
 assert.deepEqual(printPlan('3.5', '4.5', 'cm', '300', 420, 540), printPlan('35', '45', 'mm', '300', 420, 540));

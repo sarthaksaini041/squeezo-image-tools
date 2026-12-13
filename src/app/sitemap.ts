@@ -17,7 +17,7 @@ const lastModifiedByRoute: Readonly<Partial<Record<string, string>>> = {
   '/tools/increase-image-size-in-kb/': '2026-12-04', // #6: decimal byte targets
   '/tools/jpg-compressor/': '2026-12-05', // #15: optional DPI-only retention
   '/tools/png-compressor/': '2026-12-05', // #14: strict lossless mode
-  '/tools/image-resizer/': '2026-12-12', // #87: output dimensions and memory limits
+  '/tools/image-resizer/': '2026-12-13', // no-crop print planning
   '/tools/change-image-dpi/': '2026-12-04', // #5: inspect original density
   '/tools/image-to-pdf/': '2026-12-05', // #13: HEIC/HEIF input
   '/tools/passport-photo-maker/': '2026-12-05', // #13: correct Passport Seva guidance

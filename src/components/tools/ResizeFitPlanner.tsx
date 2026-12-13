@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { printPlan, type PrintUnit } from '@/lib/image-engine/print-plan';
+import { printFit, printPlan, type PrintUnit } from '@/lib/image-engine/print-plan';
 import { computeContainDimensions } from '@/lib/image-engine/decode';
 import { MAX_PIXELS } from '@/lib/image-engine/magic-bytes';
 function dimension(value: string) {
@@ -52,6 +52,8 @@ function PrintPlanner({ w, h, preventUpscale, apply }: { w: number | null; h: nu
   const [height, setHeight] = useState('4');
   const [ppi, setPpi] = useState('300');
   const plan = printPlan(width, height, unit, ppi, w, h);
+  const fit = plan && w && h ? printFit(width, height, unit, w, h) : null;
+  const length = (n: number) => n < 0.001 ? 'less than 0.001' : String(Math.round(n * 1000) / 1000);
   return <details className="mt-4 text-sm">
     <summary className="cursor-pointer font-medium">Calculate pixels for a print size</summary>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -80,6 +82,12 @@ function PrintPlanner({ w, h, preventUpscale, apply }: { w: number | null; h: nu
           : <p>At this print size, the {w} × {h} px original above supports {plan.maxPpi === 0 ? 'less than 1' : 'up to ' + plan.maxPpi + ' whole'} PPI without enlargement. {plan.maxPpi < plan.ppi
             ? preventUpscale ? 'Enlargement is off, so Cover will output fewer pixels than requested.' : 'Enlargement is on. Extra pixels won’t add missing detail.'
             : 'No enlargement needed.'}</p>}
+        {fit && <p className="mt-2" data-testid="print-contain">
+          <strong>Print without cropping:</strong> center the full original in this print area. Approximate photo size: {length(fit.width)} × {length(fit.height)} {unit}; {fit.axis
+            ? `${fit.gap < 0.001 ? '' : 'about '}${length(fit.gap)} ${unit} unused at the ${fit.axis} each.`
+            : 'no unused space.'} Available detail: {fit.ppi || 'less than 1'} whole PPI. {fit.ppi < plan.ppi ? 'Below your requested PPI. ' : ''}
+          Choose Fit in the print dialog, not Fill. Use the printable area after printer margins. This estimate adds no borders to the file.
+        </p>}
       </>}
     </div>
     {plan && !plan.tooLarge && <button type="button" className="tool-chip mt-2" onClick={() => apply(plan.x, plan.y)}>Set Cover target to {plan.x} × {plan.y} px</button>}
@@ -87,7 +95,7 @@ function PrintPlanner({ w, h, preventUpscale, apply }: { w: number | null; h: nu
   </details>;
 }
 
-export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget, applyPrint }: { width: number; height: number; preventUpscale: boolean; applyBudget: Apply; applyPrint: Apply }) {
+export function ResizeFitPlanner({ hidden, width, height, preventUpscale, applyBudget, applyPrint }: { hidden: boolean; width: number; height: number; preventUpscale: boolean; applyBudget: Apply; applyPrint: Apply }) {
   const [sw, setSw] = useState('1200');
   const [sh, setSh] = useState('800');
   const [mp, setMp] = useState('1');
@@ -113,7 +121,7 @@ export function ResizeFitPlanner({ width, height, preventUpscale, applyBudget, a
     ] as const;
   })();
   return (
-    <details className="tool-panel">
+    <details hidden={hidden} className="tool-panel">
       <summary className="cursor-pointer font-medium">Compare resize results before adding a photo</summary>
       <p className="mt-3 text-sm">Enter the original pixel dimensions. This estimates the output shape using the target and enlargement setting above, without reading a photo or changing your settings.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
