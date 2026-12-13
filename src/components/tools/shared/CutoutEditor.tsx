@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Eraser, RotateCcw, RotateCw, Brush } from 'lucide-react';
 import { cutoutExportDimensions, fitImage, makeMaskImage, paintCutout, type Background, type Matte, type Point, type Stroke } from '@/lib/background-removal/cutout';
 
@@ -123,6 +123,21 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
     bottom: Math.ceil((Math.max(lineStart.y, py) + 1) * grid.height / height),
   } : null;
   const stage = useRef<HTMLCanvasElement>(null);
+  const revealPick = useRef(false);
+  // The picking hint changes the layout. Reveal the target once, after layout,
+  // for pointer activation only. Keyboard users stay next to the numeric fields.
+  useLayoutEffect(() => {
+    if (!picking || !revealPick.current) return;
+    revealPick.current = false;
+    const target = stage.current?.parentElement;
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    const layout = getComputedStyle(document.documentElement);
+    if (bounds.top < (parseFloat(layout.scrollPaddingTop) || 0) ||
+        bounds.bottom > window.innerHeight - (parseFloat(layout.scrollPaddingBottom) || 0)) {
+      target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
+  }, [picking]);
   const brushToggle = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const redoButton = useRef<HTMLButtonElement>(null);
@@ -331,7 +346,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           role="img"
           className={editing && !before ? 'is-brushing' : undefined}
           onClick={(event) => {
-            if (!picking || !source || before) return;
+            if (!picking || !source) return;
             const rect = event.currentTarget.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
             const index = (offset: number, span: number, pixels: number) => String(Math.max(0, Math.min(pixels - 1, Math.floor(offset / span * pixels))));
@@ -374,7 +389,7 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
             schedulePaint();
           }}
         />
-        {!before && !editing && lineStart && px !== null && py !== null && !samePoint && (
+        {!editing && lineStart && px !== null && py !== null && !samePoint && (
           <svg aria-hidden="true" focusable="false" width={preview.width} height={preview.height}
             viewBox={`0 0 ${grid.width} ${grid.height}`} preserveAspectRatio="none"
             style={{ gridArea: '1 / 1', zIndex: 1, pointerEvents: 'none', maxInlineSize: '100%', inlineSize: 'auto', blockSize: 'auto', maxBlockSize: 'min(60dvh, 540px)' }}>
@@ -393,7 +408,6 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
       <details className="cutout-refine" onToggle={(event) => {
         const open = event.currentTarget.open;
         if (!open) { finishBrushing(); setPicking(false); setLineStart(null); }
-        if (open) setBefore(false);
       }}>
         <summary onClick={(event) => {
           // Native toggle is queued; cancel immediately before a pending pointerup.
@@ -429,7 +443,11 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
           <summary>Place a brush spot by coordinates</summary>
           <p className="my-2 text-sm">Use the original {width} × {height} pixel grid. X starts at 0 on the left; Y starts at 0 at the top. The spot uses the selected brush and strength.</p>
           <button type="button" className="tool-btn tool-btn--secondary" ref={pickButton} disabled={!source || previewFailed} aria-pressed={picking}
-            onClick={() => { finishBrushing(); setBefore(false); setPicking(!picking); }}>
+            onClick={(event) => {
+              finishBrushing();
+              revealPick.current = !picking && event.detail > 0;
+              setPicking(!picking);
+            }}>
             {picking ? 'Cancel coordinate pick' : 'Pick coordinates on image'}
           </button>
           {picking && <p role="status" className="text-sm">Tap the preview or type a coordinate before applying a brush edit. Swipe to scroll, or press Escape to cancel.</p>}
@@ -458,29 +476,29 @@ export function CutoutEditor({ file, mask, width, height, background, strokes, r
                   ...(pixelSpot && !lineStart ? { pixelGrid: cutoutExportDimensions(width, height) } : {}) });
                 setLineStart(null);
               }}>{lineStart ? 'Apply straight line' : 'Apply brush spot'}</button>
-            {lineStart && <button type="button" className="tool-btn tool-btn--secondary"
+            {lineStart && (['erase', 'restore'] as const).map(boxMode => <button key={boxMode} type="button" className="tool-btn tool-btn--secondary"
               disabled={picking || !source || !keepBox}
               onClick={() => {
                 if (picking || !source || px === null || py === null || !keepBox) return;
                 finishBrushing(); setBefore(false);
-                onStroke({ mode: 'erase', size: 0, keepBox, pixelGrid: grid,
+                onStroke({ mode: boxMode, size: 0, keepBox, pixelGrid: grid,
                   points: [center(lineStart.x, lineStart.y), center(px, py)] });
                 setLineStart(null);
                 pickButton.current?.focus({ preventScroll: true });
-              }}>Clear outside box</button>}
+              }}>{boxMode === 'erase' ? 'Clear outside box' : 'Restore inside box'}</button>)}
             {!pixelSpot && <button type="button" className="tool-btn tool-btn--secondary" disabled={!lineStart && (picking || !source || px === null || py === null)}
               onClick={() => {
                 finishBrushing(); setPicking(false);
                 if (lineStart) setLineStart(null);
-                else if (px !== null && py !== null) { setBefore(false); setLineStart({ x: px, y: py }); }
+                else if (px !== null && py !== null) setLineStart({ x: px, y: py });
               }}>{lineStart ? 'Cancel line' : 'Set as line start'}</button>}
           </div>
           <p role="status" className="text-sm">
             {lineStart && `Start: (${lineStart.x}, ${lineStart.y}). Pick or type a different endpoint. Escape cancels a pick or brush first, then the start. `}
-            {keepBox && `Box keeps ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
+            {keepBox && `Box spans ${keepBox.right - keepBox.left} × ${keepBox.bottom - keepBox.top} export pixels. `}
             {px === null || py === null ? 'Enter whole pixel coordinates inside the image.' : `Applied brush strokes: ${strokes.length}.`}
           </p>
-          {!pixelSpot && <p className="text-sm">Choose Set as line start, then pick or type the other end. The solid line shows the brush path. Clear outside box keeps the dashed area and fully erases everything outside it without cropping. Guides aren’t saved. Undo reverses the edit.</p>}
+          {!pixelSpot && <p className="text-sm">Set a line start and pick a second point. The line shows the brush path. Clear outside box erases everything beyond the dashed box. Restore inside box brings back original pixels, including background, without changing anything outside. Pick on Original to find missing details. Guides aren’t saved. Undo reverses the edit.</p>}
         </details>
       </details>
     </div>

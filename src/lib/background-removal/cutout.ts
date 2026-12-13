@@ -54,6 +54,11 @@ function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, stro
       const top = box.top * height / grid.height;
       const right = box.right * width / grid.width;
       const bottom = box.bottom * height / grid.height;
+      if (stroke.mode === 'restore') {
+        // Reveal the source inside the box. Its own alpha still limits the result.
+        mask.fillRect(left, top, right - left, bottom - top);
+        continue;
+      }
       mask.clearRect(0, 0, width, top);
       mask.clearRect(0, bottom, width, height - bottom);
       mask.clearRect(0, top, left, bottom - top);
