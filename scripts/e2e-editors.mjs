@@ -140,6 +140,19 @@ async function cutout(page) {
     await page.getByLabel(/^X pixel/).fill(String(x));
     await page.getByLabel(/^Y pixel/).fill(String(y));
   };
+  await button('Check transparency').click();
+  await page.getByText(/Trimmed PNG: 310 × 332 px.*X 25, Y 68 px.*Right margin: 97 px. Bottom: 0 px/).waitFor();
+  await page.getByText('Trim transparent margins', { exact: true }).click();
+  const trimmed = await sharp(await download(page, button('Download trimmed PNG'))).ensureAlpha().raw().toBuffer();
+  const aligned = await sharp(original).extract({ left: 25, top: 68, width: 310, height: 332 }).ensureAlpha().raw().toBuffer();
+  assert.ok(trimmed.equals(aligned), 'Reported placement must match all trimmed RGBA pixels');
+  await button('Pick coordinates on image').click();
+  await page.locator('.cutout-stage canvas').click();
+  assert.ok(await page.getByRole('group', { name: 'Brush coordinates' }).evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && r.top >= document.querySelector('.site-header').getBoundingClientRect().bottom && r.bottom <= innerHeight;
+  }));
+  assert.ok(await button('Undo brush stroke').isDisabled(), 'A pick alone does not edit the image');
   await coords(190, 170);
   await button('Set as line start').click();
   await coords(250, 229);

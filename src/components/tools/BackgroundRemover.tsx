@@ -375,12 +375,15 @@ export function BackgroundRemover() {
     transferRef.current = true;
     setChecking(true);
     try {
-      const { clear, partial, opaque } = await inspectTransparency(file, result.mask, strokes);
+      const { clear, partial, opaque, trim } = await inspectTransparency(file, result.mask, strokes);
       const note = !opaque && !partial ? 'Nothing is visible. Try Undo or Restore in Refine edges. '
         : !clear && !partial ? 'Every pixel is opaque. Use Erase in Refine edges to clear an area. ' : '';
       const count = (n: number) => n.toLocaleString('en-US');
+      const placement = !trim ? ' Nothing to trim.' :
+        !trim.left && !trim.top && !trim.right && !trim.bottom ? ' No fully transparent margins to trim.' :
+        ` Trimmed PNG: ${trim.width} × ${trim.height} px. To align it on the full export, place its top left at X ${trim.left}, Y ${trim.top} px. Right margin: ${trim.right} px. Bottom: ${trim.bottom} px.`;
       setInspection({ id, strokes, message: note + 'Full PNG: ' + count(clear) + ' transparent, ' +
-        count(partial) + ' partially transparent, ' + count(opaque) + ' opaque pixels.' });
+        count(partial) + ' partially transparent, ' + count(opaque) + ' opaque pixels.' + placement });
     } catch {
       setInspection({ id, strokes, message: 'Could not check transparency. Try a smaller image.' });
     } finally {
