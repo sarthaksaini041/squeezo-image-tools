@@ -3,7 +3,7 @@ import type { AlphaMask } from './protocol';
 const MAX_EXPORT_EDGE = 4096;
 
 export type Point = { x: number; y: number };
-export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; clearInside?: boolean; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
 export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number; color?: true };
 export type Background = 'transparent' | string;
@@ -54,8 +54,9 @@ function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, stro
       const top = box.top * height / grid.height;
       const right = box.right * width / grid.width;
       const bottom = box.bottom * height / grid.height;
-      if (stroke.mode === 'restore') {
-        // Reveal the source inside the box. Its own alpha still limits the result.
+      if (stroke.mode === 'restore' || stroke.clearInside) {
+        // Source-over restores the source (limited by its alpha);
+        // destination-out clears exactly the same rectangle.
         mask.fillRect(left, top, right - left, bottom - top);
         continue;
       }
