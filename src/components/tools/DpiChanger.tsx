@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { replaceFileExtension, runImageTask } from '@/lib/image-engine';
 import { isJpegBytes, isPngBytes, readDpi, writeJpegDpi, writePngDpi } from '@/lib/image-engine/dpi';
 import { detectFormatFromBytes } from '@/lib/image-engine/magic-bytes';
+import { printLength } from './shared/print-length';
 import { DropZone } from './shared/DropZone';
 import { DpiInspector } from './shared/DpiInspector';
 import { BatchQueue } from './shared/BatchQueue';
@@ -13,7 +14,7 @@ const PRESETS = [72, 96, 150, 200, 300, 600];
 
 function printSize(px: number, dpi: number) {
   const inches = px / dpi;
-  return { cm: (inches * 2.54).toFixed(1), in: inches.toFixed(2) };
+  return { cm: printLength(inches * 2.54, 1), in: printLength(inches, 2) };
 }
 
 async function imageSize(blob: Blob) {

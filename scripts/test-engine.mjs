@@ -23,8 +23,14 @@ import { checkPhotoRequirements, parsePhotoRequirements } from '../src/lib/image
 import { readJpegStoredDimensions } from '../src/lib/image-engine/compression-estimate';
 import { kbTargetBytes } from '../src/lib/image-engine/kb-target';
 import { TOOLS } from '../src/data/tools';
+import { printLength } from '../src/components/tools/shared/print-length';
 import { printFit, printPlan } from '../src/lib/image-engine/print-plan';
 
+assert.equal(printLength(1 / 65535, 2), '0.000015');
+assert.equal(printLength(2.54 / 65535, 1), '0.000039');
+assert.equal(printLength(1 / 1000000, 2), 'less than 0.00001');
+assert.equal(printLength(3, 2), '3.00');
+assert.equal(printLength(7.62, 1), '7.6');
 assert.deepEqual(printFit('8', '6', 'in', 1600, 900), { width: 8, height: 4.5, gap: 0.75, axis: 'top and bottom', ppi: 200 });
 assert.deepEqual(printFit('8', '6', 'in', 900, 1600), { width: 3.375, height: 6, gap: 2.3125, axis: 'left and right', ppi: 266 });
 assert.deepEqual(printFit('25.4', '50.8', 'mm', 300, 600), { width: 25.4, height: 50.8, gap: 0, axis: null, ppi: 300 });

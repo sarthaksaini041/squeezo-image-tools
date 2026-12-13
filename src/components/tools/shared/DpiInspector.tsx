@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { printLength } from './print-length';
 import { readDpi, type DpiInfo } from '@/lib/image-engine/dpi';
 import { validateImageFile } from '@/lib/image-engine/magic-bytes';
 import { readJpegStoredDimensions } from '@/lib/image-engine/compression-estimate';
@@ -56,7 +57,7 @@ export function DpiInspector() {
             {withDpi ? (
               <>
                 <p className="m-0">Stored DPI: {result.dpi.x === result.dpi.y ? result.dpi.x : `${result.dpi.x} × ${result.dpi.y}`}</p>
-                <p className="m-0">Approximate print size: {(result.width / result.dpi.x).toFixed(2)} × {(result.height / result.dpi.y).toFixed(2)} in</p>
+                <p className="m-0">Approximate print size: {printLength(result.width / result.dpi.x, 2)} × {printLength(result.height / result.dpi.y, 2)} in</p>
               </>
             ) : <p className="m-0">No DPI is stored. Print size depends on your print settings.</p>}
           </div>
