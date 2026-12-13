@@ -3,7 +3,7 @@ import type { AlphaMask } from './protocol';
 const MAX_EXPORT_EDGE = 4096;
 
 export type Point = { x: number; y: number };
-export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; clearInside?: boolean; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
+export type Stroke = { mode: 'erase' | 'restore'; size: number; strength?: 0.5 | 1; points: Point[]; clearInside?: boolean; oval?: boolean; keepBox?: { left: number; top: number; right: number; bottom: number }; pixelGrid?: { width: number; height: number } };
 export type ExportFormat = 'png' | 'webp' | 'jpeg';
 export type Matte = boolean | 'alpha' | 'inverse' | { cutoff: number; color?: true };
 export type Background = 'transparent' | string;
@@ -56,8 +56,15 @@ function paintMask(scratch: HTMLCanvasElement, baseMask: HTMLCanvasElement, stro
       const bottom = box.bottom * height / grid.height;
       if (stroke.mode === 'restore' || stroke.clearInside) {
         // Source-over restores the source (limited by its alpha);
-        // destination-out clears exactly the same rectangle.
-        mask.fillRect(left, top, right - left, bottom - top);
+        // destination-out clears the same shape, with antialiasing on curves.
+        if (stroke.oval) {
+          const rx = (right - left) / 2, ry = (bottom - top) / 2;
+          mask.beginPath();
+          mask.ellipse(left + rx, top + ry, rx, ry, 0, 0, 2 * Math.PI);
+          mask.fill();
+        } else {
+          mask.fillRect(left, top, right - left, bottom - top);
+        }
         continue;
       }
       mask.clearRect(0, 0, width, top);
