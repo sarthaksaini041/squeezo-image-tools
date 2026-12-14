@@ -468,8 +468,8 @@ export const TOOLS: ToolDefinition[] = [
     supportedInputs: ['JPG', 'PNG', 'WebP', 'HEIC'],
     outputFormats: ['JPG', 'PNG'],
     howItWorks: [
-      'DPI (dots per inch) is a label stored inside an image file. It tells printers how large to print the image. A photo 600 pixels wide prints 2 inches wide at 300 DPI, or 3 inches wide at 200 DPI.',
-      'Some application forms check this label and ask for a specific value, such as 200 DPI. This tool changes only the label, so the image looks exactly the same and keeps its width and height. JPG and PNG files are not re-compressed. Other formats are saved as JPG.',
+      'The DPI tag suggests a print size. If the print dialog uses it without scaling, a 600-pixel-wide photo prints 2 inches wide at 300 DPI or 3 inches wide at 200 DPI.',
+      'Some application forms check this label and ask for a specific value, such as 200 DPI. For JPG and PNG, only the density metadata changes. The pixels are not re-compressed. WebP and HEIC are saved as JPG.',
     ],
     steps: [
       'Choose a DPI, or type your own value.',
@@ -477,13 +477,13 @@ export const TOOLS: ToolDefinition[] = [
       'Download the updated files.',
     ],
     technicalNotes: [
-      'To print a photo at an exact physical size, such as 35 × 45 mm, it needs enough pixels. At 300 DPI, 35 × 45 mm needs 413 × 531 pixels.',
-      'Screens ignore DPI. Changing it does not make an image sharper on a phone or monitor.',
+      'For a 35 × 45 mm print at a minimum of 300 pixels per inch (PPI), divide each edge in mm by 25.4, multiply by 300 and round up: 414 × 532 pixels. Rounding to the nearest pixel gives 413 × 531, just below 300 PPI on both edges.',
+      'Changing the tag cannot add detail. If a form specifies exact pixel dimensions, follow those instead. Use Image Resizer to change the pixel count.',
     ],
     faqs: [
       {
         question: 'Does changing DPI reduce quality?',
-        answer: 'No. Only the DPI value in the file header changes. The pixels are copied exactly as they are.',
+        answer: 'JPG and PNG keep their original pixels. WebP and HEIC are converted to JPG, which can lose detail and does not support transparency.',
       },
       {
         question: 'How do I convert an image to 300 DPI?',
@@ -491,7 +491,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       {
         question: 'Will the file size change?',
-        answer: 'Only by a few bytes, if at all.',
+        answer: 'A JPG or PNG can change slightly when its density tag is added. WebP and HEIC files are converted to JPG, so the size can change substantially.',
       },
       PRIVACY_FAQ,
     ],

@@ -56,7 +56,7 @@ export function Directory({ tools, categories, presets, home }: Props) {
     ? presets.filter(p => terms(query).includes(p.kb + 'kb')) : [];
   const groups = grouped ? categories.map(c => ({ ...c, list: tools.filter(t => t.category === c.id) }))
     : [{ id: 'results', label: query.trim() ? 'Search results' : category === 'saved' ? 'Favorites' : categories.find(c => c.id === category)?.label, list: filtered, description: '' }];
-  function reset() { setCategory('all'); setQuery(''); document.getElementById('tool-search')?.focus(); }
+  function clearSearch() { setQuery(''); document.getElementById('tool-search')?.focus(); }
   return (
     <div className="tool-directory">
       <svg width="0" height="0" aria-hidden="true" className="directory-symbol">
@@ -67,7 +67,7 @@ export function Directory({ tools, categories, presets, home }: Props) {
         <label htmlFor="tool-search" className="sr-only">Search tools</label>
         <input id="tool-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
           placeholder="Try “50 KB” or “HEIC to JPG”" autoComplete="off" data-testid="home-tool-search" />
-        {query && <button type="button" aria-label="Clear search" onClick={reset}><X size={19} /></button>}
+        {query && <button type="button" aria-label="Clear search" onClick={clearSearch}><X size={19} /></button>}
       </div>
       {home && grouped && <nav className="quick-tasks" aria-label="Popular tasks">
         <span>Quick start</span>
@@ -102,7 +102,7 @@ export function Directory({ tools, categories, presets, home }: Props) {
       </nav>}
       {!filtered.length && <div className="tool-empty">
         <p>{category === 'saved' && !saved.length ? 'Select the star beside a tool to save it here.' : 'No matching tools. Try a different format or category.'}</p>
-        <button type="button" onClick={reset}>Show all {tools.length} tools</button>
+        <button type="button" onClick={() => { setCategory('all'); clearSearch(); }}>Show all {tools.length} tools</button>
       </div>}
       {groups.map(group => group.list.length > 0 && (
         <section className="tool-group" key={group.id} aria-labelledby={'cat-' + group.id}>
